@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.6.2';
+const APP_VERSION = '1.7.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -292,6 +292,32 @@ async function closeNote() {
   loadIndex(); refreshView();
 }
 $('back').onclick = closeNote;
+/* PC 키보드 단축키 */
+document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]')) return;
+  const typing = e.target.matches?.('input,textarea,select,[contenteditable="true"]');
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (!$('note').hidden) {
+    if (typing) return;
+    if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); $('undo').click(); return; }
+    if (e.key === 'Escape' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); closeNote(); return; }
+    if (!mod && !e.altKey && k === 'e') { e.preventDefault(); $('eraser').click(); return; }
+    if (!mod && !e.altKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); $('types').querySelector(`button[data-t="${+e.key - 1}"]`)?.click(); return; }
+    if (!mod && (e.key === '[' || e.key === ']')) { e.preventDefault(); $(e.key === ']' ? 'sizeInc' : 'sizeDec').click(); return; }
+    return;
+  }
+  if ($('cal').hidden || typing) return;
+  if (mod && k === 'f') { e.preventDefault(); $('openSearch').click(); return; }
+  if (mod || e.altKey) return;
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); $('prev').click(); }
+  else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); $('next').click(); }
+  else if (k === 't' || e.key === 'Home') { e.preventDefault(); $('today').click(); }
+});
+// PC(엣지·크롬)에서 앱으로 설치
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
+window.addEventListener('appinstalled', () => { installEvt = null; $('installBtn').hidden = true; });
+$('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('installBtn').hidden = true; };
 function route() {
   const m = location.hash.match(/^#d-(\d{4}-\d{2}-\d{2})$/);
   if (m && !isNaN(parse(m[1]))) { if (m[1] !== cur) openNote(m[1]); }
@@ -682,6 +708,7 @@ function drawLive() {                                          // 쓰는 중인 
 }
 box.addEventListener('pointerdown', e => {
   const sh = e.target.closest('.sheet'); if (!sh || !ok(e)) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;   // PC: 오른쪽·가운데 버튼으로는 쓰지 않음
   e.preventDefault(); if (!ready) return;
   try { sh.setPointerCapture(e.pointerId); } catch {}
   const i = +sh.dataset.i, p = pt(e, i); livePage = i; lastT = e.timeStamp;

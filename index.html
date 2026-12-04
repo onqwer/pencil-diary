@@ -91,7 +91,8 @@ textarea{min-height:120px;resize:vertical;line-height:1.6}
 .pick{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;min-height:44px;display:grid;place-items:center;cursor:pointer;background:var(--paper)}
 .pick b{background:conic-gradient(#e33,#ec3,#3c5,#3cd,#35e,#c3e,#e33)}
 .pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
-.pages{display:flex;flex-direction:column}
+.pages{display:flex;flex-direction:column;max-width:1000px}
+@media (hover:hover) and (pointer:fine){.sheet{cursor:crosshair}.cell:hover,.wday:hover{filter:brightness(.98)}}
 .pfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut);margin:6px 0 18px}
 .pfoot button{min-height:36px;font-size:13px}
 .paper{display:flex;align-items:center;gap:6px;margin-left:auto}
@@ -322,7 +323,8 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
   </section>
   <section>
     <p id="verInfo"></p>
-    <div class="row"><button id="closeSet">닫기</button></div>
+    <p class="msg">PC 단축키 — 달력: ←/→ 이전·다음, T 오늘, Ctrl+F 검색 · 노트: Ctrl+Z 되돌리기, 1~5 펜 종류, E 지우개, [ ] 두께, Esc 달력으로</p>
+    <div class="row"><button id="installBtn" hidden>이 기기에 앱으로 설치</button><button id="closeSet">닫기</button></div>
   </section>
 </dialog>
 
