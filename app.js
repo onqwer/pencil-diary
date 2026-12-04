@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -127,7 +127,7 @@ async function listRemote() {
   do {
     const q = new URLSearchParams({spaces: 'appDataFolder', fields: 'nextPageToken,files(id,name,appProperties)', pageSize: '1000', ...(pt ? {pageToken: pt} : {})});
     const r = await api(DRIVE + '?' + q);
-    for (const f of r.files || []) if (/^note-\d{4}-\d{2}-\d{2}\.json$/.test(f.name)) out.set(f.name, {id: f.id, u: +(f.appProperties?.u || 0)});
+    for (const f of r.files || []) if (/^note-\d{4}-\d{2}-\d{2}\.json$|^roadmap\.json$/.test(f.name)) out.set(f.name, {id: f.id, u: +(f.appProperties?.u || 0)});
     pt = r.nextPageToken || '';
   } while (pt);
   return out;
@@ -158,7 +158,9 @@ async function syncAll() {
         if (now && now.u === n.u) await idb.put('notes', {...now, synced: true, fid: id});
       }
     }
+    await syncRoad(remote);
     for (const [name, r] of remote) {
+      if (!name.startsWith('note-')) continue;
       const d = name.slice(5, 15), l = lmap.get(d);
       if (l && r.u <= l.u) continue;
       if (d === cur && dirty) continue;
@@ -224,6 +226,7 @@ let view = new Date(); view.setDate(1);
 let index = {}, cur = null;
 const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
 function renderCal() {
+  if (viewMode !== 'month') { if (viewMode === 'week' && !cur) renderWeek(); return; }
   $('mLabel').textContent = `${view.getFullYear()}년 ${view.getMonth()+1}월`;
   const start = new Date(view); start.setDate(1 - view.getDay());
   const t = ymd(new Date()); let h = '';
@@ -261,7 +264,7 @@ async function loadNoteIntoView(d, fromSync) {
   const n = await idb.get('notes', d).catch(() => null);
   if (cur !== d) return;
   pages = n?.pages?.length ? n.pages.map(p => p.slice()) : [[]];
-  papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : (n ? 'lined' : defPaper()));   // 예전 노트는 줄 노트
+  papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : (n ? 'lined' : defPaper(d)));   // 예전 노트는 줄 노트
   $('memo').value = n?.t || '';
   if (!fromSync) undoStack = [];
   ready = true; $('memo').disabled = false;
@@ -276,7 +279,7 @@ async function openNote(d) {
   const dt = parse(d);
   $('dLabel').textContent = `${dt.getMonth()+1}월 ${dt.getDate()}일 ${'일월화수목금토'[dt.getDay()]}요일`;
   $('cal').hidden = true; $('note').hidden = false; window.scrollTo(0, 0);
-  pages = [[]]; papers = [defPaper()]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
+  pages = [[]]; papers = [defPaper(d)]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
   if (d.slice(0, 7) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
   renderDayEv(); buildSheets();
   await loadNoteIntoView(d);
@@ -286,7 +289,7 @@ async function closeNote() {
   if (calPending().size) calRun();
   cur = null; $('note').hidden = true; $('cal').hidden = false;
   if (/^#d-/.test(location.hash)) location.hash = 'cal';
-  loadIndex();
+  loadIndex(); refreshView();
 }
 $('back').onclick = closeNote;
 function route() {
@@ -455,7 +458,7 @@ async function syncImages(d, pgs, old, ps) {
   let folder = await ensureFolder();
   const ink = pgs.map((p, i) => ({p, i})).filter(x => x.p.length), out = [];
   for (let k = 0; k < ink.length; k++) {
-    const {p, i} = ink[k], blob = await renderPng(p, ps[i]), title = `다이어리 ${d} (${i + 1}쪽).png`;
+    const {p, i} = ink[k], blob = await renderPng(p, ps[i], d), title = `다이어리 ${d} (${i + 1}쪽).png`;
     let f = null;
     if (old[k]) {
       const m = multipart({name: title}, blob, 'image/png');
@@ -490,17 +493,22 @@ function penStyle(t, z, pr) {
 }
 let pen = {t: 0, c: 0, z: [3, 3, 2, 4, 4]};
 { const sv = ls.get('pen'); if (sv && Array.isArray(sv.z)) pen = sv; }
+while (pen.z.length < 6) pen.z.push(5);   // 6번째 = 도장 크기
 const box = $('pages');
 let scale = 1, dpr = 1, erasing = false, penOnly = true, live = null, livePage = -1, lastT = 0, liveRaf = 0;
 const sheets = () => box.querySelectorAll('.sheet');
 
 /* 종이 양식·색 — 값은 '양식' 또는 '양식:색' (예: 'grid:ivory') */
-const PAPERS = {lined: '줄 노트', grid: '모눈', dot: '점', blank: '무지', cornell: '코넬 노트', diary: '일기장'};
+const PAPERS = {lined: '줄 노트', grid: '모눈', dot: '점', blank: '무지', cornell: '코넬 노트', diary: '일기장', weekly: '주간 플래너', todo: '할 일', meeting: '회의록'};
 const PAPER_COLORS = {white: ['흰색', null], ivory: ['아이보리', '#fbf6e9'], yellow: ['연노랑', '#fff8d6'], sky: ['연하늘', '#eaf3fc'], mint: ['연민트', '#eaf7f0'], pink: ['연분홍', '#fdeef0'], gray: ['연회색', '#f1f2f4'], dark: ['검정', '#1e2126']};
 const ptype = v => { const t = String(v || '').split(':')[0]; return PAPERS[t] ? t : 'lined'; };
 const pcolor = v => { const c = String(v || '').split(':')[1]; return PAPER_COLORS[c] ? c : 'white'; };
 const paperVal = (t, c) => c === 'white' ? t : `${t}:${c}`;
-const defPaper = () => { const v = ls.get('paper'); return v ? paperVal(ptype(v), pcolor(v)) : 'lined'; };
+const defPaper = d => {
+  const v = ls.get('paper'), last = v ? paperVal(ptype(v), pcolor(v)) : 'lined', byDow = ls.get('paperByDow') || {};
+  const t = d ? byDow[parse(d).getDay()] : null;
+  return t && PAPERS[t] ? paperVal(t, pcolor(last)) : last;
+};
 const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 function paperLook(v, forExport) {
   const c = pcolor(v);
@@ -510,7 +518,8 @@ function paperLook(v, forExport) {
   return {bg: PAPER_COLORS[c][1], ink0: '#16181c', rule: 'rgba(40,70,120,.2)', margin: 'rgba(210,90,90,.35)'};
 }
 const colorCss = (c, look) => c === 0 ? look.ink0 : c < 16 ? (COLORS[c] || '#16181c') : '#' + (c - 16).toString(16).padStart(6, '0');
-function drawPaper(ctx, type, k, rule, margin) {
+function drawPaper(ctx, type, k, rule, margin, d, txt) {
+  if (type === 'weekly' || type === 'todo' || type === 'meeting') return drawPlanner(ctx, type, k, rule, margin, d, txt || '#16181c');
   const lw = Math.max(1, k);
   const hline = (y, x0 = 0, x1 = W, c = rule, w = lw) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); };
   const vline = (x, y0 = 0, y1 = H, c = rule, w = lw) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); };
@@ -531,19 +540,35 @@ function drawPaper(ctx, type, k, rule, margin) {
 function strokeGeom(s) {
   const n = (s.length - 2) / 3, x = new Float64Array(n), y = new Float64Array(n), p = new Float64Array(n);
   for (let i = 0; i < n; i++) { x[i] = s[2 + i*3]; y[i] = s[3 + i*3]; p[i] = s[4 + i*3]; }
-  if (n >= 3) for (let pass = 0; pass < 2; pass++) {          // 위치 다듬기 (양끝 고정)
+  const passes = n >= 3 ? ink.smooth : 0;
+  for (let pass = 0; pass < passes; pass++) {                 // 위치 다듬기 (양끝 고정, 꺾이는 모서리는 그대로)
     let px = x[0], py = y[0];
-    for (let i = 1; i < n - 1; i++) { const cx = x[i], cy = y[i]; x[i] = .25 * px + .5 * cx + .25 * x[i+1]; y[i] = .25 * py + .5 * cy + .25 * y[i+1]; px = cx; py = cy; }
+    for (let i = 1; i < n - 1; i++) {
+      const cx = x[i], cy = y[i];
+      if (ink.corner) {
+        const ax = cx - px, ay = cy - py, bx = x[i+1] - cx, by = y[i+1] - cy, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+        if (la > 0.5 && lb > 0.5 && (ax * bx + ay * by) / (la * lb) < 0.35) { px = cx; py = cy; continue; }
+      }
+      x[i] = .25 * px + .5 * cx + .25 * x[i+1]; y[i] = .25 * py + .5 * cy + .25 * y[i+1]; px = cx; py = cy;
+    }
   }
-  if (n >= 3) { const q = p.slice(); for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { a += q[j]; c++; } p[i] = a / c; } }  // 압력 다듬기
+  const pw = n >= 3 ? Math.min(2, ink.smooth) : 0;            // 압력 다듬기
+  if (pw) { const q = p.slice(); for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let j = Math.max(0, i - pw); j <= Math.min(n - 1, i + pw); j++) { a += q[j]; c++; } p[i] = a / c; } }
   return {n, x, y, p};
 }
-function drawStroke(ctx, s, k, ink) {
-  const t = typeOf(s), z = sizeOf(s), g = strokeGeom(s), {n, x, y, p} = g;
+function drawStroke(ctx, s, k, inkf) {
+  const t = typeOf(s), z = sizeOf(s);
+  if (t === 5) { drawStamp(ctx, s[4], s[2] * k, s[3] * k, stampRadius(z) * k, inkf(s[0])); return; }
+  const g = strokeGeom(s), {n, x, y, p} = g;
   if (!n) return;
-  const r = new Float64Array(n); let aSum = 0;
-  for (let i = 0; i < n; i++) { const [w, a] = penStyle(t, z, p[i]); r[i] = Math.max(0.6, w) * k / 2; aSum += a; }
-  ctx.save(); ctx.fillStyle = ink(s[0]); ctx.globalAlpha = aSum / n;
+  const r = new Float64Array(n), gma = PRESS_G[ink.press] || 1, floor = z * 1.1 * 0.2 * ink.minW; let aSum = 0;
+  for (let i = 0; i < n; i++) {
+    const pp = 100 * Math.pow(Math.max(0, Math.min(1, p[i] / 100)), gma), [w, a] = penStyle(t, z, pp);
+    let rr = Math.max(0.6, w, t === 4 ? 0 : floor) / 2;
+    if (ink.taper && t !== 4 && n > 8) { const e = Math.min(i, n - 1 - i); if (e < 6) rr *= 0.35 + 0.65 * e / 6; }
+    r[i] = rr * k; aSum += a;
+  }
+  ctx.save(); ctx.fillStyle = inkf(s[0]); ctx.globalAlpha = aSum / n;
   ctx.beginPath();
   if (n === 1) { ctx.arc(x[0] * k, y[0] * k, r[0], 0, 7); ctx.fill(); ctx.restore(); return; }
   const L = [], R = [], ang = [];
@@ -574,7 +599,7 @@ function buildSheets() {
   const opt = (obj, cur, lab) => Object.entries(obj).map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${lab ? l[0] : l}</option>`).join('');
   box.innerHTML = pages.map((_, i) => `<div class="sheet" data-i="${i}"><canvas class="base"></canvas><canvas class="live"></canvas></div>`
     + `<div class="pfoot"><span>${i+1} / ${pages.length}쪽</span><label class="paper">종이 <select data-pt="${i}" aria-label="${i+1}쪽 종이 양식">${opt(PAPERS, ptype(papers[i]))}</select>`
-    + `<select data-pc="${i}" aria-label="${i+1}쪽 종이 색">${opt(PAPER_COLORS, pcolor(papers[i]), true)}</select></label><button class="clr" data-i="${i}">이 쪽 비우기</button></div>`).join('');
+    + `<select data-pc="${i}" aria-label="${i+1}쪽 종이 색">${opt(PAPER_COLORS, pcolor(papers[i]), true)}</select></label><button class="dup" data-i="${i}">복제</button><button class="clr" data-i="${i}">이 쪽 비우기</button></div>`).join('');
   box.classList.toggle('pen', penOnly);
   box.style.opacity = ready ? 1 : .5;
   sizeSheets();
@@ -596,14 +621,14 @@ function redrawPage(i) {
   const ctx = baseOf(i); if (!ctx || !pages[i]) return;
   const k = scale * dpr, look = paperLook(papers[i]);
   ctx.fillStyle = look.bg; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  drawPaper(ctx, ptype(papers[i]), k, look.rule, look.margin);
+  drawPaper(ctx, ptype(papers[i]), k, look.rule, look.margin, cur, look.ink0);
   drawAll(ctx, pages[i], k, c => colorCss(c, look));
 }
-function renderPng(strokes, paper) {
+function renderPng(strokes, paper, d) {
   const S = 0.8, c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
   const ctx = c.getContext('2d'), look = paperLook(paper, true);
   ctx.fillStyle = look.bg; ctx.fillRect(0, 0, c.width, c.height);
-  drawPaper(ctx, ptype(paper), S, look.rule, look.margin);
+  drawPaper(ctx, ptype(paper), S, look.rule, look.margin, d, look.ink0);
   drawAll(ctx, strokes, S, x => colorCss(x, look));
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
@@ -624,9 +649,15 @@ function drawLive() {                                          // 쓰는 중인 
 box.addEventListener('pointerdown', e => {
   const sh = e.target.closest('.sheet'); if (!sh || !ok(e)) return;
   e.preventDefault(); if (!ready) return;
-  sh.setPointerCapture(e.pointerId);
+  try { sh.setPointerCapture(e.pointerId); } catch {}
   const i = +sh.dataset.i, p = pt(e, i); livePage = i; lastT = e.timeStamp;
   if (erasing) { undoStack.push({i, prev: pages[i].slice()}); live = 'erase'; eraseAt(i, p); return; }
+  if (stampSel >= 0) {
+    const st = [pen.c, 5 * 16 + pen.z[5], p[0], p[1], stampSel];
+    undoStack.push({i, prev: pages[i].slice()}); pages[i].push(st);
+    const bc = baseOf(i); if (bc) drawStroke(bc, st, scale * dpr, inkFor(i));
+    changed(); return;
+  }
   live = [pen.c, pen.t * 16 + pen.z[pen.t], ...p];
   liveRaf ||= requestAnimationFrame(drawLive);
 });
@@ -669,6 +700,11 @@ box.addEventListener('change', e => {
   ls.set('paper', papers[i]); redrawPage(i); changed();
 });
 box.addEventListener('click', e => {
+  const dp = e.target.closest('.dup');
+  if (dp && ready) {
+    const i = +dp.dataset.i; pages.splice(i + 1, 0, pages[i].map(s => s.slice())); papers.splice(i + 1, 0, papers[i]);
+    undoStack = []; buildSheets(); changed(); sheets()[i + 1].scrollIntoView({behavior: 'smooth', block: 'start'}); return;
+  }
   const b = e.target.closest('.clr'); if (!b || !ready) return;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '정말 비울까요?'; setTimeout(() => { delete b.dataset.armed; b.textContent = '이 쪽 비우기'; }, 3000); return; }
   const i = +b.dataset.i; undoStack.push({i, prev: pages[i].slice()}); pages[i] = []; redrawPage(i); changed();
@@ -703,21 +739,307 @@ $('swatches').addEventListener('change', e => {
   pen.c = c; erasing = false; renderSwatches(); penUI();
 });
 function penUI(full = true) {
-  document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.t === pen.t));
+  document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', !erasing && stampSel < 0 && +b.dataset.t === pen.t));
   if (full) document.querySelectorAll('#swatches .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
   $('eraser').classList.toggle('on', erasing);
-  const z = pen.z[pen.t]; $('size').value = z; $('sizeV').textContent = z;
-  const [w, a] = penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
+  const zi = stampSel >= 0 ? 5 : pen.t, z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
+  const [w, a] = stampSel >= 0 ? [stampRadius(z) * 0.9, 1] : penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
+  if (stampSel >= 0 && !$('stampBar').hidden) renderStampBar();
   dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = swatchBg(pen.c);
   ls.set('pen', pen);
 }
-$('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
-$('size').addEventListener('input', e => { pen.z[pen.t] = +e.target.value; penUI(); });
-$('eraser').onclick = () => { erasing = !erasing; penUI(); };
+$('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; $('stampBar').hidden = true; $('stampBtn').classList.remove('on'); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
+$('size').addEventListener('input', e => { pen.z[stampSel >= 0 ? 5 : pen.t] = +e.target.value; penUI(); });
+$('eraser').onclick = () => { erasing = !erasing; if (erasing) { stampSel = -1; $('stampBar').hidden = true; $('stampBtn').classList.remove('on'); } penUI(); };
 $('undo').onclick = () => { const u = undoStack.pop(); if (!u || u.i >= pages.length) return; pages[u.i] = u.prev; redrawPage(u.i); changed(); };
 $('penOnly').onclick = () => { penOnly = !penOnly; $('penOnly').classList.toggle('on', penOnly); box.classList.toggle('pen', penOnly); };
 $('memo').addEventListener('input', changed);
-renderSwatches(); penUI();
+
+/* ================= 플래너 양식 (날짜 자동 인쇄) ================= */
+const DOW = '일월화수목금토';
+function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * k}px "IBM Plex Sans KR", system-ui, sans-serif`; }
+function drawPlanner(ctx, type, k, rule, margin, d, txt) {
+  const lw = Math.max(1, k);
+  const hl = (y, x0 = 0, x1 = W, w = lw, c = rule) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); };
+  const vl = (x, y0 = 0, y1 = H, w = lw, c = rule) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); };
+  const text = (s, x, y, px, opts = {}) => { paperFont(ctx, px, k, opts.bold); ctx.fillStyle = opts.color || txt; ctx.globalAlpha = opts.alpha ?? .75; ctx.textAlign = opts.align || 'left'; ctx.fillText(s, x * k, y * k); ctx.globalAlpha = 1; };
+  const dt = d ? parse(d) : new Date(), dateStr = `${dt.getFullYear()}. ${dt.getMonth()+1}. ${dt.getDate()} (${DOW[dt.getDay()]})`;
+  ctx.save();
+  if (type === 'weekly') {
+    const mon = new Date(dt); mon.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+    const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    text('주간 플래너', 40, 64, 30, {bold: true});
+    text(`${mon.getMonth()+1}월 ${mon.getDate()}일 – ${sun.getMonth()+1}월 ${sun.getDate()}일`, W - 40, 64, 22, {align: 'right'});
+    hl(100, 0, W, lw * 2);
+    const ch = (H - 100) / 4;
+    for (let r = 0; r < 4; r++) { const y = 100 + r * ch; if (r) hl(y, 0, W, lw * 1.5); for (let ly = y + 96; ly < y + ch - 10; ly += 44) hl(ly, 24, 476); for (let ly = y + 96; ly < y + ch - 10; ly += 44) hl(ly, 524, W - 24); }
+    vl(500, 100, H, lw * 1.5);
+    for (let i = 0; i < 8; i++) {
+      const x = (i % 2) * 500, y = 100 + Math.floor(i / 2) * ch;
+      if (i === 7) { text('이번 주 목표 · 메모', x + 24, y + 48, 20, {bold: true}); continue; }
+      const day = new Date(mon); day.setDate(mon.getDate() + i);
+      const isSun = day.getDay() === 0, isSat = day.getDay() === 6;
+      text(`${DOW[day.getDay()]}`, x + 24, y + 48, 22, {bold: true, color: isSun ? '#c8333a' : isSat ? '#2347d6' : txt});
+      text(`${day.getMonth()+1}.${day.getDate()}`, x + 60, y + 48, 18);
+    }
+  } else if (type === 'todo') {
+    text('할 일', 40, 64, 30, {bold: true}); text(dateStr, W - 40, 64, 22, {align: 'right'});
+    hl(100, 0, W, lw * 2);
+    text('완료', 36, 140, 15, {alpha: .5}); text('할 일', 100, 140, 15, {alpha: .5}); text('기한 · 메모', 790, 140, 15, {alpha: .5});
+    hl(156, 0, W, lw);
+    vl(770, 156, H - 40);
+    for (let y = 216; y < H - 30; y += 60) { ctx.strokeStyle = rule; ctx.lineWidth = lw * 1.5; ctx.strokeRect(40 * k, (y - 40) * k, 28 * k, 28 * k); hl(y, 90, W - 30); }
+  } else if (type === 'meeting') {
+    text('회의록', 40, 64, 30, {bold: true}); text(dateStr, W - 40, 64, 22, {align: 'right'});
+    hl(100, 0, W, lw * 2);
+    [['회의명', 160], ['일시', 220], ['장소', 280], ['참석자', 340]].forEach(([l, y]) => { text(l, 40, y, 18, {bold: true}); hl(y + 10, 140, W - 40); });
+    text(dateStr, 150, 220, 18, {alpha: .45});
+    const sec = (label, y0, y1) => { text(label, 40, y0, 20, {bold: true}); hl(y0 + 14, 40, W - 40, lw * 1.5); for (let y = y0 + 62; y < y1; y += 48) hl(y, 40, W - 40); };
+    sec('논의 내용', 410, 900); sec('결정 사항', 950, 1110);
+    text('할 일', 40, 1160, 20, {bold: true}); text('담당', 660, 1160, 18, {bold: true}); text('기한', 830, 1160, 18, {bold: true});
+    hl(1174, 40, W - 40, lw * 1.5);
+    for (let y = 1222; y < H - 20; y += 48) hl(y, 40, W - 40);
+    vl(640, 1140, H - 30); vl(810, 1140, H - 30);
+  }
+  ctx.restore();
+}
+
+/* ================= 도장·스티커 (획 종류 5: [색, 5*16+크기, x, y, 도장번호]) ================= */
+const STAMPS = ['check', 'star', 'heart', 'sun', 'cloud', 'umbrella', 'circle', 'cross', 'bang', 'flag'];
+const STAMP_NAMES = ['체크', '별', '하트', '해', '구름', '우산', '동그라미', '엑스', '느낌표', '깃발'];
+function drawStamp(ctx, idx, cx, cy, r, col) {
+  ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const line = (pts, w) => { ctx.lineWidth = w; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * r, y * r) : ctx.moveTo(x * r, y * r)); ctx.stroke(); };
+  switch (STAMPS[idx]) {
+    case 'check': line([[-.65, 0], [-.18, .5], [.7, -.55]], .24 * r); break;
+    case 'star': ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? .42 : 1; ctx.lineTo(Math.cos(a) * rr * r, Math.sin(a) * rr * r); } ctx.closePath(); ctx.fill(); break;
+    case 'heart': ctx.beginPath(); ctx.moveTo(0, .8 * r); ctx.bezierCurveTo(-1.25 * r, -.05 * r, -.6 * r, -1.05 * r, 0, -.4 * r); ctx.bezierCurveTo(.6 * r, -1.05 * r, 1.25 * r, -.05 * r, 0, .8 * r); ctx.fill(); break;
+    case 'sun': ctx.beginPath(); ctx.arc(0, 0, .42 * r, 0, 7); ctx.fill(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; line([[Math.cos(a) * .62, Math.sin(a) * .62], [Math.cos(a) * .95, Math.sin(a) * .95]], .13 * r); } break;
+    case 'cloud': ctx.beginPath(); ctx.arc(-.45 * r, .15 * r, .38 * r, 0, 7); ctx.arc(0, -.15 * r, .5 * r, 0, 7); ctx.arc(.45 * r, .15 * r, .38 * r, 0, 7); ctx.fill(); ctx.fillRect(-.45 * r, .1 * r, .9 * r, .43 * r); break;
+    case 'umbrella': ctx.beginPath(); ctx.arc(0, -.05 * r, .85 * r, Math.PI, 0); ctx.closePath(); ctx.fill(); line([[0, -.05], [0, .7], [-.12, .85], [-.28, .72]], .12 * r); break;
+    case 'circle': ctx.lineWidth = .16 * r; ctx.beginPath(); ctx.arc(0, 0, .78 * r, 0, 7); ctx.stroke(); break;
+    case 'cross': line([[-.65, -.65], [.65, .65]], .22 * r); line([[.65, -.65], [-.65, .65]], .22 * r); break;
+    case 'bang': line([[0, -.8], [0, .25]], .26 * r); ctx.beginPath(); ctx.arc(0, .68 * r, .16 * r, 0, 7); ctx.fill(); break;
+    case 'flag': line([[-.55, .9], [-.55, -.85]], .13 * r); ctx.beginPath(); ctx.moveTo(-.5 * r, -.85 * r); ctx.lineTo(.75 * r, -.5 * r); ctx.lineTo(-.5 * r, -.12 * r); ctx.closePath(); ctx.fill(); break;
+  }
+  ctx.restore();
+}
+const stampRadius = z => 10 + z * 4;
+let stampSel = -1;
+function renderStampBar() {
+  $('stampBar').innerHTML = STAMPS.map((_, i) => `<button class="stp${stampSel === i ? ' on' : ''}" data-s="${i}" aria-label="${STAMP_NAMES[i]} 도장" title="${STAMP_NAMES[i]}"><canvas width="56" height="56"></canvas></button>`).join('');
+  $('stampBar').querySelectorAll('canvas').forEach((c, i) => drawStamp(c.getContext('2d'), i, 28, 28, 20, stampSel === i ? getComputedStyle(document.body).backgroundColor : swatchBg(pen.c).replace('var(--ink)', getComputedStyle(document.body).color)));
+}
+$('stampBtn').onclick = () => { const open = $('stampBar').hidden; $('stampBar').hidden = !open; $('stampBtn').classList.toggle('on', open); if (open) { if (stampSel < 0) stampSel = 0; erasing = false; } else stampSel = -1; renderStampBar(); penUI(); };
+$('stampBar').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; stampSel = +b.dataset.s; erasing = false; renderStampBar(); penUI(); });
+
+/* ================= 주간 보기 ================= */
+let viewMode = ['month', 'week', 'road'].includes(ls.get('viewMode')) ? ls.get('viewMode') : 'month';
+let wk = (() => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t; })();
+let roadYear = new Date().getFullYear();
+function setView(v) {
+  viewMode = v; ls.set('viewMode', v);
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('monthView').hidden = v !== 'month'; $('weekView').hidden = v !== 'week'; $('roadView').hidden = v !== 'road';
+  refreshView();
+}
+function refreshView() {
+  if (viewMode === 'month') { renderCal(); }
+  else if (viewMode === 'week') { const mid = new Date(wk); mid.setDate(wk.getDate() + 3); if (monthKey(mid) !== monthKey(view)) { view = new Date(mid.getFullYear(), mid.getMonth(), 1); loadIndex(); loadEvents(); } renderWeek(); }
+  else renderRoad();
+}
+$('viewSeg').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setView(b.dataset.v); });
+function shiftView(dir) {
+  if (viewMode === 'month') { view.setMonth(view.getMonth() + dir); monthChanged(); }
+  else if (viewMode === 'week') { wk.setDate(wk.getDate() + 7 * dir); refreshView(); }
+  else { roadYear += dir; renderRoad(); }
+}
+$('prev').onclick = () => shiftView(-1);
+$('next').onclick = () => shiftView(1);
+$('today').onclick = () => {
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  view = new Date(t.getFullYear(), t.getMonth(), 1); wk = new Date(t); wk.setDate(t.getDate() - ((t.getDay() + 6) % 7)); roadYear = t.getFullYear();
+  if (viewMode === 'month') monthChanged(); else refreshView();
+};
+let weekReq = 0;
+async function renderWeek() {
+  const my = ++weekReq, days = Array.from({length: 7}, (_, i) => { const d = new Date(wk); d.setDate(wk.getDate() + i); return d; });
+  const end = days[6];
+  $('mLabel').textContent = `${wk.getMonth()+1}월 ${wk.getDate()}일 – ${end.getMonth() !== wk.getMonth() ? end.getMonth()+1 + '월 ' : ''}${end.getDate()}일`;
+  const notes = await idb.range('notes', ymd(wk), ymd(end)).catch(() => []);
+  if (my !== weekReq) return;
+  const nmap = new Map(notes.map(n => [n.d, n])), today = ymd(new Date());
+  const items = (await roadItems()).filter(it => it.start <= ymd(end) && it.end >= ymd(wk));
+  if (my !== weekReq) return;
+  $('weekRoad').innerHTML = items.length ? '<span class="wrl">진행 중 로드맵</span>' + items.map(it => `<span class="wrc" style="--c:${esc(it.color)}">${esc(it.title)} · ${+it.prog || 0}%</span>`).join('') : '';
+  $('weekGrid').innerHTML = days.map(d => {
+    const k = ymd(d), n = nmap.get(k), evs = byDay[k] || [], lines = (n?.t || '').trim().split('\n').filter(Boolean).slice(0, 4);
+    return `<div class="wday${k === today ? ' today' : ''}${d.getDay() === 0 ? ' sun' : ''}" tabindex="0" data-d="${k}">
+      <div class="wh"><b>${DOW[d.getDay()]}</b><span>${d.getMonth()+1}.${d.getDate()}</span></div>
+      ${evs.slice(0, 5).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')}${evs.length > 5 ? `<div class="more">+${evs.length - 5}개</div>` : ''}
+      ${lines.map(l => `<div class="wm">${esc(l)}</div>`).join('')}
+      ${n?.i ? '<canvas class="wthumb"></canvas>' : ''}
+    </div>`;
+  }).join('');
+  $('weekGrid').querySelectorAll('.wday').forEach(el => {
+    const c = el.querySelector('canvas.wthumb'); if (!c) return;
+    const n = nmap.get(el.dataset.d), pi = n.pages.findIndex(p => p.length); if (pi < 0) return;
+    const w = Math.min(el.clientWidth - 16, 220) || 120, k = w / W, dp = Math.min(window.devicePixelRatio || 1, 2), crop = 0.55;
+    c.width = w * dp; c.height = H * crop * k * dp; c.style.width = w + 'px'; c.style.height = (H * crop * k) + 'px';
+    const ctx = c.getContext('2d'), paper = n.ps?.[pi] || 'lined', look = paperLook(paper);
+    ctx.fillStyle = look.bg; ctx.fillRect(0, 0, c.width, c.height);
+    drawPaper(ctx, ptype(paper), k * dp, look.rule, look.margin, n.d, look.ink0);
+    drawAll(ctx, n.pages[pi], k * dp, x => colorCss(x, look));
+  });
+}
+$('weekGrid').addEventListener('click', e => { const c = e.target.closest('.wday'); if (c) openNote(c.dataset.d); });
+$('weekGrid').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('.wday'); if (c) openNote(c.dataset.d); } });
+
+/* ================= 메모 검색 ================= */
+let searchTimer = null;
+$('openSearch').onclick = () => { $('searchDlg').showModal(); $('q').focus(); runSearch(); };
+$('closeSearch').onclick = () => $('searchDlg').close();
+$('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
+async function runSearch() {
+  const q = $('q').value.trim().toLowerCase(), out = $('sResults');
+  if (!q) { out.innerHTML = '<li class="empty">글 메모, 로드맵 항목, 불러온 일정 제목에서 찾습니다</li>'; return; }
+  const notes = (await idb.all('notes').catch(() => [])).filter(n => (n.t || '').toLowerCase().includes(q)).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 100);
+  const roads = (await roadItems()).filter(it => (it.title + ' ' + (it.note || '')).toLowerCase().includes(q));
+  const hit = s => { const i = s.toLowerCase().indexOf(q), a = Math.max(0, i - 24); const part = s.slice(a, i + q.length + 50); const j = part.toLowerCase().indexOf(q);
+    return (a ? '…' : '') + esc(part.slice(0, j)) + '<mark>' + esc(part.slice(j, j + q.length)) + '</mark>' + esc(part.slice(j + q.length)); };
+  const evHits = []; for (const [d, evs] of Object.entries(byDay)) for (const e of evs) if (e.title.toLowerCase().includes(q)) evHits.push({d, e});
+  out.innerHTML = notes.map(n => { const dt = parse(n.d); return `<li><button data-d="${n.d}"><b>${dt.getFullYear()}.${dt.getMonth()+1}.${dt.getDate()} (${DOW[dt.getDay()]})</b><span>${hit(n.t.replace(/\n/g, ' '))}</span></button></li>`; }).join('')
+    + roads.map(it => `<li><button data-road="${esc(it.id)}"><b>로드맵 · ${esc(it.start)} ~ ${esc(it.end)}</b><span>${hit(it.title + (it.note ? ' — ' + it.note : ''))}</span></button></li>`).join('')
+    + evHits.slice(0, 30).map(({d, e}) => `<li><button data-d="${d}"><b>일정 · ${d}</b><span>${hit(e.title)}</span></button></li>`).join('')
+    || '<li class="empty">찾는 내용이 없습니다</li>';
+}
+$('sResults').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('searchDlg').close();
+  if (b.dataset.d) openNote(b.dataset.d);
+  else if (b.dataset.road) { if (cur) await closeNote(); const it = (await roadItems()).find(x => x.id === b.dataset.road); if (it) { roadYear = +it.start.slice(0, 4); setView('road'); editRoad(it); } }
+});
+
+/* ================= 로드맵 ================= */
+const ROAD_COLORS = {'#2347d6': '파랑', '#1f8a4c': '초록', '#d63a3a': '빨강', '#e08a00': '주황', '#7a3cd6': '보라', '#5b6470': '회색'};
+let roadCache = null;
+async function roadData() { if (!roadCache) roadCache = (await idb.get('kv', 'roadmap').catch(() => null)) || {items: [], u: 0}; return roadCache; }
+async function roadItems() { return (await roadData()).items || []; }
+async function saveRoad(items) {
+  roadCache = {items, u: Date.now(), synced: false, fid: roadCache?.fid};
+  await idb.put('kv', roadCache, 'roadmap'); syncSoon(1500);
+}
+async function renderRoad() {
+  $('mLabel').textContent = `${roadYear}년 로드맵`;
+  const y0 = new Date(roadYear, 0, 1), y1 = new Date(roadYear + 1, 0, 1), span = y1 - y0;
+  const pos = s => Math.min(1, Math.max(0, (parse(s) - y0) / span));
+  const items = (await roadItems()).filter(it => it.start < `${roadYear + 1}-01-01` && it.end >= `${roadYear}-01-01`).sort((a, b) => a.start.localeCompare(b.start));
+  const months = Array.from({length: 12}, (_, i) => `<span>${i + 1}월</span>`).join('');
+  const t = new Date(), tp = t.getFullYear() === roadYear ? (t - y0) / span : -1;
+  $('roadGrid').innerHTML = `<div class="rtitles"><div class="rh"></div>${items.map(it => `<button class="rt" data-id="${esc(it.id)}">${esc(it.title)}</button>`).join('')}</div>
+    <div class="rtracks"><div class="rh rmonths">${months}</div>
+    ${items.map(it => { const a = pos(it.start), b = Math.max(pos(addDays(it.end, 1)), a + 0.004), ms = it.start === it.end;
+      return `<div class="rtrack"><button class="rbar${ms ? ' ms' : ''}" data-id="${esc(it.id)}" style="left:${(a * 100).toFixed(2)}%;width:${((b - a) * 100).toFixed(2)}%;--c:${esc(it.color)}" title="${esc(it.title)} ${esc(it.start)} ~ ${esc(it.end)} · ${+it.prog || 0}%"><i style="width:${Math.min(100, +it.prog || 0)}%"></i><span>${ms ? '' : (+it.prog || 0) + '%'}</span></button></div>`; }).join('')}
+    ${tp >= 0 ? `<div class="rtoday" style="left:${(tp * 100).toFixed(2)}%"></div>` : ''}</div>`;
+  $('roadEmpty').hidden = items.length > 0;
+}
+$('roadGrid').addEventListener('click', async e => { const b = e.target.closest('[data-id]'); if (!b) return; const it = (await roadItems()).find(x => x.id === b.dataset.id); if (it) editRoad(it); });
+$('roadAdd').onclick = () => { const t = ymd(new Date()); editRoad(null, roadYear === new Date().getFullYear() ? t : `${roadYear}-01-01`); };
+let roadEditing = null;
+function editRoad(it, start) {
+  roadEditing = it;
+  $('rdTitle').textContent = it ? '로드맵 항목 고치기' : '로드맵 항목 추가';
+  $('rTitle').value = it?.title || ''; $('rStart').value = it?.start || start; $('rEnd').value = it?.end || addDays(start, 30);
+  $('rColor').innerHTML = Object.entries(ROAD_COLORS).map(([v, l]) => `<option value="${v}"${v === (it?.color || '#2347d6') ? ' selected' : ''}>${l}</option>`).join('');
+  $('rProg').value = it?.prog || 0; $('rProgV').textContent = (it?.prog || 0) + '%'; $('rNote').value = it?.note || '';
+  $('rDel').hidden = !it; $('rMsg').textContent = '';
+  $('roadDlg').showModal();
+}
+$('rProg').oninput = e => { $('rProgV').textContent = e.target.value + '%'; };
+$('rCancel').onclick = () => $('roadDlg').close();
+$('rSave').onclick = async () => {
+  const title = $('rTitle').value.trim(), s = $('rStart').value, en = $('rEnd').value;
+  if (!title) { $('rMsg').textContent = '제목을 적어 주세요'; return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || !/^\d{4}-\d{2}-\d{2}$/.test(en)) { $('rMsg').textContent = '시작일과 종료일을 골라 주세요'; return; }
+  if (en < s) { $('rMsg').textContent = '종료일이 시작일보다 빠릅니다'; return; }
+  const items = (await roadItems()).slice(), rec = {id: roadEditing?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, start: s, end: en, color: $('rColor').value, prog: +$('rProg').value, note: $('rNote').value.trim()};
+  const i = items.findIndex(x => x.id === rec.id); if (i >= 0) items[i] = rec; else items.push(rec);
+  await saveRoad(items); $('roadDlg').close(); renderRoad();
+};
+$('rDel').onclick = async () => {
+  const b = $('rDel');
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '정말 삭제할까요?'; setTimeout(() => { delete b.dataset.armed; b.textContent = '삭제'; }, 3000); return; }
+  delete b.dataset.armed; b.textContent = '삭제';
+  await saveRoad((await roadItems()).filter(x => x.id !== roadEditing?.id)); $('roadDlg').close(); renderRoad();
+};
+async function syncRoad(remote) {
+  const r = remote.get('roadmap.json'), l = await roadData();
+  if (l.u && !l.synced && (!r || l.u >= r.u)) {
+    const id = await uploadJson('roadmap.json', {items: l.items, u: l.u}, l.u, r?.id);
+    if (roadCache.u === l.u) { roadCache = {...roadCache, synced: true, fid: id}; await idb.put('kv', roadCache, 'roadmap'); }
+  } else if (r && r.u > (l.u || 0)) {
+    const c = await api(`${DRIVE}/${r.id}?alt=media`), data = typeof c === 'string' ? JSON.parse(c) : c;
+    if ((roadCache?.u || 0) < r.u) { roadCache = {items: Array.isArray(data.items) ? data.items : [], u: r.u, synced: true, fid: r.id}; await idb.put('kv', roadCache, 'roadmap'); if (viewMode === 'road' && !cur) renderRoad(); }
+  }
+}
+async function uploadJson(name, obj, u, fid) {
+  const b = 'diary' + Math.random().toString(36).slice(2);
+  const meta = fid ? {appProperties: {u: String(u)}} : {name, parents: ['appDataFolder'], appProperties: {u: String(u)}};
+  const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(obj)}\r\n--${b}--`;
+  return (await api(fid ? `${UP}/${fid}?uploadType=multipart&fields=id` : `${UP}?uploadType=multipart&fields=id`, {method: fid ? 'PATCH' : 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body})).id;
+}
+
+/* ================= 요일별 기본 양식 (설정) ================= */
+function renderDowPapers() {
+  const m = ls.get('paperByDow') || {};
+  $('dowPapers').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<label>${DOW[d]} <select data-dow="${d}"><option value="">마지막 사용</option>${Object.entries(PAPERS).map(([v, l]) => `<option value="${v}"${m[d] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`).join('');
+}
+$('dowPapers').addEventListener('change', e => { const s = e.target.closest('select[data-dow]'); if (!s) return; const m = ls.get('paperByDow') || {}; if (s.value) m[s.dataset.dow] = s.value; else delete m[s.dataset.dow]; ls.set('paperByDow', m); });
+
+/* ================= 필기 설정 ================= */
+// smooth: 떨림 보정 0~3 · corner: 모서리 살리기 · press: 압력 감도(둔하게/보통/민감하게) · taper: 획 끝 가늘게 · minW: 최소 굵기 배율
+const INK_DEF = {smooth: 1, corner: true, press: 'normal', taper: false, minW: 1};
+let ink = {...INK_DEF, ...(ls.get('ink') || {})};
+const PRESS_G = {soft: 0.6, normal: 1, strong: 1.7};
+function inkUI() {
+  $('inkSmooth').value = ink.smooth; $('inkSmoothV').textContent = ['끄기', '약하게', '보통', '강하게'][ink.smooth];
+  $('inkCorner').checked = ink.corner; $('inkTaper').checked = ink.taper;
+  document.querySelectorAll('#inkPress button').forEach(b => b.classList.toggle('on', b.dataset.p === ink.press));
+  $('inkMin').value = ink.minW; $('inkMinV').textContent = ink.minW.toFixed(1) + '배';
+}
+function inkChanged() { ls.set('ink', ink); inkUI(); drawTestPad(); if (cur) sizeSheets(); }
+$('inkSet').onclick = () => { inkUI(); $('inkDlg').showModal(); requestAnimationFrame(sizeTestPad); };
+$('inkClose').onclick = () => $('inkDlg').close();
+$('inkReset').onclick = () => { ink = {...INK_DEF}; inkChanged(); };
+$('inkSmooth').oninput = e => { ink.smooth = +e.target.value; inkChanged(); };
+$('inkMin').oninput = e => { ink.minW = +e.target.value; inkChanged(); };
+$('inkCorner').onchange = e => { ink.corner = e.target.checked; inkChanged(); };
+$('inkTaper').onchange = e => { ink.taper = e.target.checked; inkChanged(); };
+$('inkPress').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (!b) return; ink.press = b.dataset.p; inkChanged(); });
+
+// 시험 패드: 설정을 바꾸면 여기 쓴 글씨가 바로 다시 그려짐
+const tp = $('testPad'); let tpStrokes = [], tpLive = null, tpK = 1, tpLast = 0;
+function sizeTestPad() { const w = tp.clientWidth; if (!w) return; const dp = Math.min(window.devicePixelRatio || 1, 2); tp.width = w * dp; tp.height = tp.clientHeight * dp; tpK = (w / 500) * dp; drawTestPad(); }
+function drawTestPad() {
+  const ctx = tp.getContext('2d'); if (!tp.width) return;
+  const look = paperLook('lined'); ctx.fillStyle = look.bg; ctx.fillRect(0, 0, tp.width, tp.height);
+  ctx.strokeStyle = look.rule; ctx.lineWidth = 1; for (let y = 44; y * tpK < tp.height; y += 44) { ctx.beginPath(); ctx.moveTo(0, y * tpK); ctx.lineTo(tp.width, y * tpK); ctx.stroke(); }
+  const f = c => colorCss(c, look);
+  for (const s of tpStrokes) drawStroke(ctx, s, tpK, f);
+  if (Array.isArray(tpLive)) drawStroke(ctx, tpLive, tpK, f);
+}
+const tpPt = e => { const r = tp.getBoundingClientRect(), dp = tp.width / r.width; return [r1((e.clientX - r.left) * dp / tpK), r1((e.clientY - r.top) * dp / tpK), Math.round((e.pointerType === 'pen' ? e.pressure : .5) * 100)]; };
+tp.addEventListener('pointerdown', e => { if (penOnly && e.pointerType === 'touch') return; e.preventDefault(); try { tp.setPointerCapture(e.pointerId); } catch {} tpLast = e.timeStamp; tpLive = [pen.c, Math.min(pen.t, 4) * 16 + pen.z[Math.min(pen.t, 4)], ...tpPt(e)]; drawTestPad(); });
+tp.addEventListener('pointermove', e => {
+  if (!tpLive) return; e.preventDefault();
+  const list = e.getCoalescedEvents?.() || [];
+  for (const ce of (list.length ? list : [e])) { if (ce.timeStamp <= tpLast) continue; tpLast = ce.timeStamp; tpLive.push(...tpPt(ce)); }
+  drawTestPad();
+});
+const tpEnd = () => { if (tpLive) { tpStrokes.push(tpLive); tpLive = null; drawTestPad(); } };
+tp.addEventListener('pointerup', tpEnd); tp.addEventListener('pointercancel', tpEnd);
+tp.addEventListener('touchstart', e => { if (!penOnly || [...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); }, {passive: false});
+$('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
 
 /* ================= 저장 (기기에 즉시, 드라이브는 뒤이어) ================= */
 function changed() { if (!ready) return; dirty = true; $('saveStat').textContent = '저장 대기…'; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500); }
@@ -759,6 +1081,7 @@ function openSettings() {
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
+  renderDowPapers();
   if (!$('settings').open) $('settings').showModal();
 }
 $('openSet').onclick = openSettings;
@@ -796,7 +1119,8 @@ $('importFile').onchange = async e => {
 /* ================= 시작 ================= */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 parseOAuthReturn();
-gStat(); renderCal(); monthChanged(); route();
+renderSwatches(); penUI();
+gStat(); monthChanged(); setView(viewMode); route();
 if (wasConnected() && CFG.clientId && navigator.onLine) {
   if (tokenOk()) syncSoon(200);
   else if (!ls.get('needInteractive')) connect(true);   // 만료되면 조용히 다시 받기

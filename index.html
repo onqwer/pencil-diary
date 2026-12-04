@@ -105,6 +105,48 @@ dialog h2{margin:0 0 4px;font:400 34px/1.1 "Nanum Pen Script",cursive}
 dialog section{border-top:1px solid var(--line);padding:14px 0 4px;display:grid;gap:8px}
 dialog p{margin:0;font-size:14px;color:var(--mut)}
 dialog .row{display:flex;gap:8px;flex-wrap:wrap}
+.mview{display:flex;flex-direction:column;flex:1}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;flex:1;margin-top:10px}
+.wday{border:1px solid var(--line);border-top:2px solid var(--ink);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:4px;min-height:320px;cursor:pointer;background:var(--paper)}
+.wday:hover{background:light-dark(#f7f9fc,#1d2126)}
+.wday.today{border-top-color:var(--blue)}
+.wday.sun .wh b{color:var(--sun)}
+.wh{display:flex;align-items:baseline;gap:6px;margin-bottom:2px}.wh b{font-size:16px}.wh span{font-size:13px;color:var(--mut)}
+.wday.today .wh span{color:var(--blue);font-weight:600}
+.wm{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.wthumb{border:1px solid var(--line);border-radius:3px;margin-top:auto;max-width:100%}
+.weekroad{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.weekroad:empty{display:none}
+.wrl{font-size:13px;color:var(--mut)}
+.wrc{font-size:13px;border-left:4px solid var(--c);background:var(--ev);color:var(--evi);border-radius:4px;padding:2px 8px}
+.road{display:grid;grid-template-columns:minmax(90px,180px) minmax(0,1fr);border-top:2px solid var(--ink)}
+.rh{height:34px;border-bottom:1px solid var(--line)}
+.rmonths{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));font-size:12px;color:var(--mut)}
+.rmonths span{padding:8px 0 0 4px;border-left:1px solid var(--line)}
+.rt{display:block;width:100%;height:44px;min-height:44px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:0 8px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rtracks{position:relative;background:repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+.rtrack{position:relative;height:44px;border-bottom:1px solid var(--line)}
+.rbar{position:absolute;top:9px;height:26px;min-height:26px;min-width:10px;padding:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--c) 28%,transparent);overflow:hidden}
+.rbar i{position:absolute;inset:0 auto 0 0;background:var(--c)}
+.rbar span{position:relative;font-size:12px;font-weight:600;color:#fff;padding:0 6px;text-shadow:0 0 3px #0008;white-space:nowrap}
+.rbar.ms{width:20px!important;margin-left:-10px;background:var(--c);transform:rotate(45deg) scale(.7);border-radius:3px}
+.rtoday{position:absolute;top:0;bottom:0;width:2px;background:var(--sun);pointer-events:none}
+.stampbar{padding:4px 0}
+.stp{width:52px;height:52px;padding:4px;display:grid;place-items:center}
+.stp canvas{width:28px;height:28px}
+.dowp{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.dowp label{display:flex;align-items:center;gap:6px;font-size:14px}
+.dowp select,dialog select{font:inherit;font-size:15px;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.sres{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
+.sres button{width:100%;text-align:left;display:flex;flex-direction:column;gap:2px;padding:10px 12px;height:auto}
+.sres b{font-size:14px}.sres span{font-size:13px;color:var(--mut)}
+.sres mark{background:#ffe680;color:#000;border-radius:3px}
+.sres .empty{color:var(--mut);font-size:14px}
+.form{display:grid;gap:10px;margin:10px 0}
+.form label{display:grid;gap:4px;font-size:14px}
+.form input[type=date]{font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.testpad{width:100%;height:200px;border:1px solid var(--line);border-radius:6px;touch-action:none;background:#fff}
+@media(max-width:900px){.week{grid-template-columns:1fr}.wday{min-height:0}}
 @media(max-width:820px){.note{grid-template-columns:1fr}.side{order:2}}
 @media(max-width:600px){.title{font-size:38px}.grid{grid-auto-rows:minmax(72px,1fr)}.ev{font-size:11px;padding:0 4px}.prev{display:none}.cell{padding:4px}}
 </style>
@@ -117,12 +159,25 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
       <button id="prev" aria-label="이전 달">‹</button>
       <button id="next" aria-label="다음 달">›</button>
       <button id="today">오늘</button>
+      <div class="seg" id="viewSeg" role="group" aria-label="보기"><button data-v="month">월</button><button data-v="week">주</button><button data-v="road">로드맵</button></div>
       <span class="grow"></span>
       <button class="chip" id="gStat" title="구글 연결 설정"><i></i><span>구글 미연결</span></button>
+      <button id="openSearch" aria-label="메모 검색">검색</button>
       <button id="openSet" aria-label="설정">설정</button>
     </div>
-    <div class="dow" style="margin-top:12px"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
-    <div class="grid" id="grid"></div>
+    <div id="monthView" class="mview">
+      <div class="dow" style="margin-top:12px"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div id="weekView" class="mview" hidden>
+      <div class="weekroad" id="weekRoad"></div>
+      <div class="week" id="weekGrid"></div>
+    </div>
+    <div id="roadView" class="mview" hidden>
+      <div class="tools" style="margin:10px 0"><button id="roadAdd">+ 로드맵 항목</button><span class="msg">막대를 누르면 고칠 수 있습니다 · 시작일과 종료일이 같으면 마일스톤(◆)</span></div>
+      <div class="road" id="roadGrid"></div>
+      <p class="msg" id="roadEmpty" hidden>이 해에는 항목이 없습니다. "+ 로드맵 항목"으로 목표나 프로젝트를 추가하세요.</p>
+    </div>
   </section>
 
   <section id="note" hidden>
@@ -164,10 +219,13 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
         </div>
         <div class="tools">
           <span id="swatches" class="swatches"></span>
+          <button id="stampBtn">도장</button>
           <button id="eraser">지우개</button>
           <button id="undo">되돌리기</button>
           <button id="penOnly" class="on">펜만 인식</button>
+          <button id="inkSet">필기 설정</button>
         </div>
+        <div class="tools stampbar" id="stampBar" hidden></div>
         <div class="pages" id="pages"></div>
         <div class="tools"><button id="addPage">+ 쪽 추가</button><button id="delPage" hidden>마지막 쪽 삭제</button></div>
       </div>
@@ -185,6 +243,11 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
     <p id="scopeInfo"></p>
   </section>
   <section>
+    <strong>요일별 새 노트 기본 양식</strong>
+    <p>새 노트를 열 때 그 요일에 쓸 양식입니다. "마지막 사용"은 최근에 고른 양식을 그대로 씁니다.</p>
+    <div class="dowp" id="dowPapers"></div>
+  </section>
+  <section>
     <strong>백업 파일</strong>
     <p>모든 노트를 파일 하나로 내보내거나, 내보낸 파일을 다시 가져옵니다. 같은 날짜는 더 최근에 고친 쪽이 남습니다.</p>
     <div class="row"><button id="exportBtn">내보내기</button><button id="importBtn">가져오기</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
@@ -193,6 +256,47 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
   <section>
     <p id="verInfo"></p>
     <div class="row"><button id="closeSet">닫기</button></div>
+  </section>
+</dialog>
+
+<dialog id="searchDlg">
+  <h2>메모 검색</h2>
+  <input type="text" id="q" placeholder="찾을 낱말" autocomplete="off">
+  <ul class="sres" id="sResults"></ul>
+  <div class="row"><button id="closeSearch">닫기</button></div>
+</dialog>
+
+<dialog id="roadDlg">
+  <h2 id="rdTitle">로드맵 항목</h2>
+  <div class="form">
+    <label>제목 <input type="text" id="rTitle" maxlength="80"></label>
+    <div class="times"><label>시작일 <input type="date" id="rStart"></label><label>종료일 <input type="date" id="rEnd"></label></div>
+    <label>색 <select id="rColor"></select></label>
+    <label class="size" style="padding:0">진행률 <input type="range" id="rProg" min="0" max="100" step="5" style="flex:1;width:auto"><output id="rProgV">0%</output></label>
+    <label>메모 <textarea id="rNote" style="min-height:70px"></textarea></label>
+    <p class="msg err" id="rMsg"></p>
+  </div>
+  <div class="row"><button id="rSave" class="on">저장</button><button id="rCancel">취소</button><span class="grow"></span><button id="rDel">삭제</button></div>
+</dialog>
+
+<dialog id="inkDlg">
+  <h2>필기 설정</h2>
+  <section>
+    <label class="size" style="padding:0">떨림 보정 <input type="range" id="inkSmooth" min="0" max="3" step="1" style="flex:1;width:auto"><output id="inkSmoothV" style="width:3.5em">약하게</output></label>
+    <p>높일수록 매끄럽지만 글씨가 흘려 보일 수 있습니다. 또박또박 쓰려면 "끄기"나 "약하게"를 고르세요.</p>
+    <label class="chk"><input type="checkbox" id="inkCorner"> 꺾이는 모서리 살리기 (ㄱ·ㄴ·ㅁ 같은 획을 또렷하게)</label>
+  </section>
+  <section>
+    <strong>압력 감도</strong>
+    <div class="seg" id="inkPress" style="align-self:start"><button data-p="soft">둔하게</button><button data-p="normal">보통</button><button data-p="strong">민감하게</button></div>
+    <label class="size" style="padding:0">최소 굵기 <input type="range" id="inkMin" min="0.5" max="3" step="0.1" style="flex:1;width:auto"><output id="inkMinV" style="width:3.5em">1.0배</output></label>
+    <label class="chk"><input type="checkbox" id="inkTaper"> 획 끝을 붓처럼 가늘게</label>
+  </section>
+  <section>
+    <strong>시험 패드</strong>
+    <p>여기에 써 보고 설정을 바꾸면 바로 다시 그려집니다. 노트의 기존 필기에도 함께 적용됩니다.</p>
+    <canvas id="testPad" class="testpad"></canvas>
+    <div class="row"><button id="tpClear">패드 지우기</button><span class="grow"></span><button id="inkReset">기본값</button><button id="inkClose" class="on">닫기</button></div>
   </section>
 </dialog>
 
