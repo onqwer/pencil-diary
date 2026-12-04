@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -496,7 +496,8 @@ let pen = {t: 0, c: 0, z: [3, 3, 2, 4, 4]};
 while (pen.z.length < 6) pen.z.push(5);   // 6번째 = 도장 크기
 while (pen.z.length < 7) pen.z.push(4);   // 7번째 = 부분 지우개 크기
 const box = $('pages');
-let scale = 1, dpr = 1, erasing = false, penOnly = true, live = null, livePage = -1, lastT = 0, liveRaf = 0;
+const penOnly = true;   // 손가락은 스크롤, 펜슬(과 마우스)만 필기
+let scale = 1, dpr = 1, erasing = false, live = null, livePage = -1, lastT = 0, liveRaf = 0;
 const sheets = () => box.querySelectorAll('.sheet');
 
 /* 종이 양식·색 — 값은 '양식' 또는 '양식:색' (예: 'grid:ivory') */
@@ -756,25 +757,46 @@ $('delPage').onclick = () => {
   pages.pop(); papers.length = pages.length; undoStack = undoStack.filter(u => u.i < pages.length); buildSheets(); changed();
 };
 
-/* 펜 색: 기본 5색 + 직접 고른 색(최근 6개 기억) */
-const PALETTE = [0, 1, 2, 4, 3];
+/* 펜 색: 기본 5색 + 직접 고른 색(최대 4개)
+   - 무지개 버튼으로 고르는 동안에는 한 칸만 바뀜 (고를 때마다 늘어나지 않음)
+   - 선택된 사용자 색을 한 번 더 누르면 ×로 바뀌고, 그때 또 누르면 삭제 */
+const PALETTE = [0, 1, 2, 4, 3], MAX_CUSTOM = 4;
 const swatchBg = c => c === 0 ? 'var(--ink)' : colorCss(c, {ink0: '#16181c'});
+const customColors = () => [...new Set((ls.get('recentColors') || []).filter(c => c >= 16))].slice(0, MAX_CUSTOM);
+let pickSlot = null, delArmed = null, delTimer = null;
 function renderSwatches() {
-  const recent = (ls.get('recentColors') || []).filter(c => c >= 16).slice(0, 6);
-  $('swatches').innerHTML = [...PALETTE, ...recent].map(c => `<button class="sw" data-c="${c}" aria-label="색 ${c < 16 ? c : swatchBg(c)}"><b style="background:${swatchBg(c)}"></b></button>`).join('')
-    + `<label class="sw pick" title="색 직접 고르기"><input type="color" id="colorPick" value="${pen.c >= 16 ? swatchBg(pen.c) : '#7a3cd6'}" aria-label="색 직접 고르기"><b></b></label>`;
+  $('swatchList').innerHTML = [...PALETTE, ...customColors()].map(c => {
+    const custom = c >= 16, armed = custom && delArmed === c;
+    return `<button class="sw${armed ? ' del' : ''}" data-c="${c}" aria-label="${armed ? '이 색 삭제' : '색 ' + (custom ? swatchBg(c) : c)}"${custom ? ' title="한 번 더 누르면 삭제할 수 있습니다"' : ''}>${armed ? '<b>×</b>' : `<b style="background:${swatchBg(c)}"></b>`}</button>`;
+  }).join('');
 }
-$('swatches').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (!b) return; pen.c = +b.dataset.c; erasing = false; penUI(); });
-$('swatches').addEventListener('input', e => { if (e.target.id !== 'colorPick') return; pen.c = 16 + parseInt(e.target.value.slice(1), 16); erasing = false; penUI(false); });
-$('swatches').addEventListener('change', e => {
-  if (e.target.id !== 'colorPick') return;
-  const c = 16 + parseInt(e.target.value.slice(1), 16);
-  ls.set('recentColors', [c, ...(ls.get('recentColors') || []).filter(x => x !== c)].slice(0, 6));
-  pen.c = c; erasing = false; renderSwatches(); penUI();
+$('swatchList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-c]'); if (!b) return;
+  const c = +b.dataset.c; clearTimeout(delTimer);
+  if (c >= 16 && delArmed === c) {                                   // 삭제
+    ls.set('recentColors', customColors().filter(x => x !== c)); delArmed = null;
+    if (pen.c === c) pen.c = 0;
+  } else if (c >= 16 && pen.c === c && !erasing && stampSel < 0) {    // 선택된 색을 다시 누름 → 삭제 대기
+    delArmed = c; delTimer = setTimeout(() => { delArmed = null; renderSwatches(); penUI(); }, 3000);
+  } else { delArmed = null; pen.c = c; erasing = false; }
+  renderSwatches(); penUI();
 });
+$('colorPick').addEventListener('click', () => { pickSlot = null; delArmed = null; });
+function pickColor(hex, commit) {
+  const c = 16 + parseInt(hex.slice(1), 16);
+  let list = customColors();
+  if (pickSlot != null && list.includes(pickSlot)) list = list.map(x => x === pickSlot ? c : x);   // 같은 선택 중이면 그 칸만 바꿈
+  else list = [c, ...list.filter(x => x !== c)];
+  list = [...new Set(list)].slice(0, MAX_CUSTOM);
+  pickSlot = c; ls.set('recentColors', list);
+  pen.c = c; erasing = false; renderSwatches(); penUI();
+  if (commit) pickSlot = null;
+}
+$('colorPick').addEventListener('input', e => pickColor(e.target.value, false));
+$('colorPick').addEventListener('change', e => pickColor(e.target.value, true));
 function penUI(full = true) {
   document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', !erasing && stampSel < 0 && +b.dataset.t === pen.t));
-  if (full) document.querySelectorAll('#swatches .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
+  if (full) document.querySelectorAll('#swatchList .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
   $('eraser').classList.toggle('on', erasing === 'stroke'); $('eraserArea').classList.toggle('on', erasing === 'area');
   const zi = erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t, z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
   const [w, a] = erasing === 'area' ? [eraseR() * 2 * 0.8, .35] : stampSel >= 0 ? [stampRadius(z) * 0.9, 1] : penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
@@ -788,7 +810,6 @@ function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasin
 $('eraser').onclick = () => setEraser('stroke');
 $('eraserArea').onclick = () => setEraser('area');
 $('undo').onclick = () => { const u = undoStack.pop(); if (!u || u.i >= pages.length) return; pages[u.i] = u.prev; redrawPage(u.i); changed(); };
-$('penOnly').onclick = () => { penOnly = !penOnly; $('penOnly').classList.toggle('on', penOnly); box.classList.toggle('pen', penOnly); };
 $('memo').addEventListener('input', changed);
 
 /* ================= 플래너 양식 (날짜 자동 인쇄) ================= */

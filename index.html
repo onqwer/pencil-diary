@@ -86,6 +86,8 @@ textarea{min-height:120px;resize:vertical;line-height:1.6}
 .sw{width:44px;padding:0;display:grid;place-items:center}
 .sw b{width:20px;height:20px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px #0002}
 .swatches{display:contents}
+.sw.del{background:var(--sun);border-color:var(--sun)}
+.sw.del b{background:none;box-shadow:none;color:#fff;font-size:20px;line-height:20px;text-align:center;width:auto;height:auto}
 .pick{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;min-height:44px;display:grid;place-items:center;cursor:pointer;background:var(--paper)}
 .pick b{background:conic-gradient(#e33,#ec3,#3c5,#3cd,#35e,#c3e,#e33)}
 .pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
@@ -219,12 +221,11 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
           <span class="dotbox" aria-hidden="true"><i id="sizeDot"></i></span>
         </div>
         <div class="tools">
-          <span id="swatches" class="swatches"></span>
+          <span id="swatches" class="swatches"><span id="swatchList" class="swatches"></span><label class="sw pick" title="색 직접 고르기"><input type="color" id="colorPick" value="#7a3cd6" aria-label="색 직접 고르기"><b></b></label></span>
           <button id="stampBtn">도장</button>
           <button id="eraser" title="닿은 획을 통째로 지움">획 지우개</button>
           <button id="eraserArea" title="닿은 부분만 지움 (크기는 두께 슬라이더)">부분 지우개</button>
           <button id="undo">되돌리기</button>
-          <button id="penOnly" class="on">펜만 인식</button>
         </div>
         <div class="tools stampbar" id="stampBar" hidden></div>
         <div class="pages" id="pages"></div>
