@@ -92,7 +92,16 @@ async function api(url, opts = {}) {
   const ct = r.headers.get('content-type') || '';
   return ct.includes('json') ? r.json() : r.text();
 }
-const errText = e => ({offline: '오프라인입니다', auth: '구글 다시 연결이 필요합니다', network: '네트워크 오류'}[e.code] || `구글 오류 (${e.status || ''}) ${e.message || ''}`);
+function errText(e) {
+  const fixed = {offline: '오프라인입니다', auth: '구글 다시 연결이 필요합니다', network: '네트워크 오류'}[e.code];
+  if (fixed) return fixed;
+  const m = e.message || '';
+  if (e.status === 403 && /Drive API has not been used|disabled/i.test(m) && /drive/i.test(m)) return 'Google Drive API가 꺼져 있습니다 (Cloud 콘솔에서 사용 설정)';
+  if (e.status === 403 && /Calendar API has not been used|disabled/i.test(m) && /calendar/i.test(m)) return 'Google Calendar API가 꺼져 있습니다 (Cloud 콘솔에서 사용 설정)';
+  if (e.status === 403 && /insufficient|scope/i.test(m)) return '권한이 부족합니다. 설정에서 다시 연결하세요';
+  if (e.status === 429 || /rate/i.test(m)) return '요청이 많아 잠시 후 다시 시도합니다';
+  return `구글 오류 ${e.status || ''}` + (m ? ' · ' + (m.length > 60 ? m.slice(0, 60) + '…' : m) : '');
+}
 
 /* 상태 표시 */
 let syncing = false, lastSync = ls.get('lastSync') || 0, syncErr = '';

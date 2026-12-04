@@ -34,6 +34,7 @@ button:disabled{opacity:.5}
 .title{font:400 46px/1 "Nanum Pen Script",cursive;margin:0 8px 0 0}
 .grow{flex:1}
 .chip{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;background:none;border:0;min-height:44px;padding:0 6px}
+.chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(46ch,60vw)}
 .chip i{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none}
 .chip.ok i{background:#1f9d55}.chip.err i{background:var(--sun)}.chip.busy i{background:#d18a00}
 #cal{display:flex;flex-direction:column;flex:1}
