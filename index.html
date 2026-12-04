@@ -84,7 +84,11 @@ textarea{min-height:120px;resize:vertical;line-height:1.6}
 .dotbox{width:36px;height:36px;display:grid;place-items:center}
 .dotbox i{display:block;border-radius:50%;background:var(--ink)}
 .sw{width:44px;padding:0;display:grid;place-items:center}
-.sw b{width:20px;height:20px;border-radius:50%;display:block}
+.sw b{width:20px;height:20px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px #0002}
+.swatches{display:contents}
+.pick{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;min-height:44px;display:grid;place-items:center;cursor:pointer;background:var(--paper)}
+.pick b{background:conic-gradient(#e33,#ec3,#3c5,#3cd,#35e,#c3e,#e33)}
+.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
 .pages{display:flex;flex-direction:column}
 .pfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut);margin:6px 0 18px}
 .pfoot button{min-height:36px;font-size:13px}
@@ -92,7 +96,8 @@ textarea{min-height:120px;resize:vertical;line-height:1.6}
 .paper select{font:inherit;font-size:14px;min-height:36px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
 .sheet{position:relative;border:1px solid var(--line);border-radius:4px;background:var(--paper);touch-action:none;box-shadow:0 1px 0 var(--line),0 10px 30px -18px #0005}
 .pages.pen .sheet{touch-action:pan-y pinch-zoom}
-.sheet canvas{display:block;width:100%;height:100%}
+.sheet canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.sheet canvas.live{pointer-events:none}
 .save{font-size:13px;color:var(--mut)}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);padding:20px;width:min(520px,calc(100vw - 32px))}
 dialog::backdrop{background:#0006}
@@ -158,11 +163,7 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
           <span class="dotbox" aria-hidden="true"><i id="sizeDot"></i></span>
         </div>
         <div class="tools">
-          <button class="sw" data-c="0" aria-label="검정"><b style="background:var(--ink)"></b></button>
-          <button class="sw" data-c="1" aria-label="파랑"><b style="background:#2347d6"></b></button>
-          <button class="sw" data-c="2" aria-label="빨강"><b style="background:#d63a3a"></b></button>
-          <button class="sw" data-c="4" aria-label="초록"><b style="background:#1f8a4c"></b></button>
-          <button class="sw" data-c="3" aria-label="노랑"><b style="background:#f5d90a"></b></button>
+          <span id="swatches" class="swatches"></span>
           <button id="eraser">지우개</button>
           <button id="undo">되돌리기</button>
           <button id="penOnly" class="on">펜만 인식</button>
