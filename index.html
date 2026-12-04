@@ -133,37 +133,54 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
 .rbar span{position:relative;font-size:12px;font-weight:600;color:#fff;padding:0 6px;text-shadow:0 0 3px #0008;white-space:nowrap}
 .rbar.ms{width:20px!important;margin-left:-10px;background:var(--c);transform:rotate(45deg) scale(.7);border-radius:3px}
 .rtoday{position:absolute;top:0;bottom:0;width:2px;background:var(--sun);pointer-events:none}
-.stampbar{padding:4px 0;display:flex;flex-wrap:wrap;gap:6px}
-/* 떠 있는 필기 도구 상자 */
-.palette{position:fixed;z-index:40;left:0;top:0;background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px -12px #0007;padding:6px 8px 8px;transform-origin:0 0;transform:scale(var(--ps,1));touch-action:none;user-select:none;-webkit-user-select:none}
-.phead{display:flex;align-items:center;gap:4px;margin-bottom:6px}
-.phead button{min-height:34px;min-width:34px;padding:0 8px;font-size:13px;border-radius:8px}
-.grip{display:grid;grid-template-columns:repeat(3,4px);gap:3px;padding:10px 10px;cursor:grab;touch-action:none;border-radius:8px}
-.grip i{width:4px;height:4px;border-radius:50%;background:var(--mut)}
+.stampbar{padding:4px 0}
+/* 떠 있는 필기 도구 상자 — 가로 2줄 / 세로 1열 */
+.palette{position:fixed;z-index:40;left:0;top:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 4px #0002;padding:4px;transform-origin:0 0;transform:scale(var(--ps,1));touch-action:none;user-select:none;-webkit-user-select:none}
+.palette svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.palette button{min-height:36px;min-width:36px;padding:0;border-radius:8px;border:0;background:none;display:grid;place-items:center}
+.palette button.on{background:var(--ink);color:var(--bg)}
+.prow{display:flex;align-items:center;gap:2px}
+.palette.h .r2{margin-top:2px}
+.grip{display:grid;grid-template-columns:repeat(2,3px);gap:3px;padding:8px 7px;cursor:grab;touch-action:none;border-radius:6px}
+.grip i{width:3px;height:3px;border-radius:50%;background:var(--mut)}
 .grip:active{cursor:grabbing;background:var(--ev)}
-.pmini{display:none;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px #0003}
-.pbody{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.palette.h{max-width:calc(100vw - 16px)}
-.palette.h .pbody{max-width:860px}
-.sizebox{display:flex;align-items:center}
-.pacts{display:flex;gap:6px;flex-wrap:wrap}
-.palette.v .phead{flex-wrap:wrap;max-width:184px}
-.palette.v .pbody{flex-direction:column;align-items:stretch;flex-wrap:nowrap;width:184px;max-height:calc(100vh - 140px);overflow:auto;gap:8px}
-.palette.v .seg{display:grid;grid-template-columns:1fr 1fr}
-.palette.v .seg button{border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:38px;font-size:14px;padding:0 6px}
-.palette.v .seg button:nth-child(2n){border-right:0}
-.palette.v .sizebox{justify-content:space-between}
-.palette.v .size{white-space:nowrap;padding:0;gap:6px}
-.palette.v .size input{width:86px}
-.palette.v #swatches{display:grid;grid-template-columns:repeat(4,40px);gap:4px;justify-content:space-between}
-.palette.v #swatchList{display:contents}
-.palette.v .sw,.palette.v .pick{width:40px;min-width:40px;min-height:40px;height:40px}
-.palette.v .pacts{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-.palette.v .pacts button{min-height:38px;font-size:13px;padding:0 4px}
-.palette.v .stp{width:40px;height:40px}
-.palette.folded .pbody{display:none}
-.palette.folded .phead{margin:0}
-.palette.folded .pmini{display:block}
+.pmini{display:none!important;width:22px!important;min-width:22px!important;height:22px;min-height:22px!important;border-radius:50%!important;box-shadow:inset 0 0 0 1px #0003;margin:7px}
+.pens{display:flex;gap:2px}
+.sizebox{display:flex;align-items:center;gap:4px;padding:0 4px}
+.sizebox input{width:84px;accent-color:var(--blue)}
+.sizebox output{min-width:1.2em;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+.sizebox .step{display:none}
+.dotbox{width:26px;height:26px;display:grid;place-items:center}
+.palette .sw,.palette .pick{width:32px;min-width:32px;height:32px;min-height:32px;border-radius:50%;border:0;padding:0}
+.palette .sw b,.palette .pick b{width:22px;height:22px}
+.palette .sw.on{background:none;box-shadow:inset 0 0 0 2px var(--ink)}
+.colorsHome,.colorsHome .swatches{display:flex;align-items:center;gap:1px}
+.colorbtn{display:none!important}
+.colorbtn b{width:22px;height:22px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px #0002}
+.pfly{position:absolute;z-index:2;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 4px #0002;padding:6px}
+.pfly .stampbar{display:grid;grid-template-columns:repeat(5,40px);gap:2px;padding:0}
+.pfly .stp{width:40px;height:40px}
+.pfly .stp canvas{width:24px;height:24px}
+.flycolors .swatches{display:grid;grid-template-columns:repeat(5,34px);gap:2px}
+.flycolors #swatchList{display:contents}
+.pmenu{display:grid;gap:4px;min-width:150px}
+.pmenu button{width:100%;padding:0 10px;font-size:14px;justify-content:start;display:flex;align-items:center}
+.pscale{display:flex;align-items:center;justify-content:space-between}
+.pscale button{width:36px!important;justify-content:center!important}
+.pscale span{font-size:13px;font-variant-numeric:tabular-nums}
+/* 세로: 버튼 한 개 폭의 기둥 */
+.palette.v .prow{flex-direction:column}
+.palette.v .r2{margin-top:2px;border-top:1px solid var(--line);padding-top:2px}
+.palette.v .pens{flex-direction:column}
+.palette.v .grip{grid-template-columns:repeat(3,3px);padding:7px 8px}
+.palette.v .sizebox{flex-direction:column;padding:2px 0;gap:0}
+.palette.v .sizebox input,.palette.v .dotbox{display:none}
+.palette.v .sizebox .step{display:grid;min-height:28px;font-size:18px}
+.palette.v .colorsHome{display:none}
+.palette.v .colorbtn{display:grid!important}
+.palette.folded .prow>*:not(.grip):not(.pmini){display:none!important}
+.palette.folded .r2{display:none}
+.palette.folded .pmini{display:block!important}
 .stp{width:52px;height:52px;padding:4px;display:grid;place-items:center}
 .stp canvas{width:28px;height:28px}
 .dowp{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
@@ -244,30 +261,35 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
       </div>
       <div class="pad">
         <div class="palette h" id="palette" role="toolbar" aria-label="필기 도구">
-          <div class="phead">
-            <span class="grip" id="pGrip" title="끌어서 옮기기" aria-label="도구 상자 옮기기"><i></i><i></i><i></i></span>
-            <span class="pmini" id="pMini" aria-hidden="true"></span>
-            <button id="pOrient" title="가로·세로 바꾸기">세로로</button>
-            <button id="pSmaller" title="작게" aria-label="도구 상자 작게">−</button>
-            <button id="pBigger" title="크게" aria-label="도구 상자 크게">+</button>
-            <button id="pFold" title="접기·펼치기">접기</button>
-          </div>
-          <div class="pbody">
-            <div class="seg" id="types" role="group" aria-label="펜 종류">
-              <button data-t="0">볼펜</button><button data-t="1">만년필</button><button data-t="2">연필</button><button data-t="3">마커</button><button data-t="4">형광펜</button>
-            </div>
-            <div class="sizebox">
-              <label class="size">두께 <input type="range" id="size" min="1" max="10" step="1" value="3"><output id="sizeV">3</output></label>
+          <div class="prow r1">
+            <span class="grip" id="pGrip" title="끌어서 옮기기" aria-label="도구 상자 옮기기"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <button class="pmini" id="pMini" title="펼치기" aria-label="도구 상자 펼치기"></button>
+            <div class="pens" id="types" role="group" aria-label="펜 종류"><button data-t="0" title="볼펜" aria-label="볼펜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1.5-4.5L16 5l3 3-9.5 9.5z"/><path d="M5 19l1.5-4.5" stroke-width="2.6"/></svg></button><button data-t="1" title="만년필" aria-label="만년필"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l4 6-4 12-4-12z"/><path d="M12 9v5"/><circle cx="12" cy="15.5" r="0.8"/></svg></button><button data-t="2" title="연필" aria-label="연필"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l2-5L15.5 5.5l3 3L9 18z"/><path d="M6 15l3 3"/><path d="M13.5 7.5l3 3"/></svg></button><button data-t="3" title="마커" aria-label="마커"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l2-6 8-8 4 4-8 8z"/><path d="M6 18h4" stroke-width="3"/></svg></button><button data-t="4" title="형광펜" aria-label="형광펜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21h6"/><path d="M7 17l1-5 9-9 4 4-9 9z"/><path d="M8 12l4 4"/></svg></button></div>
+            <div class="sizebox" title="두께">
+              <input type="range" id="size" min="1" max="10" step="1" value="3" aria-label="두께">
+              <button class="step" id="sizeInc" aria-label="두께 키우기">+</button>
+              <output id="sizeV">3</output>
+              <button class="step" id="sizeDec" aria-label="두께 줄이기">−</button>
               <span class="dotbox" aria-hidden="true"><i id="sizeDot"></i></span>
             </div>
-            <span id="swatches" class="swatches"><span id="swatchList" class="swatches"></span><label class="sw pick" title="색 직접 고르기"><input type="color" id="colorPick" value="#7a3cd6" aria-label="색 직접 고르기"><b></b></label></span>
-            <div class="pacts">
-              <button id="stampBtn">도장</button>
-              <button id="eraser" title="닿은 획을 통째로 지움">획 지우개</button>
-              <button id="eraserArea" title="닿은 부분만 지움 (크기는 두께 슬라이더)">부분 지우개</button>
-              <button id="undo">되돌리기</button>
-            </div>
+            <button class="ic" id="undo" title="되돌리기" aria-label="되돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H4V2"/><path d="M4 7a9 9 0 1 1-1 6"/></svg></button>
+            <button class="ic" id="pMenu" title="도구 상자 설정" aria-label="도구 상자 설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+          </div>
+          <div class="prow r2">
+            <button class="ic colorbtn" id="colorBtn" title="색" aria-label="색 고르기"><b id="colorBtnDot"></b></button>
+            <div class="colorsHome" id="colorsHome"><span id="swatches" class="swatches"><span id="swatchList" class="swatches"></span><label class="sw pick" title="색 직접 고르기"><input type="color" id="colorPick" value="#7a3cd6" aria-label="색 직접 고르기"><b></b></label></span></div>
+            <button class="ic" id="stampBtn" title="도장" aria-label="도장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z"/></svg></button>
+            <button class="ic" id="eraser" title="획 지우개 (닿은 획을 통째로)" aria-label="획 지우개"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h12"/><path d="M4.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19H8.5z"/><path d="M9 11l4.5 4.5"/></svg></button>
+            <button class="ic" id="eraserArea" title="부분 지우개 (닿은 부분만, 크기는 두께)" aria-label="부분 지우개"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-dasharray="3 2.4"/><path d="M8.5 15.5l7-7"/></svg></button>
+          </div>
+          <div class="pfly" id="pFly" hidden>
+            <div class="flycolors" id="flyColors" hidden></div>
             <div class="stampbar" id="stampBar" hidden></div>
+            <div class="pmenu" id="pMenuPanel" hidden>
+              <button id="pOrient">세로로 놓기</button>
+              <div class="pscale"><button id="pSmaller" aria-label="작게">−</button><span id="pScaleV">100%</span><button id="pBigger" aria-label="크게">+</button></div>
+              <button id="pFold">접기</button>
+            </div>
           </div>
         </div>
         <div class="pages" id="pages"></div>

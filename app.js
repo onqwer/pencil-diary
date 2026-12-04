@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -802,12 +802,13 @@ function penUI(full = true) {
   const [w, a] = erasing === 'area' ? [eraseR() * 2 * 0.8, .35] : stampSel >= 0 ? [stampRadius(z) * 0.9, 1] : penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
   if (stampSel >= 0 && !$('stampBar').hidden) renderStampBar();
   $('pMini').style.background = erasing ? 'repeating-linear-gradient(45deg,#ccc 0 3px,#fff 3px 6px)' : swatchBg(pen.c);
+  $('colorBtnDot').style.background = swatchBg(pen.c); $('stampBtn').classList.toggle('on', stampSel >= 0);
   dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = erasing === 'area' ? '#2347d6' : swatchBg(pen.c);
   ls.set('pen', pen);
 }
-$('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; $('stampBar').hidden = true; $('stampBtn').classList.remove('on'); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
+$('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
 $('size').addEventListener('input', e => { pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t] = +e.target.value; penUI(); });
-function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; $('stampBar').hidden = true; $('stampBtn').classList.remove('on'); } penUI(); }
+function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; flyClose(); } penUI(); }
 $('eraser').onclick = () => setEraser('stroke');
 $('eraserArea').onclick = () => setEraser('area');
 $('undo').onclick = () => { const u = undoStack.pop(); if (!u || u.i >= pages.length) return; pages[u.i] = u.prev; redrawPage(u.i); changed(); };
@@ -888,7 +889,7 @@ function renderStampBar() {
   $('stampBar').innerHTML = STAMPS.map((_, i) => `<button class="stp${stampSel === i ? ' on' : ''}" data-s="${i}" aria-label="${STAMP_NAMES[i]} 도장" title="${STAMP_NAMES[i]}"><canvas width="56" height="56"></canvas></button>`).join('');
   $('stampBar').querySelectorAll('canvas').forEach((c, i) => drawStamp(c.getContext('2d'), i, 28, 28, 20, stampSel === i ? getComputedStyle(document.body).backgroundColor : swatchBg(pen.c).replace('var(--ink)', getComputedStyle(document.body).color)));
 }
-$('stampBtn').onclick = () => { const open = $('stampBar').hidden; $('stampBar').hidden = !open; $('stampBtn').classList.toggle('on', open); if (open) { if (stampSel < 0) stampSel = 0; erasing = false; } else stampSel = -1; renderStampBar(); penUI(); };
+$('stampBtn').onclick = () => { if (stampSel >= 0 && flyPanel === 'stamp') { stampSel = -1; flyClose(); } else { if (stampSel < 0) stampSel = 0; erasing = false; flyOpen('stamp'); renderStampBar(); } penUI(); };
 $('stampBar').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; stampSel = +b.dataset.s; erasing = false; renderStampBar(); penUI(); });
 
 /* ================= 주간 보기 ================= */
@@ -1092,25 +1093,57 @@ tp.addEventListener('pointerup', tpEnd); tp.addEventListener('pointercancel', tp
 tp.addEventListener('touchstart', e => { if (!penOnly || [...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); }, {passive: false});
 $('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
 
-/* ================= 떠 있는 필기 도구 상자 (끌어 옮기기 · 가로/세로 · 크기 · 접기) ================= */
+/* ================= 떠 있는 필기 도구 상자 (가로 2줄 / 세로 1열 · 끌어 옮기기 · 크기 · 접기) ================= */
 const pal = $('palette');
 let palSt = {x: null, y: null, o: 'h', s: 1, f: false, ...(ls.get('palette') || {})};
+let flyPanel = null;
 function palApply() {
   pal.classList.toggle('h', palSt.o === 'h'); pal.classList.toggle('v', palSt.o === 'v'); pal.classList.toggle('folded', !!palSt.f);
   pal.style.setProperty('--ps', palSt.s);
-  $('pOrient').textContent = palSt.o === 'h' ? '세로로' : '가로로';
+  $('pOrient').textContent = palSt.o === 'h' ? '세로로 놓기' : '가로로 놓기';
   $('pFold').textContent = palSt.f ? '펼치기' : '접기';
-  palPlace();
+  $('pScaleV').textContent = Math.round(palSt.s * 100) + '%';
+  if (palSt.o === 'h' && flyPanel === 'colors') flyClose();
+  palPlace(); flyPlace();
 }
 function palPlace() {
   if ($('note').hidden) return;
   const r = pal.getBoundingClientRect(); if (!r.width) return;
-  if (palSt.x == null) { palSt.x = window.innerWidth - r.width - 16; palSt.y = 84; }
-  palSt.x = Math.round(Math.min(Math.max(8, palSt.x), Math.max(8, window.innerWidth - r.width - 8)));
-  palSt.y = Math.round(Math.min(Math.max(8, palSt.y), Math.max(8, window.innerHeight - r.height - 8)));
+  if (palSt.x == null) { palSt.x = window.innerWidth - r.width - 16; palSt.y = 70; }
+  palSt.x = Math.round(Math.min(Math.max(4, palSt.x), Math.max(4, window.innerWidth - r.width - 4)));
+  palSt.y = Math.round(Math.min(Math.max(4, palSt.y), Math.max(4, window.innerHeight - r.height - 4)));
   pal.style.left = palSt.x + 'px'; pal.style.top = palSt.y + 'px';
 }
 const palSave = () => ls.set('palette', palSt);
+/* 작은 팝업: 색(세로일 때) · 도장 · 도구 상자 설정 */
+function flyOpen(name) {
+  flyPanel = name;
+  if (name === 'colors') $('flyColors').appendChild($('swatches'));
+  $('flyColors').hidden = name !== 'colors'; $('stampBar').hidden = name !== 'stamp'; $('pMenuPanel').hidden = name !== 'menu';
+  $('pFly').hidden = false; $('pMenu').classList.toggle('on', name === 'menu');
+  flyPlace();
+}
+function flyClose() {
+  if ($('flyColors').contains($('swatches'))) $('colorsHome').appendChild($('swatches'));
+  flyPanel = null; $('pFly').hidden = true; $('pMenu').classList.remove('on');
+}
+function flyPlace() {
+  const f = $('pFly'); if (f.hidden) return;
+  const r = pal.getBoundingClientRect(), s = palSt.s;
+  f.style.left = f.style.right = f.style.top = f.style.bottom = '';
+  if (palSt.o === 'v') {                                    // 기둥 옆으로 (화면 오른쪽 절반이면 왼쪽에)
+    if (r.left + r.width / 2 > window.innerWidth / 2) f.style.right = 'calc(100% + 6px)'; else f.style.left = 'calc(100% + 6px)';
+    f.style.top = '0';
+  } else {                                                  // 막대 아래로 (화면 아래쪽이면 위로)
+    if (r.bottom + 220 * s > window.innerHeight) f.style.bottom = 'calc(100% + 6px)'; else f.style.top = 'calc(100% + 6px)';
+    if (r.left + r.width / 2 > window.innerWidth / 2) f.style.right = '0'; else f.style.left = '0';
+  }
+}
+$('colorBtn').onclick = () => flyPanel === 'colors' ? flyClose() : flyOpen('colors');
+$('pMenu').onclick = () => flyPanel === 'menu' ? flyClose() : flyOpen('menu');
+$('swatchList').addEventListener('click', () => { if (flyPanel === 'colors') setTimeout(flyClose, 150); });
+document.addEventListener('pointerdown', e => { if (flyPanel && !pal.contains(e.target)) { if (flyPanel !== 'stamp') flyClose(); else if (!e.target.closest('.sheet')) flyClose(); } }, true);
+$('pMini').onclick = () => { palSt.f = false; palApply(); palSave(); };
 let palDrag = null;
 $('pGrip').addEventListener('pointerdown', e => {
   e.preventDefault(); try { $('pGrip').setPointerCapture(e.pointerId); } catch {}
@@ -1118,15 +1151,17 @@ $('pGrip').addEventListener('pointerdown', e => {
 });
 $('pGrip').addEventListener('pointermove', e => {
   if (!palDrag) return; e.preventDefault();
-  palSt.x = palDrag.x + e.clientX - palDrag.px; palSt.y = palDrag.y + e.clientY - palDrag.py; palPlace();
+  palSt.x = palDrag.x + e.clientX - palDrag.px; palSt.y = palDrag.y + e.clientY - palDrag.py; palPlace(); flyPlace();
 });
 const palDrop = () => { if (palDrag) { palDrag = null; palSave(); } };
 $('pGrip').addEventListener('pointerup', palDrop); $('pGrip').addEventListener('pointercancel', palDrop);
-$('pOrient').onclick = () => { palSt.o = palSt.o === 'h' ? 'v' : 'h'; palApply(); palSave(); };
-$('pFold').onclick = () => { palSt.f = !palSt.f; palApply(); palSave(); };
+$('pOrient').onclick = () => { palSt.o = palSt.o === 'h' ? 'v' : 'h'; flyClose(); palApply(); palSave(); };
+$('pFold').onclick = () => { palSt.f = !palSt.f; flyClose(); palApply(); palSave(); };
 $('pSmaller').onclick = () => { palSt.s = Math.max(0.7, Math.round((palSt.s - 0.1) * 10) / 10); palApply(); palSave(); };
 $('pBigger').onclick = () => { palSt.s = Math.min(1.5, Math.round((palSt.s + 0.1) * 10) / 10); palApply(); palSave(); };
-window.addEventListener('resize', () => requestAnimationFrame(palPlace));
+const sizeStep = d => { const sl = $('size'); sl.value = Math.min(10, Math.max(1, +sl.value + d)); sl.dispatchEvent(new Event('input')); };
+$('sizeInc').onclick = () => sizeStep(1); $('sizeDec').onclick = () => sizeStep(-1);
+window.addEventListener('resize', () => requestAnimationFrame(() => { palPlace(); flyPlace(); }));
 
 /* ================= 저장 (기기에 즉시, 드라이브는 뒤이어) ================= */
 function changed() { if (!ready) return; dirty = true; $('saveStat').textContent = '저장 대기…'; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500); }
