@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="마인드맵">
+<meta name="theme-color" content="#f6f5f1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>펜슬 마인드맵</title>
+<style>
+:root{--bg:#f6f5f1;--ink:#1f2328;--mut:#6b7280;--line:#e3e1da;--blue:#1c62d6;--red:#d63c3c;
+  font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","IBM Plex Sans KR",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+body{position:fixed;inset:0;overflow:hidden}
+button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 12px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+button.on{background:#e7efff;border-color:#9dbbf3;color:var(--blue)}
+button:disabled{opacity:.35}
+.sp{flex:1}
+
+/* 목록 */
+#home{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top)}
+.hbar{display:flex;gap:8px;align-items:center;padding:18px 20px 12px}
+.hbar h1{font-weight:700;font-size:28px;margin:0;letter-spacing:-.02em}
+#mapList{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;padding:4px 20px 40px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative;cursor:pointer}
+.cprev{height:140px;background:#fbfaf7;border-bottom:1px solid var(--line)}
+.cprev svg{width:100%;height:100%;display:block}
+.cinfo{padding:10px 12px}
+.cinfo b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cinfo small{color:var(--mut)}
+.cdel{position:absolute;top:6px;right:6px;min-height:32px;padding:0 9px;background:#fffd;font-size:13px;color:var(--red)}
+.empty{color:var(--mut);padding:30px 20px;grid-column:1/-1}
+
+/* 편집 화면 */
+#editor{position:absolute;inset:0}
+.tbar{position:absolute;left:0;right:0;top:0;z-index:5;display:flex;gap:6px;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;background:#f6f5f1e8;border-bottom:1px solid var(--line);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.mtitle{border:0;background:none;font-weight:700;font-size:18px;max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.seg button{border:0;border-radius:0;min-width:58px}
+.ico{min-width:40px;padding:0 8px;font-size:18px}
+#stage{position:absolute;inset:0;overflow:hidden;touch-action:none;background:var(--bg)}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+.layer{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#links path{fill:none;stroke-linecap:round}
+#nodes{position:absolute;left:0;top:0;width:10000px;height:0;pointer-events:none}
+.node{position:absolute;left:0;top:0;max-width:300px;padding:7px 13px;border-radius:10px;background:#fff;border:2px solid var(--bd);font-size:15px;line-height:1.35;text-align:center;word-break:keep-all;overflow-wrap:anywhere;box-shadow:0 1px 2px #0001;pointer-events:auto}
+.node.d0{font-size:22px;font-weight:700;padding:12px 20px;border-radius:16px;background:#2b2f36;color:#fff;border-color:#2b2f36;max-width:360px}
+.node.d1{font-size:17px;font-weight:700;background:var(--bg1);border-color:var(--c)}
+.node.d3{font-size:14px;border-width:1.5px;padding:5px 10px}
+.node.sel{outline:3px solid var(--blue);outline-offset:2px}
+.node.drop{outline:3px dashed var(--blue);outline-offset:4px}
+.node.dragging{box-shadow:0 8px 20px #0003}
+.tx{white-space:pre-wrap;min-width:1em;outline:none}
+.node:not(.editing) .tx:empty:not(.ph){display:none}
+.tx.ph:empty::before,.editing .tx:empty::before{content:'주제';color:#9aa0a6;font-weight:400}
+.node.d0 .tx.ph:empty::before,.node.d0.editing .tx:empty::before{content:'중심 주제';color:#fff8}
+.editing .tx{-webkit-user-select:text;user-select:text;cursor:text}
+.ik:empty{display:none}
+.ik svg{display:block;margin:2px auto 0}
+.fold{position:absolute;top:50%;right:0;transform:translate(calc(100% + 6px),-50%);min-height:0;width:26px;height:26px;padding:0;border-radius:13px;font-size:12px;font-weight:700;background:#fff;border:2px solid var(--c);color:var(--ink)}
+.node.left .fold{right:auto;left:0;transform:translate(calc(-100% - 6px),-50%)}
+
+.subbar{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 66px);z-index:6;display:flex;gap:2px;align-items:center;padding:4px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 5px #0002;max-width:calc(100vw - 16px);overflow-x:auto}
+.subbar button{min-height:38px;padding:0 10px;border-color:transparent;background:none;white-space:nowrap}
+.subbar button.on{background:#e7efff;border-color:#9dbbf3}
+.vsep{width:1px;align-self:stretch;background:var(--line);margin:3px 4px;flex:none}
+.danger{color:var(--red)}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:5px}
+.pc{min-width:38px;padding:0!important}
+.pc i{display:block;width:20px;height:20px;border-radius:50%;background:var(--pc);margin:auto}
+.pc.on{background:none!important;border-color:transparent!important}
+.pc.on i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--pc)}
+.pz{min-width:36px;padding:0!important}
+.pz i{display:block;border-radius:50%;background:var(--ink);margin:auto}
+#colorFly{position:absolute;z-index:7;display:flex;gap:6px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 10px #0002}
+#colorFly button{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.menu{position:absolute;right:10px;top:calc(env(safe-area-inset-top) + 60px);z-index:8;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px #0002;padding:6px;display:flex;flex-direction:column;min-width:210px}
+.menu button{border:0;text-align:left;background:none}
+.menu small{color:var(--mut);padding:6px 12px 2px}
+#toast{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 30px);transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;white-space:nowrap}
+#toast.on{opacity:1}
+
+dialog#padDlg{border:0;border-radius:16px;padding:12px;width:min(94vw,900px);max-width:none;box-shadow:0 10px 40px #0004}
+dialog::backdrop{background:#0004}
+.padHead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.padHead .penbar{display:flex;gap:2px;align-items:center}
+.padHead .penbar button{border-color:transparent;background:none;min-height:38px;padding:0 9px}
+.padHead .penbar button.on{background:#e7efff;border-color:#9dbbf3}
+#pad{width:100%;aspect-ratio:800/360;display:block;border:1px solid var(--line);border-radius:10px;background:#fff;touch-action:none}
+.hint{color:var(--mut);font-size:13px;margin:6px 2px 0}
+</style>
+</head>
+<body>
+<section id="home">
+  <header class="hbar">
+    <h1>마인드맵</h1><span class="sp"></span>
+    <button id="importBtn">가져오기</button>
+    <button id="newMap" class="pri">＋ 새 마인드맵</button>
+  </header>
+  <div id="mapList"></div>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+</section>
+
+<section id="editor" hidden>
+  <div id="stage">
+    <div id="world">
+      <svg id="links" class="layer" width="1" height="1"></svg>
+      <div id="nodes"></div>
+      <svg id="inkLayer" class="layer" width="1" height="1"></svg>
+    </div>
+  </div>
+  <header class="tbar">
+    <button id="back">‹ 목록</button>
+    <button id="mapTitle" class="mtitle" title="이름 바꾸기"></button>
+    <span class="sp"></span>
+    <div class="seg" id="modeSeg"><button data-m="edit" class="on">편집</button><button data-m="ink">필기</button></div>
+    <button id="undo" class="ico" title="실행 취소">↶</button>
+    <button id="redo" class="ico" title="다시 실행">↷</button>
+    <button id="autoBtn" title="자동 정렬 켜기/끄기">자동 정렬</button>
+    <button id="fitBtn" title="전체 보기">맞춤</button>
+    <button id="moreBtn" class="ico" title="메뉴">⋯</button>
+  </header>
+  <div id="nodeBar" class="subbar" hidden>
+    <button id="nbChild">＋ 하위</button>
+    <button id="nbSib">＋ 같은 단계</button>
+    <span class="vsep"></span>
+    <button id="nbText">텍스트</button>
+    <button id="nbInk">손글씨</button>
+    <button id="nbColor"><i id="nbColorDot" class="dot"></i>색</button>
+    <button id="nbFold">접기</button>
+    <span class="vsep"></span>
+    <button id="nbDel" class="danger">삭제</button>
+  </div>
+  <div id="inkBar" class="subbar penbar" hidden></div>
+  <div id="colorFly" hidden></div>
+  <div id="moreMenu" class="menu" hidden>
+    <button id="mRename">이름 바꾸기</button>
+    <button id="mPng">PNG 이미지로 저장</button>
+    <button id="mJson">백업 파일(JSON) 저장</button>
+    <button id="mClearInk" class="danger">자유 필기 모두 지우기</button>
+    <small id="mVer"></small>
+  </div>
+  <div id="toast"></div>
+</section>
+
+<dialog id="padDlg">
+  <div class="padHead">
+    <b>손글씨</b>
+    <div class="penbar" id="padPen"></div>
+    <span class="sp"></span>
+    <button id="padClear">모두 지우기</button>
+    <button id="padCancel">취소</button>
+    <button id="padDone" class="pri">완료</button>
+  </div>
+  <svg id="pad" viewBox="0 0 800 360"><g id="padBg"></g><g id="padInk"></g><path id="padLive"/></svg>
+  <p class="hint">애플펜슬로 쓰세요. 손가락 터치는 무시합니다. 쓴 부분만 잘라서 주제에 들어갑니다.</p>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
