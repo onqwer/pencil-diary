@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -258,7 +258,7 @@ $('next').onclick = () => { view.setMonth(view.getMonth() + 1); monthChanged(); 
 $('today').onclick = () => { view = new Date(); view.setDate(1); monthChanged(); };
 
 /* ================= 노트 ================= */
-let pages = [[]], papers = [], undoStack = [], dirty = false, saveTimer = null, ready = false;
+let pages = [[]], papers = [], undoStack = [], redoStack = [], dirty = false, saveTimer = null, ready = false;
 const summarize = n => { const t = (n.t || '').trim(); return {...n, p: t.split('\n')[0].slice(0, 40), i: n.pages.some(p => p.length)}; };
 async function loadNoteIntoView(d, fromSync) {
   const n = await idb.get('notes', d).catch(() => null);
@@ -266,7 +266,7 @@ async function loadNoteIntoView(d, fromSync) {
   pages = n?.pages?.length ? n.pages.map(p => p.slice()) : [[]];
   papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : (n ? 'lined' : defPaper()));   // 예전 노트는 줄 노트
   $('memo').value = n?.t || '';
-  if (!fromSync) undoStack = [];
+  if (!fromSync) { undoStack = []; redoStack = []; }
   ready = true; $('memo').disabled = false;
   $('saveStat').textContent = fromSync ? '다른 기기의 변경을 불러왔습니다' : (n ? savedMsg(n) : '새 노트');
   buildSheets();
@@ -285,6 +285,7 @@ async function openNote(d) {
   await loadNoteIntoView(d);
 }
 async function closeNote() {
+  selClear();
   await flush();
   if (calPending().size) calRun();
   cur = null; $('note').hidden = true; $('cal').hidden = false;
@@ -300,6 +301,13 @@ document.addEventListener('keydown', e => {
   if (!$('note').hidden) {
     if (typing) return;
     if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); $('undo').click(); return; }
+    if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) { e.preventDefault(); $('redo').click(); return; }
+    if (mod && (k === 'c' || k === 'x') && sel) { e.preventDefault(); selAction(k === 'c' ? 'copy' : 'cut'); return; }
+    if (mod && k === 'v' && clip) { e.preventDefault(); const i = sel ? sel.i : Math.max(0, livePage), b = sel?.b; pasteInto(i, clip, b ? (b.x0 + b.x1) / 2 + 24 : W / 2, b ? (b.y0 + b.y1) / 2 + 24 : H / 3); return; }
+    if (mod && k === 'd' && sel) { e.preventDefault(); selAction('dup'); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); selAction('del'); return; }
+    if (e.key === 'Escape' && sel) { e.preventDefault(); selClear(); return; }
+    if (!mod && !e.altKey && k === 'l') { e.preventDefault(); $('lasso').click(); return; }
     if (e.key === 'Escape' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); closeNote(); return; }
     if (!mod && !e.altKey && k === 'e') { e.preventDefault(); $('eraser').click(); return; }
     if (!mod && !e.altKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); $('types').querySelector(`button[data-t="${+e.key - 1}"]`)?.click(); return; }
@@ -527,7 +535,9 @@ let scale = 1, dpr = 1, erasing = false, live = null, livePage = -1, lastT = 0, 
 const sheets = () => box.querySelectorAll('.sheet');
 
 /* 종이 양식·색 — 값은 '양식' 또는 '양식:색' (예: 'grid:ivory') */
-const PAPERS = {lined: '줄 노트', grid: '모눈', dot: '점', blank: '무지', cornell: '코넬 노트', diary: '일기장', weekly: '주간 플래너', todo: '할 일', meeting: '회의록'};
+const PAPERS = {lined: '줄 노트', grid: '모눈', dot: '점', blank: '무지', cornell: '코넬 노트', daily: '데일리 플래너', weekly: '주간 플래너', monthly: '월간 계획', todo: '할 일', study: '스터디 플래너', diary: '일기장', gratitude: '감사 일기', habit: '습관 트래커', meeting: '회의록'};
+const PAPER_GROUPS = [['기본 노트', ['lined', 'grid', 'dot', 'blank', 'cornell']], ['플래너', ['daily', 'weekly', 'monthly', 'todo', 'study']], ['기록', ['diary', 'gratitude', 'habit', 'meeting']]];
+const PLANNERS = new Set(['daily', 'weekly', 'monthly', 'todo', 'study', 'diary', 'gratitude', 'habit', 'meeting']);
 const PAPER_COLORS = {white: ['흰색', null], ivory: ['아이보리', '#fbf6e9'], yellow: ['연노랑', '#fff8d6'], sky: ['연하늘', '#eaf3fc'], mint: ['연민트', '#eaf7f0'], pink: ['연분홍', '#fdeef0'], gray: ['연회색', '#f1f2f4'], dark: ['검정', '#1e2126']};
 const ptype = v => { const t = String(v || '').split(':')[0]; return PAPERS[t] ? t : 'lined'; };
 const pcolor = v => { const c = String(v || '').split(':')[1]; return PAPER_COLORS[c] ? c : 'white'; };
@@ -544,7 +554,7 @@ function paperLook(v, forExport) {
 }
 const colorCss = (c, look) => c === 0 ? look.ink0 : c < 16 ? (COLORS[c] || '#16181c') : '#' + (c - 16).toString(16).padStart(6, '0');
 function drawPaper(ctx, type, k, rule, margin, d, txt) {
-  if (type === 'weekly' || type === 'todo' || type === 'meeting') return drawPlanner(ctx, type, k, rule, margin, d, txt || '#16181c');
+  if (PLANNERS.has(type)) return drawPlanner(ctx, type, k, rule, margin, d, txt || '#16181c');
   const lw = Math.max(1, k);
   const hline = (y, x0 = 0, x1 = W, c = rule, w = lw) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); };
   const vline = (x, y0 = 0, y1 = H, c = rule, w = lw) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); };
@@ -552,11 +562,6 @@ function drawPaper(ctx, type, k, rule, margin, d, txt) {
   if (type === 'grid') { for (let x = 40; x < W; x += 40) vline(x); for (let y = 40; y < H; y += 40) hline(y); }
   else if (type === 'dot') { ctx.fillStyle = rule; const r = Math.max(1.2, 2.2 * k); for (let y = 40; y < H; y += 40) for (let x = 40; x < W; x += 40) { ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, 7); ctx.fill(); } }
   else if (type === 'cornell') { for (let y = 128; y < H - 280; y += 48) hline(y, 260, W); hline(80, 0, W, rule, lw * 2); vline(250, 80, H - 280, margin, lw * 1.5); hline(H - 280, 0, W, rule, lw * 2); }
-  else if (type === 'diary') {
-    hline(150, 0, W, rule, lw * 2);
-    for (let x = 0; x < 6; x++) { ctx.strokeStyle = rule; ctx.lineWidth = lw; ctx.strokeRect((620 + x * 60) * k, 40 * k, 48 * k, 48 * k); }
-    for (let y = 230; y < H; y += 56) hline(y, 40, W - 40);
-  }
   else if (type !== 'blank') { for (let y = 80; y < H; y += 48) hline(y); vline(90, 0, H, margin); }
   ctx.restore();
 }
@@ -620,11 +625,42 @@ function drawAll(ctx, strokes, k, ink) {
   strokes.filter(s => typeOf(s) !== 4).forEach(s => drawStroke(ctx, s, k, ink));
 }
 
+const paperBtn = v => { const c = PAPER_COLORS[pcolor(v)][1] || 'var(--paper)'; return `<i style="background:${c}"></i>${PAPERS[ptype(v)]}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>`; };
+
+/* ================= 종이 양식 고르기: 미리보기 갤러리 ================= */
+let paperTarget = 0;
+function paperThumb(cv, v) {
+  const dp = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth || 128;
+  cv.width = Math.round(w * dp); cv.height = Math.round(w * 1.4 * dp);
+  const ctx = cv.getContext('2d'), look = paperLook(v), kk = cv.width / W;
+  ctx.fillStyle = look.bg; ctx.fillRect(0, 0, cv.width, cv.height);
+  drawPaper(ctx, ptype(v), kk, look.rule, look.margin, cur, look.ink0);
+}
+function renderPaperDlg() {
+  const v = papers[paperTarget] || defPaper(), t = ptype(v), c = pcolor(v);
+  $('pdTarget').textContent = `${paperTarget + 1}쪽 · 지금: ${PAPERS[t]} · ${PAPER_COLORS[c][0]}`;
+  $('pdGroups').innerHTML = PAPER_GROUPS.map(([g, list]) => `<h3>${g}</h3><div class="pgrid">` + list.map(p =>
+    `<button class="ptile${p === t ? ' on' : ''}" data-ptype="${p}" aria-pressed="${p === t}"><canvas></canvas><span>${PAPERS[p]}</span></button>`).join('') + '</div>').join('');
+  $('pdColors').innerHTML = Object.entries(PAPER_COLORS).map(([key, [name, bg]]) =>
+    `<button class="pcol${key === c ? ' on' : ''}" data-pcolor="${key}" title="${name}" aria-label="종이 색 ${name}"><b style="background:${bg || '#fff'}"></b></button>`).join('');
+  requestAnimationFrame(() => $('pdGroups').querySelectorAll('.ptile').forEach(b => paperThumb(b.querySelector('canvas'), paperVal(b.dataset.ptype, c))));
+}
+function setPaper(i, v) {
+  papers[i] = v; ls.set('paper', v); redrawPage(i); changed();
+  const b = box.querySelector(`.pbtn[data-pp="${i}"]`); if (b) b.innerHTML = paperBtn(v);
+  renderPaperDlg();
+}
+function openPaperDlg(i) { paperTarget = i; renderPaperDlg(); $('paperDlg').showModal(); }
+$('pdGroups').addEventListener('click', e => { const b = e.target.closest('[data-ptype]'); if (b && ready) setPaper(paperTarget, paperVal(b.dataset.ptype, pcolor(papers[paperTarget]))); });
+$('pdColors').addEventListener('click', e => { const b = e.target.closest('[data-pcolor]'); if (b && ready) setPaper(paperTarget, paperVal(ptype(papers[paperTarget]), b.dataset.pcolor)); });
+$('pdAll').onclick = () => { if (!ready) return; const v = papers[paperTarget]; papers = papers.map(() => v); ls.set('paper', v); buildSheets(); changed(); renderPaperDlg(); };
+$('pdClose').onclick = () => $('paperDlg').close();
+
 function buildSheets() {
-  const opt = (obj, cur, lab) => Object.entries(obj).map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${lab ? l[0] : l}</option>`).join('');
+  selClear();
   box.innerHTML = pages.map((_, i) => `<div class="sheet" data-i="${i}"><canvas class="base"></canvas><canvas class="live"></canvas></div>`
-    + `<div class="pfoot"><span>${i+1} / ${pages.length}쪽</span><label class="paper">종이 <select data-pt="${i}" aria-label="${i+1}쪽 종이 양식">${opt(PAPERS, ptype(papers[i]))}</select>`
-    + `<select data-pc="${i}" aria-label="${i+1}쪽 종이 색">${opt(PAPER_COLORS, pcolor(papers[i]), true)}</select></label><button class="dup" data-i="${i}">복제</button><button class="clr" data-i="${i}">이 쪽 비우기</button></div>`).join('');
+    + `<div class="pfoot"><span class="pno">${i+1} / ${pages.length}</span><button class="pbtn" data-pp="${i}" aria-label="${i+1}쪽 종이 양식 바꾸기">${paperBtn(papers[i])}</button>`
+    + `<span class="grow"></span><button class="dup" data-i="${i}">복제</button><button class="clr" data-i="${i}">이 쪽 비우기</button></div>`).join('');
   box.classList.toggle('pen', penOnly);
   box.style.opacity = ready ? 1 : .5;
   sizeSheets();
@@ -638,6 +674,7 @@ function sizeSheets() {
     for (const c of s.querySelectorAll('canvas')) { c.width = Math.round(w * dpr); c.height = Math.round(H * scale * dpr); }
     redrawPage(i);
   });
+  if (sel) { drawSel(); if (selMenu.isConnected) showMenu('sel'); }
 }
 new ResizeObserver(() => { if (cur) sizeSheets(); }).observe(box);
 const baseOf = i => sheets()[i]?.querySelector('canvas.base')?.getContext('2d');
@@ -712,14 +749,17 @@ box.addEventListener('pointerdown', e => {
   e.preventDefault(); if (!ready) return;
   try { sh.setPointerCapture(e.pointerId); } catch {}
   const i = +sh.dataset.i, p = pt(e, i); livePage = i; lastT = e.timeStamp;
-  if (erasing) { undoStack.push({i, prev: pages[i].slice()}); live = 'erase'; eraseAt(i, p); if (erasing === 'area') drawEraserRing(i, p[0], p[1]); return; }
+  if (selMenu.dataset.kind !== 'sel') selMenu.remove();          // 붙여넣기·선택하기 말풍선은 다음 필기에 닫힘
+  if (lassoOn) { lassoDown(i, p); return; }
+  if (erasing) { pushUndo(i); live = 'erase'; eraseAt(i, p); if (erasing === 'area') drawEraserRing(i, p[0], p[1]); return; }
   if (stampSel >= 0) {
     const st = [pen.c, 5 * 16 + pen.z[5], p[0], p[1], stampSel];
-    undoStack.push({i, prev: pages[i].slice()}); pages[i].push(st);
+    pushUndo(i); pages[i].push(st);
     const bc = baseOf(i); if (bc) drawStroke(bc, st, scale * dpr, inkFor(i));
     changed(); return;
   }
   live = [pen.c, pen.t * 16 + pen.z[pen.t], ...p];
+  snapped = false; pendingCircle = null; armHold(p);
   liveRaf ||= requestAnimationFrame(drawLive);
 });
 box.addEventListener('pointermove', e => {
@@ -730,22 +770,36 @@ box.addEventListener('pointermove', e => {
     lastT = ce.timeStamp;
     const p = pt(ce, livePage);
     if (live === 'erase') { eraseAt(livePage, p); if (erasing === 'area') drawEraserRing(livePage, p[0], p[1]); continue; }
+    if (live === 'lasso' || live === 'sel') { lassoMove(p); continue; }
+    if (snapped) continue;                                     // 도형으로 바뀐 뒤에는 더 그리지 않음
     const n = live.length;
     if (Math.abs(p[0] - live[n-3]) + Math.abs(p[1] - live[n-2]) < 0.6) continue;
     live.push(...p);
+    if (!holdAt || Math.hypot(p[0] - holdAt[0], p[1] - holdAt[1]) > 4) armHold(p);   // 움직이면 멈춤 시간 다시 재기
   }
   if (Array.isArray(live)) liveRaf ||= requestAnimationFrame(drawLive);
 });
 function endStroke() {
+  clearTimeout(holdTimer); holdAt = null;
   if (!live) return;
+  if (live === 'lasso' || live === 'sel') { lassoUp(); live = null; return; }
   if (live === 'erase') drawEraserRing(livePage);
   if (live !== 'erase') {
     if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
     const lc = liveOf(livePage); lc?.clearRect(0, 0, lc.canvas.width, lc.canvas.height);
-    undoStack.push({i: livePage, prev: pages[livePage].slice()});
+    // 문질러 지우기: 지그재그로 문지른 획이면 그 아래 필기를 지우고 문지른 획은 남기지 않음
+    const hit = ink.scribble && !snapped && typeOf(live) !== 4 ? scribbleTargets(livePage, live) : null;
+    if (hit) {
+      pushUndo(livePage); const drop = new Set(hit);
+      pages[livePage] = pages[livePage].filter((_, k) => !drop.has(k)); redrawPage(livePage); changed();
+      live = null; return;
+    }
+    pushUndo(livePage);
     pages[livePage].push(live);
     if (typeOf(live) === 4) redrawPage(livePage); else { const bc = baseOf(livePage); if (bc) drawStroke(bc, live, scale * dpr, inkFor(livePage)); }
     changed();
+    if (pendingCircle && pendingCircle.stroke === live) showMenu('circle', pendingCircle);
+    pendingCircle = null;
   }
   live = null;
 }
@@ -762,14 +816,15 @@ box.addEventListener('change', e => {
   ls.set('paper', papers[i]); redrawPage(i); changed();
 });
 box.addEventListener('click', e => {
+  const pb = e.target.closest('.pbtn'); if (pb) { openPaperDlg(+pb.dataset.pp); return; }
   const dp = e.target.closest('.dup');
   if (dp && ready) {
     const i = +dp.dataset.i; pages.splice(i + 1, 0, pages[i].map(s => s.slice())); papers.splice(i + 1, 0, papers[i]);
-    undoStack = []; buildSheets(); changed(); sheets()[i + 1].scrollIntoView({behavior: 'smooth', block: 'start'}); return;
+    undoStack = []; redoStack = []; buildSheets(); changed(); sheets()[i + 1].scrollIntoView({behavior: 'smooth', block: 'start'}); return;
   }
   const b = e.target.closest('.clr'); if (!b || !ready) return;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '정말 비울까요?'; setTimeout(() => { delete b.dataset.armed; b.textContent = '이 쪽 비우기'; }, 3000); return; }
-  const i = +b.dataset.i; undoStack.push({i, prev: pages[i].slice()}); pages[i] = []; redrawPage(i); changed();
+  const i = +b.dataset.i; pushUndo(i); pages[i] = []; redrawPage(i); changed();
   delete b.dataset.armed; b.textContent = '이 쪽 비우기';
 });
 $('addPage').onclick = () => {
@@ -781,7 +836,7 @@ $('delPage').onclick = () => {
   const b = $('delPage'); if (!ready || pages.length < 2) return;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = `${pages.length}쪽을 삭제할까요?`; setTimeout(() => { delete b.dataset.armed; b.textContent = '마지막 쪽 삭제'; }, 3000); return; }
   delete b.dataset.armed; b.textContent = '마지막 쪽 삭제';
-  pages.pop(); papers.length = pages.length; undoStack = undoStack.filter(u => u.i < pages.length); buildSheets(); changed();
+  pages.pop(); papers.length = pages.length; undoStack = undoStack.filter(u => u.i < pages.length); redoStack = redoStack.filter(u => u.i < pages.length); buildSheets(); changed();
 };
 
 /* 펜 색: 기본 5색 + 직접 고른 색(최대 4개)
@@ -822,7 +877,9 @@ function pickColor(hex, commit) {
 $('colorPick').addEventListener('input', e => pickColor(e.target.value, false));
 $('colorPick').addEventListener('change', e => pickColor(e.target.value, true));
 function penUI(full = true) {
-  document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', !erasing && stampSel < 0 && +b.dataset.t === pen.t));
+  document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', !erasing && stampSel < 0 && !lassoOn && +b.dataset.t === pen.t));
+  $('lasso').classList.toggle('on', lassoOn);
+  if (sel && selMenu.isConnected && selMenu.dataset.kind === 'sel') showMenu('sel');
   if (full) document.querySelectorAll('#swatchList .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
   $('eraser').classList.toggle('on', erasing === 'stroke'); $('eraserArea').classList.toggle('on', erasing === 'area');
   const zi = erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t, z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
@@ -833,59 +890,521 @@ function penUI(full = true) {
   dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = erasing === 'area' ? '#2347d6' : swatchBg(pen.c);
   ls.set('pen', pen);
 }
-$('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
+$('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; lassoOn = false; selClear(); flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
 $('size').addEventListener('input', e => { pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t] = +e.target.value; penUI(); });
-function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; flyClose(); } penUI(); }
+function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; lassoOn = false; selClear(); flyClose(); } penUI(); }
 $('eraser').onclick = () => setEraser('stroke');
 $('eraserArea').onclick = () => setEraser('area');
-$('undo').onclick = () => { const u = undoStack.pop(); if (!u || u.i >= pages.length) return; pages[u.i] = u.prev; redrawPage(u.i); changed(); };
+
+/* ================= 되돌리기 · 다시 실행 ================= */
+function pushUndo(i) { undoStack.push({i, prev: pages[i].slice()}); if (undoStack.length > 300) undoStack.shift(); redoStack = []; }
+function undoRedo(from, to) {
+  const u = from.pop(); if (!u || u.i >= pages.length) return;
+  selClear(); to.push({i: u.i, prev: pages[u.i].slice()}); pages[u.i] = u.prev; redrawPage(u.i); changed();
+}
+$('undo').onclick = () => undoRedo(undoStack, redoStack);
+$('redo').onclick = () => undoRedo(redoStack, undoStack);
+
+/* ================= 도형 · 획 계산 도구 ================= */
+const ptsOf = s => { const a = []; for (let j = 2; j < s.length; j += 3) a.push([s[j], s[j+1], s[j+2]]); return a; };
+const pathLen = P => { let L = 0; for (let k = 1; k < P.length; k++) L += Math.hypot(P[k][0] - P[k-1][0], P[k][1] - P[k-1][1]); return L; };
+function bboxOf(P) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of P) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return {x0, y0, x1, y1, w: x1 - x0, h: y1 - y0};
+}
+function segDist([px, py], [ax, ay], [bx, by]) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+function rdp(P, eps) {                                           // 꼭짓점만 남기기 (Ramer–Douglas–Peucker)
+  if (P.length < 3) return P.slice();
+  const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1;
+  const st = [[0, P.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(); let md = 0, mi = -1;
+    for (let k = a + 1; k < b; k++) { const d = segDist(P[k], P[a], P[b]); if (d > md) { md = d; mi = k; } }
+    if (md > eps && mi > 0) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+  }
+  return P.filter((_, k) => keep[k]);
+}
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+    const [xa, ya] = poly[a], [xb, yb] = poly[b];
+    if ((ya > y) !== (yb > y) && x < (xb - xa) * (y - ya) / (yb - ya) + xa) inside = !inside;
+  }
+  return inside;
+}
+function hull(P) {                                               // 볼록 껍질 (문질러 지우기 범위)
+  const p = P.map(q => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let k = p.length - 1; k >= 0; k--) { const q = p[k]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function densify(V, closed, step = 3) {                          // 꼭짓점 사이를 촘촘한 점으로
+  const out = [], vs = closed ? V.concat([V[0]]) : V;
+  for (let k = 0; k < vs.length - 1; k++) {
+    const [ax, ay] = vs[k], [bx, by] = vs[k+1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step));
+    for (let t = 0; t < n; t++) out.push([ax + (bx - ax) * t / n, ay + (by - ay) * t / n]);
+  }
+  out.push(vs[vs.length - 1].slice(0, 2));
+  return out;
+}
+// 그 획이 영역 안에 얼마나 들어 있는지 (0~1). 도장은 중심점으로 판단
+function coverage(s, test) {
+  if (typeOf(s) === 5) return test(s[2], s[3]) ? 1 : 0;
+  let inn = 0, n = 0;
+  for (let j = 2; j < s.length; j += 3) { n++; if (test(s[j], s[j+1])) inn++; }
+  return n ? inn / n : 0;
+}
+
+/* ================= 도형 자동 보정: 그린 뒤 펜을 잠깐 멈추면 반듯한 도형으로 ================= */
+function recognizeShape(P) {
+  if (P.length < 4) return null;
+  const L = pathLen(P), b = bboxOf(P), diag = Math.hypot(b.w, b.h);
+  if (diag < 40) return null;                                    // 글씨 한 획 크기는 건드리지 않음
+  const a = P[0], z = P[P.length - 1], chord = Math.hypot(z[0] - a[0], z[1] - a[1]);
+  // 직선 (수평·수직에 가까우면 딱 맞춤)
+  let dev = 0; for (const q of P) dev = Math.max(dev, segDist(q, a, z));
+  if (chord > 30 && dev < Math.max(5, chord * 0.06)) {
+    let [ex, ey] = z; const ang = Math.atan2(ey - a[1], ex - a[0]) * 180 / Math.PI, m = ((ang % 90) + 90) % 90;
+    if (m < 6 || m > 84) { if (Math.abs(ex - a[0]) > Math.abs(ey - a[1])) ey = a[1]; else ex = a[0]; }
+    return {kind: 'line', V: [[a[0], a[1]], [ex, ey]], closed: false};
+  }
+  const closed = chord < Math.max(20, 0.2 * L);
+  const fitErr = (V, cl) => { const vs = cl ? V.concat([V[0]]) : V; let e = 0; for (const q of P) { let m = Infinity; for (let k = 0; k < vs.length - 1; k++) m = Math.min(m, segDist(q, vs[k], vs[k+1])); e += m; } return e / P.length; };
+  if (closed) {
+    // 다각형 꼭짓점 찾기 → 거의 일직선인 꼭짓점은 빼기
+    let V = rdp(P.concat([P[0]]), diag * 0.07).slice(0, -1);
+    for (let changedV = true; changedV && V.length > 2;) {
+      changedV = false;
+      for (let k = 0; k < V.length; k++) {
+        const p0 = V[(k + V.length - 1) % V.length], p1 = V[k], p2 = V[(k + 1) % V.length];
+        const a1 = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), a2 = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+        let d = Math.abs(a2 - a1); if (d > Math.PI) d = 2 * Math.PI - d;
+        const short = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < diag * 0.08;
+        if (d < 0.45 || short) { V.splice(k, 1); changedV = true; break; }
+      }
+    }
+    V = V.map(q => [q[0], q[1]]);
+    if ((V.length === 3 || V.length === 4) && fitErr(V, true) < diag * 0.05) {
+      if (V.length === 4) {
+        const axis = V.every((q, k) => { const r = V[(k + 1) % 4], an = Math.abs(Math.atan2(r[1] - q[1], r[0] - q[0]) * 180 / Math.PI) % 90; return an < 12 || an > 78; });
+        if (axis) { const vb = bboxOf(V); V = [[vb.x0, vb.y0], [vb.x1, vb.y0], [vb.x1, vb.y1], [vb.x0, vb.y1]]; return {kind: 'rect', V, closed: true}; }
+        return {kind: 'quad', V, closed: true};
+      }
+      return {kind: 'triangle', V, closed: true};
+    }
+    // 원·타원
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2; let rx = b.w / 2, ry = b.h / 2;
+    if (rx < 8 || ry < 8) return null;
+    let e = 0; for (const [x, y] of P) e += Math.abs(Math.hypot((x - cx) / rx, (y - cy) / ry) - 1); e /= P.length;
+    if (e > 0.2) return null;
+    if (Math.abs(rx - ry) / Math.max(rx, ry) < 0.12) rx = ry = (rx + ry) / 2;
+    const n = Math.max(48, Math.round((rx + ry) / 3)), E = [];
+    const st = Math.atan2(a[1] - cy, a[0] - cx);                 // 그리기 시작한 곳에서 시작
+    for (let k = 0; k <= n; k++) { const t = st + 2 * Math.PI * k / n; E.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)]); }
+    return {kind: rx === ry ? 'circle' : 'ellipse', V: E, closed: false, smooth: true};
+  }
+  // 열린 꺾은선 (ㄱ자, 지그재그 3마디까지)
+  const V = rdp(P, diag * 0.06).map(q => [q[0], q[1]]);
+  if (V.length >= 3 && V.length <= 4 && fitErr(V, false) < diag * 0.04) return {kind: 'polyline', V, closed: false};
+  return null;
+}
+function shapeStroke(base, shp) {
+  let pr = 0, c = 0; for (let j = 4; j < base.length; j += 3) { pr += base[j]; c++; } pr = Math.round(pr / Math.max(1, c)) || 50;
+  const pts = shp.smooth ? shp.V : densify(shp.V, shp.closed);
+  const s = [base[0], base[1]]; for (const [x, y] of pts) s.push(r1(x), r1(y), pr);
+  return s;
+}
+let holdTimer = 0, holdAt = null, snapped = false, pendingCircle = null;
+function armHold(p) { holdAt = p; clearTimeout(holdTimer); if (ink.shape) holdTimer = setTimeout(onHold, 600); }
+function onHold() {
+  if (!Array.isArray(live) || snapped || typeOf(live) === 5) return;
+  const shp = recognizeShape(ptsOf(live)); if (!shp) return;
+  live = shapeStroke(live, shp); snapped = true;
+  // 동그라미 올가미: 닫힌 도형 안에 필기가 있으면 "선택하기" 말풍선을 띄울 준비
+  if (shp.kind !== 'line' && shp.kind !== 'polyline') {
+    const poly = shp.V, idx = [];
+    pages[livePage].forEach((s, k) => { if (coverage(s, (x, y) => inPoly(x, y, poly)) >= 0.6) idx.push(k); });
+    pendingCircle = idx.length ? {i: livePage, idx, stroke: live, b: bboxOf(poly)} : null;
+  }
+  liveRaf ||= requestAnimationFrame(drawLive);
+  navigator.vibrate?.(8);
+}
+
+/* ================= 문질러 지우기: 글씨 위를 지그재그로 문지르면 지워짐 ================= */
+function scribbleTargets(i, s) {
+  const P = ptsOf(s); if (P.length < 14) return null;
+  const L = pathLen(P), b = bboxOf(P), major = Math.max(b.w, b.h);
+  if (major < 15 || L < 3 * major) return null;
+  // 주된 방향(주성분)으로 투영해서 왕복 횟수 세기
+  let mx = 0, my = 0; for (const [x, y] of P) { mx += x; my += y; } mx /= P.length; my /= P.length;
+  let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of P) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my); }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(th), uy = Math.sin(th);
+  const proj = P.map(([x, y]) => (x - mx) * ux + (y - my) * uy), span = Math.max(...proj) - Math.min(...proj), need = span * 0.3;
+  let dir = 0, ext = proj[0], turns = 0;
+  for (const v of proj) {
+    if (dir >= 0 && v > ext) { ext = v; dir = 1; } else if (dir <= 0 && v < ext) { ext = v; dir = -1; }
+    else if (Math.abs(v - ext) > need) { turns++; dir = v > ext ? 1 : -1; ext = v; }
+  }
+  if (turns < 4) return null;
+  // 문지른 범위(볼록 껍질)를 조금 넉넉하게: 범위 안이거나 가장자리에서 pad 이내면 덮인 것으로
+  const Hl = hull(P), idx = [], pad = Math.max(8, Math.min(b.w, b.h) * 0.35);
+  const near = (x, y) => { for (let a = 0; a < Hl.length; a++) if (segDist([x, y], Hl[a], Hl[(a + 1) % Hl.length]) < pad) return true; return false; };
+  pages[i].forEach((t, k) => { if (coverage(t, (x, y) => inPoly(x, y, Hl) || near(x, y)) >= 0.5) idx.push(k); });
+  return idx.length ? idx : null;
+}
+
+/* ================= 올가미: 둘러서 선택 → 옮기기 · 크기 · 색 · 복제 · 복사 · 삭제 ================= */
+let lassoOn = false, sel = null, lassoPath = null, drag = null, clip = null, menuTimer = 0;
+const selMenu = document.createElement('div'); selMenu.className = 'selmenu';
+function strokeBox(s) {
+  if (typeOf(s) === 5) { const r = stampRadius(sizeOf(s)); return {x0: s[2] - r, y0: s[3] - r, x1: s[2] + r, y1: s[3] + r}; }
+  const b = bboxOf(ptsOf(s)), w = penStyle(typeOf(s), sizeOf(s), 100)[0] / 2 + 2;
+  return {x0: b.x0 - w, y0: b.y0 - w, x1: b.x1 + w, y1: b.y1 + w};
+}
+function selBox() {
+  const bs = sel.idx.map(k => strokeBox(pages[sel.i][k]));
+  sel.b = {x0: Math.min(...bs.map(q => q.x0)) - 6, y0: Math.min(...bs.map(q => q.y0)) - 6, x1: Math.max(...bs.map(q => q.x1)) + 6, y1: Math.max(...bs.map(q => q.y1)) + 6};
+}
+function selClear() {
+  const was = sel; sel = null; drag = null; selMenu.remove(); clearTimeout(menuTimer);
+  if (was) { const c = liveOf(was.i); c?.clearRect(0, 0, c.canvas.width, c.canvas.height); }
+}
+function selSet(i, idx) {
+  selClear(); if (!idx.length) return;
+  sel = {i, idx}; selBox(); drawSel(); showMenu('sel');
+}
+function drawSel() {
+  if (!sel) return; const ctx = liveOf(sel.i); if (!ctx) return; const k = scale * dpr, {x0, y0, x1, y1} = sel.b;
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.save(); ctx.strokeStyle = '#2347d6'; ctx.lineWidth = Math.max(1, 1.2 * k); ctx.setLineDash([6 * k, 4 * k]);
+  ctx.strokeRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
+  ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x1 * k, y1 * k, 9 * k, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo((x1 - 4) * k, (y1 + 4) * k); ctx.lineTo((x1 + 4) * k, (y1 - 4) * k); ctx.stroke();
+  ctx.restore();
+}
+function drawLassoPath() {
+  const ctx = liveOf(livePage); if (!ctx || !lassoPath) return; const k = scale * dpr;
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.save(); ctx.strokeStyle = '#2347d6'; ctx.fillStyle = '#2347d610'; ctx.lineWidth = Math.max(1, 1.4 * k); ctx.setLineDash([5 * k, 4 * k]);
+  ctx.beginPath(); lassoPath.forEach(([x, y], n) => n ? ctx.lineTo(x * k, y * k) : ctx.moveTo(x * k, y * k)); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+// 말풍선 메뉴: 'sel' 선택 메뉴 · 'paste' 붙여넣기 · 'circle' 동그라미 올가미
+function showMenu(kind, at) {
+  const i = kind === 'sel' ? sel.i : at.i, sh = sheets()[i]; if (!sh) return;
+  const B = (act, label) => `<button data-act="${act}">${label}</button>`;
+  selMenu.innerHTML = kind === 'sel'
+    ? B('color', '<i style="background:' + swatchBg(pen.c) + '"></i>지금 색으로') + B('dup', '복제') + B('copy', '복사') + B('cut', '잘라내기') + B('del', '삭제')
+    : kind === 'paste' ? B('paste', '붙여넣기') : B('circle', '선택하기');
+  selMenu.dataset.kind = kind; selMenu._at = at;
+  const b = kind === 'sel' ? sel.b : at.b, below = (b.y1 + 14) * scale, h = sh.clientHeight;
+  sh.appendChild(selMenu);
+  selMenu.style.left = Math.max(4, Math.min(b.x0 * scale, sh.clientWidth - selMenu.offsetWidth - 4)) + 'px';
+  selMenu.style.top = (below + selMenu.offsetHeight < h ? below : Math.max(4, (b.y0 - 14) * scale - selMenu.offsetHeight)) + 'px';
+  clearTimeout(menuTimer); if (kind !== 'sel') menuTimer = setTimeout(() => selMenu.remove(), 4000);
+}
+const tStroke = (s, f, ax, ay, dx, dy) => {
+  const c = s.slice();
+  if (typeOf(s) === 5) { c[2] = r1(ax + (s[2] - ax) * f + dx); c[3] = r1(ay + (s[3] - ay) * f + dy); c[1] = 5 * 16 + Math.max(1, Math.min(15, Math.round(sizeOf(s) * f))); return c; }
+  for (let j = 2; j < c.length; j += 3) { c[j] = r1(ax + (s[j] - ax) * f + dx); c[j+1] = r1(ay + (s[j+1] - ay) * f + dy); }
+  return c;
+};
+function pasteInto(i, strokes, cx, cy) {
+  const b0 = strokes.map(strokeBox), x0 = Math.min(...b0.map(q => q.x0)), y0 = Math.min(...b0.map(q => q.y0));
+  const x1 = Math.max(...b0.map(q => q.x1)), y1 = Math.max(...b0.map(q => q.y1));
+  const dx = Math.max(-x0, Math.min(W - x1, cx - (x0 + x1) / 2)), dy = Math.max(-y0, Math.min(H - y1, cy - (y0 + y1) / 2));
+  pushUndo(i); const n0 = pages[i].length;
+  pages[i].push(...strokes.map(s => tStroke(s, 1, 0, 0, dx, dy)));
+  redrawPage(i); changed(); lassoOn = true; penUI(); selSet(i, strokes.map((_, k) => n0 + k));
+}
+function selAction(act) {
+  if (act === 'circle') {                                       // 동그라미를 지우고 안의 필기를 선택
+    const at = selMenu._at; selMenu.remove(); if (!at || !pages[at.i]) return;
+    const pos = pages[at.i].indexOf(at.stroke); if (pos < 0) return;
+    pushUndo(at.i); pages[at.i].splice(pos, 1); redrawPage(at.i); changed();
+    lassoOn = true; erasing = false; stampSel = -1; penUI();
+    selSet(at.i, at.idx.map(k => k > pos ? k - 1 : k)); return;
+  }
+  if (act === 'paste') { const at = selMenu._at; selMenu.remove(); if (clip && at) pasteInto(at.i, clip, at.x, at.y); return; }
+  if (!sel) return;
+  const i = sel.i, chosen = sel.idx.map(k => pages[i][k]);
+  if (act === 'copy' || act === 'cut') clip = chosen.map(s => s.slice());
+  if (act === 'copy') { showMenu('sel'); return; }
+  if (act === 'color') { pushUndo(i); sel.idx.forEach(k => { const c = pages[i][k].slice(); c[0] = pen.c; pages[i][k] = c; }); redrawPage(i); drawSel(); changed(); return; }
+  if (act === 'dup') { const b = sel.b; pasteInto(i, chosen, (b.x0 + b.x1) / 2 + 24, (b.y0 + b.y1) / 2 + 24); return; }
+  if (act === 'del' || act === 'cut') { pushUndo(i); const drop = new Set(sel.idx); pages[i] = pages[i].filter((_, k) => !drop.has(k)); selClear(); redrawPage(i); changed(); }
+}
+selMenu.addEventListener('pointerdown', e => e.stopPropagation());
+selMenu.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) selAction(b.dataset.act); });
+function lassoDown(i, p) {
+  livePage = i;
+  if (sel && sel.i === i) {
+    const {x0, y0, x1, y1} = sel.b, onHandle = Math.hypot(p[0] - x1, p[1] - y1) < 22;
+    if (onHandle || (p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1)) {
+      pushUndo(i); selMenu.remove();
+      drag = {mode: onHandle ? 'scale' : 'move', s: p, b0: {...sel.b}, orig: sel.idx.map(k => pages[i][k])};
+      live = 'sel'; return;
+    }
+  }
+  selClear(); lassoPath = [[p[0], p[1]]]; live = 'lasso';
+}
+let selRaf = 0;
+function lassoMove(p) {
+  if (live === 'lasso') { const q = lassoPath[lassoPath.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 2) lassoPath.push([p[0], p[1]]); selRaf ||= requestAnimationFrame(() => { selRaf = 0; drawLassoPath(); }); return; }
+  if (!drag || !sel) return;
+  const {b0, s} = drag; let f = 1, dx = 0, dy = 0;
+  if (drag.mode === 'move') { dx = p[0] - s[0]; dy = p[1] - s[1]; }
+  else { const d0 = Math.hypot(s[0] - b0.x0, s[1] - b0.y0), d1 = Math.hypot(p[0] - b0.x0, p[1] - b0.y0); f = Math.max(0.15, Math.min(8, d1 / Math.max(1, d0))); }
+  drag.orig.forEach((o, n) => { pages[sel.i][sel.idx[n]] = tStroke(o, f, b0.x0, b0.y0, dx, dy); });
+  sel.b = {x0: b0.x0 + dx, y0: b0.y0 + dy, x1: b0.x0 + (b0.x1 - b0.x0) * f + dx, y1: b0.y0 + (b0.y1 - b0.y0) * f + dy};
+  selRaf ||= requestAnimationFrame(() => { selRaf = 0; if (sel) { redrawPage(sel.i); drawSel(); } });
+}
+function lassoUp() {
+  if (live === 'lasso') {
+    const P = lassoPath || [], i = livePage; lassoPath = null;
+    const c = liveOf(i); c?.clearRect(0, 0, c.canvas.width, c.canvas.height);
+    const bb = bboxOf(P);
+    if (P.length < 3 || bb.w + bb.h < 12) {                       // 그냥 누른 것: 복사해 둔 게 있으면 붙여넣기
+      if (clip && P.length) showMenu('paste', {i, x: P[0][0], y: P[0][1], b: {x0: P[0][0] - 20, y0: P[0][1], x1: P[0][0], y1: P[0][1]}});
+      return;
+    }
+    const idx = []; pages[i].forEach((s, k) => { if (coverage(s, (x, y) => inPoly(x, y, P)) >= 0.5) idx.push(k); });
+    selSet(i, idx); return;
+  }
+  if (live === 'sel' && sel) { drag = null; selBox(); redrawPage(sel.i); drawSel(); showMenu('sel'); changed(); }
+}
+function setLasso(on) { lassoOn = on; if (on) { erasing = false; stampSel = -1; flyClose(); } else selClear(); penUI(); }
+$('lasso').onclick = () => setLasso(!lassoOn);
 $('memo').addEventListener('input', changed);
 
 /* ================= 플래너 양식 (날짜 자동 인쇄) ================= */
 const DOW = '일월화수목금토';
 function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * k}px "IBM Plex Sans KR", system-ui, sans-serif`; }
 function drawPlanner(ctx, type, k, rule, margin, d, txt) {
-  const lw = Math.max(1, k);
-  const hl = (y, x0 = 0, x1 = W, w = lw, c = rule) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); };
-  const vl = (x, y0 = 0, y1 = H, w = lw, c = rule) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); };
-  const text = (s, x, y, px, opts = {}) => { paperFont(ctx, px, k, opts.bold); ctx.fillStyle = opts.color || txt; ctx.globalAlpha = opts.alpha ?? .75; ctx.textAlign = opts.align || 'left'; ctx.fillText(s, x * k, y * k); ctx.globalAlpha = 1; };
-  const dt = d ? parse(d) : new Date(), dateStr = `${dt.getFullYear()}. ${dt.getMonth()+1}. ${dt.getDate()} (${DOW[dt.getDay()]})`;
+  const lw = Math.max(1, k), dark = txt !== '#16181c';
+  const accent = dark ? '#7d98ff' : '#2347d6', sunC = dark ? '#ff8a8f' : '#c8333a';
+  const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  const inkLine = rgba(txt, dark ? .55 : .6), tint = rgba(accent, dark ? .14 : .06);
+  const hl = (y, x0 = 0, x1 = W, w = lw, c = rule, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); ctx.setLineDash([]); };
+  const vl = (x, y0 = 0, y1 = H, w = lw, c = rule, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); ctx.setLineDash([]); };
+  const text = (s, x, y, px, o = {}) => {
+    paperFont(ctx, px, k, o.bold); ctx.fillStyle = o.color || txt; ctx.globalAlpha = o.alpha ?? .78; ctx.textAlign = o.align || 'left';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = (o.track || 0) * k + 'px';
+    ctx.fillText(s, x * k, y * k); ctx.globalAlpha = 1; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  };
+  const rbox = (x, y, w, h, r = 10, stroke = rule, fill, sw = lw) => {
+    ctx.beginPath(); const rr = Array.isArray(r) ? r.map(v => v * k) : r * k; ctx.roundRect ? ctx.roundRect(x * k, y * k, w * k, h * k, rr) : ctx.rect(x * k, y * k, w * k, h * k);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); }
+  };
+  const circle = (x, y, r, stroke = rule, fill, sw = lw * 1.3) => { ctx.beginPath(); ctx.arc(x * k, y * k, r * k, 0, 7); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); } };
+  const check = (x, y, s = 24) => rbox(x, y - s + 4, s, s, 6, inkLine, null, lw * 1.3);
+  const label = (s, x, y) => { rbox(x, y - 17, 5, 20, 2.5, null, accent); text(s, x + 14, y, 18, {bold: true, alpha: .88}); };
+  const dots = (x0, y0, x1, y1, st = 30) => { ctx.fillStyle = rule; const r = Math.max(1, 1.8 * k); for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) { ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, 7); ctx.fill(); } };
+  const lines = (x0, x1, y0, y1, st = 50) => { for (let y = y0; y <= y1; y += st) hl(y, x0, x1); };
+  const face = (x, y, r, mood) => {                          // mood: -2(슬픔) ~ 2(기쁨)
+    circle(x, y, r, inkLine);
+    ctx.fillStyle = inkLine; for (const ex of [-r * .35, r * .35]) { ctx.beginPath(); ctx.arc((x + ex) * k, (y - r * .2) * k, Math.max(1, r * .09 * k), 0, 7); ctx.fill(); }
+    ctx.strokeStyle = inkLine; ctx.lineWidth = lw * 1.3; ctx.beginPath();
+    const my = y + r * .38, c = mood * r * .16;
+    ctx.moveTo((x - r * .4) * k, (my - c) * k); ctx.quadraticCurveTo(x * k, (my + c) * k, (x + r * .4) * k, (my - c) * k); ctx.stroke();
+  };
+  const weather = (kind, x, y) => {                          // 날씨 아이콘 (동그라미 표시용)
+    ctx.save(); ctx.strokeStyle = inkLine; ctx.lineWidth = lw * 1.4; ctx.lineCap = 'round';
+    const L = (a, b, c, e) => { ctx.beginPath(); ctx.moveTo(a * k, b * k); ctx.lineTo(c * k, e * k); ctx.stroke(); };
+    const cloud = (cx, cy) => { ctx.beginPath(); ctx.arc((cx - 7) * k, cy * k, 7 * k, Math.PI * .5, Math.PI * 1.5); ctx.arc((cx + 1) * k, (cy - 5) * k, 9 * k, Math.PI, 0); ctx.arc((cx + 10) * k, (cy + 1) * k, 6 * k, Math.PI * 1.5, Math.PI * .5); ctx.closePath(); ctx.stroke(); };
+    if (kind === 'sun') { circle(x, y, 7, inkLine, null, lw * 1.4); for (let a = 0; a < 8; a++) { const t = a * Math.PI / 4; L(x + Math.cos(t) * 11, y + Math.sin(t) * 11, x + Math.cos(t) * 15, y + Math.sin(t) * 15); } }
+    else if (kind === 'cloud') cloud(x, y + 2);
+    else if (kind === 'rain') { cloud(x, y - 3); for (const dx of [-6, 1, 8]) L(x + dx, y + 8, x + dx - 3, y + 15); }
+    else if (kind === 'snow') { cloud(x, y - 3); for (const dx of [-6, 2, 9]) { circle(x + dx, y + 12, 1.3, null, inkLine); } }
+    else if (kind === 'wind') { for (const [dy, w] of [[-6, 22], [1, 28], [8, 18]]) { ctx.beginPath(); ctx.moveTo((x - 14) * k, (y + dy) * k); ctx.lineTo((x - 14 + w) * k, (y + dy) * k); ctx.stroke(); } }
+    ctx.restore();
+  };
+  const dt = d ? parse(d) : new Date(), Y = dt.getFullYear(), M = dt.getMonth() + 1, D = dt.getDate(), dw = DOW[dt.getDay()];
+  const dateStr = `${Y}. ${M}. ${D} (${dw})`;
+  // 머리말: 작은 영문 머리표 + 큰 제목 + 오른쪽 날짜, 아래 굵은 선
+  const head = (kicker, title, right) => {
+    text(kicker, 40, 58, 14, {bold: true, color: accent, alpha: 1, track: 3});
+    text(title, 40, 104, 36, {bold: true, alpha: .92});
+    if (right) text(right, W - 40, 104, 20, {align: 'right', alpha: .55});
+    hl(128, 40, W - 40, lw * 2, inkLine);
+  };
+  const miniCal = (x, y, cw, hiFrom, hiTo) => {               // 작은 달력 (해당 주 강조)
+    const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate(), off = first.getDay();
+    text(`${M}월`, x, y, 15, {bold: true, alpha: .7});
+    for (let c = 0; c < 7; c++) text(DOW[c], x + c * cw + cw / 2, y + 26, 11, {align: 'center', alpha: .45, color: c === 0 ? sunC : txt});
+    for (let n = 1; n <= days; n++) {
+      const p = off + n - 1, cx = x + (p % 7) * cw + cw / 2, cy = y + 50 + Math.floor(p / 7) * 22;
+      if (n >= hiFrom && n <= hiTo) rbox(cx - cw / 2 + 1, cy - 15, cw - 2, 20, 5, null, tint);
+      text(String(n), cx, cy, 12, {align: 'center', alpha: .6, color: p % 7 === 0 ? sunC : txt});
+    }
+  };
+  const isoWeek = t => { const a = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = a.getUTCDay() || 7; a.setUTCDate(a.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(a.getUTCFullYear(), 0, 1)); return Math.ceil(((a - y0) / 864e5 + 1) / 7); };
   ctx.save();
-  if (type === 'weekly') {
+
+  if (type === 'daily') {
+    head('DAILY PLANNER', `${M}월 ${D}일 ${dw}요일`, `${Y} · W${isoWeek(dt)}`);
+    // 왼쪽: 시간표 6시~23시, 30분 점선
+    label('시간표', 40, 180);
+    const t0 = 205, rows = 18, rh = (1170 - t0) / rows;
+    for (let r = 0; r <= rows; r++) {
+      const y = t0 + r * rh; hl(y, 86, 380, lw, r === 0 || r === rows ? inkLine : rule);
+      if (r < rows) { text(String(6 + r).padStart(2, '0'), 76, y + 22, 15, {align: 'right', alpha: .5}); hl(y + rh / 2, 86, 380, lw, rule, [3, 4]); }
+    }
+    vl(86, t0, 1170, lw, inkLine);
+    // 오른쪽: 우선순위 3 · 할 일 · 메모
+    label('오늘의 우선순위', 430, 180);
+    for (let n = 0; n < 3; n++) { const y = 236 + n * 58; circle(448, y - 8, 15, accent, null, lw * 1.4); text(String(n + 1), 448, y - 2, 15, {bold: true, align: 'center', color: accent, alpha: 1}); hl(y + 10, 476, W - 40); }
+    label('할 일', 430, 430);
+    for (let n = 0; n < 8; n++) { const y = 482 + n * 50; check(430, y); hl(y + 6, 468, W - 40); }
+    label('메모', 430, 900);
+    dots(440, 930, W - 50, 1160, 30);
+    // 아래: 습관 · 물 · 기분
+    hl(1200, 40, W - 40, lw * 1.5, inkLine);
+    text('습관', 40, 1244, 15, {bold: true, alpha: .7}); for (let n = 0; n < 6; n++) circle(58 + n * 46, 1290, 15);
+    text('물', 360, 1244, 15, {bold: true, alpha: .7});
+    for (let n = 0; n < 8; n++) { const x = 374 + n * 34, y = 1290; ctx.beginPath(); ctx.moveTo(x * k, (y - 16) * k); ctx.quadraticCurveTo((x + 11) * k, (y - 2) * k, (x + 11) * k, (y + 4) * k); ctx.arc(x * k, (y + 4) * k, 11 * k, 0, Math.PI); ctx.quadraticCurveTo((x - 11) * k, (y - 2) * k, x * k, (y - 16) * k); ctx.strokeStyle = rule; ctx.lineWidth = lw * 1.3; ctx.stroke(); }
+    text('기분', 680, 1244, 15, {bold: true, alpha: .7}); for (let n = 0; n < 5; n++) face(700 + n * 56, 1290, 19, 2 - n);
+    text('오늘 한 줄', 40, 1352, 14, {alpha: .5}); hl(1358, 130, W - 40);
+  }
+
+  else if (type === 'weekly') {
     const mon = new Date(dt); mon.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
     const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
-    text('주간 플래너', 40, 64, 30, {bold: true});
-    text(`${mon.getMonth()+1}월 ${mon.getDate()}일 – ${sun.getMonth()+1}월 ${sun.getDate()}일`, W - 40, 64, 22, {align: 'right'});
-    hl(100, 0, W, lw * 2);
-    const ch = (H - 100) / 4;
-    for (let r = 0; r < 4; r++) { const y = 100 + r * ch; if (r) hl(y, 0, W, lw * 1.5); for (let ly = y + 96; ly < y + ch - 10; ly += 44) hl(ly, 24, 476); for (let ly = y + 96; ly < y + ch - 10; ly += 44) hl(ly, 524, W - 24); }
-    vl(500, 100, H, lw * 1.5);
+    head('WEEKLY PLANNER', `${mon.getMonth() + 1}월 ${mon.getDate()}일 – ${sun.getMonth() + 1}월 ${sun.getDate()}일`, `${Y} · W${isoWeek(mon)}`);
+    const top = 160, ch = (H - 40 - top) / 4;
     for (let i = 0; i < 8; i++) {
-      const x = (i % 2) * 500, y = 100 + Math.floor(i / 2) * ch;
-      if (i === 7) { text('이번 주 목표 · 메모', x + 24, y + 48, 20, {bold: true}); continue; }
+      const x = 40 + (i % 2) * 470, y = top + Math.floor(i / 2) * ch, w = 450;
+      rbox(x, y, w, ch - 16, 12, rule);
+      if (i === 7) {
+        label('이번 주 목표', x + 18, y + 40);
+        for (let n = 0; n < 5; n++) { const yy = y + 84 + n * 42; check(x + 20, yy); hl(yy + 6, x + 56, x + 232); }
+        const mc = (mon.getMonth() === dt.getMonth()) ? [mon.getDate(), mon.getDate() + 6] : [1, sun.getDate()];
+        miniCal(x + 250, y + 40, 27, mc[0], mc[1]);
+        continue;
+      }
       const day = new Date(mon); day.setDate(mon.getDate() + i);
-      const isSun = day.getDay() === 0, isSat = day.getDay() === 6;
-      text(`${DOW[day.getDay()]}`, x + 24, y + 48, 22, {bold: true, color: isSun ? '#c8333a' : isSat ? '#2347d6' : txt});
-      text(`${day.getMonth()+1}.${day.getDate()}`, x + 60, y + 48, 18);
+      const wd = day.getDay(), col = wd === 0 ? sunC : wd === 6 ? accent : txt;
+      rbox(x, y, w, 52, [12, 12, 0, 0], null, tint);
+      text(String(day.getDate()), x + 20, y + 38, 26, {bold: true, color: col, alpha: .9});
+      text(`${DOW[wd]}요일`, x + 62, y + 36, 16, {color: col, alpha: .7});
+      hl(y + 52, x, x + w, lw, rule);
+      for (let yy = y + 96; yy < y + ch - 30; yy += 42) hl(yy, x + 18, x + w - 18);
     }
-  } else if (type === 'todo') {
-    text('할 일', 40, 64, 30, {bold: true}); text(dateStr, W - 40, 64, 22, {align: 'right'});
-    hl(100, 0, W, lw * 2);
-    text('완료', 36, 140, 15, {alpha: .5}); text('할 일', 100, 140, 15, {alpha: .5}); text('기한 · 메모', 790, 140, 15, {alpha: .5});
-    hl(156, 0, W, lw);
-    vl(770, 156, H - 40);
-    for (let y = 216; y < H - 30; y += 60) { ctx.strokeStyle = rule; ctx.lineWidth = lw * 1.5; ctx.strokeRect(40 * k, (y - 40) * k, 28 * k, 28 * k); hl(y, 90, W - 30); }
-  } else if (type === 'meeting') {
-    text('회의록', 40, 64, 30, {bold: true}); text(dateStr, W - 40, 64, 22, {align: 'right'});
-    hl(100, 0, W, lw * 2);
-    [['회의명', 160], ['일시', 220], ['장소', 280], ['참석자', 340]].forEach(([l, y]) => { text(l, 40, y, 18, {bold: true}); hl(y + 10, 140, W - 40); });
-    text(dateStr, 150, 220, 18, {alpha: .45});
-    const sec = (label, y0, y1) => { text(label, 40, y0, 20, {bold: true}); hl(y0 + 14, 40, W - 40, lw * 1.5); for (let y = y0 + 62; y < y1; y += 48) hl(y, 40, W - 40); };
-    sec('논의 내용', 410, 900); sec('결정 사항', 950, 1110);
-    text('할 일', 40, 1160, 20, {bold: true}); text('담당', 660, 1160, 18, {bold: true}); text('기한', 830, 1160, 18, {bold: true});
-    hl(1174, 40, W - 40, lw * 1.5);
-    for (let y = 1222; y < H - 20; y += 48) hl(y, 40, W - 40);
-    vl(640, 1140, H - 30); vl(810, 1140, H - 30);
+  }
+
+  else if (type === 'monthly') {
+    head('MONTHLY', `${Y}년 ${M}월`, '');
+    const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate(), off = first.getDay(), weeks = Math.ceil((off + days) / 7);
+    const gx = 40, gy = 196, cw = (W - 80) / 7, gh = 880, rh = gh / weeks;
+    for (let c = 0; c < 7; c++) text(`${DOW[c]}`, gx + c * cw + 12, 180, 15, {bold: true, color: c === 0 ? sunC : c === 6 ? accent : txt, alpha: .7});
+    hl(gy, gx, W - 40, lw * 1.5, inkLine);
+    for (let r = 1; r <= weeks; r++) hl(gy + r * rh, gx, W - 40);
+    for (let c = 1; c < 7; c++) vl(gx + c * cw, gy, gy + gh);
+    for (let n = 1; n <= days; n++) {
+      const p = off + n - 1, x = gx + (p % 7) * cw, y = gy + Math.floor(p / 7) * rh, wd = p % 7;
+      if (wd === 0 || wd === 6) rbox(x + 1, y + 1, cw - 2, rh - 2, 0, null, tint);
+      text(String(n), x + 10, y + 24, 16, {bold: true, color: wd === 0 ? sunC : wd === 6 ? accent : txt, alpha: .75});
+    }
+    const by = gy + gh + 60;
+    label('이번 달 목표', 40, by);
+    for (let n = 0; n < 4; n++) { const y = by + 48 + n * 46; check(40, y); hl(y + 6, 76, 470); }
+    label('메모', 520, by); lines(520, W - 40, by + 54, H - 50, 46);
+  }
+
+  else if (type === 'todo') {
+    head('TO DO LIST', '할 일', dateStr);
+    const y0 = 190;
+    text('완료', 40, y0, 14, {alpha: .5, bold: true}); text('할 일', 90, y0, 14, {alpha: .5, bold: true});
+    text('중요도', 700, y0, 14, {alpha: .5, bold: true}); text('기한', 830, y0, 14, {alpha: .5, bold: true});
+    hl(y0 + 14, 40, W - 40, lw * 1.5, inkLine);
+    let n = 0;
+    for (let y = y0 + 70; y < H - 40; y += 56, n++) {
+      if (n % 2) rbox(40, y - 38, W - 80, 56, 0, null, tint);
+      check(46, y - 4); hl(y + 18, 40, W - 40, lw, rule);
+      for (let s = 0; s < 3; s++) circle(712 + s * 26, y - 14, 8, rule);
+      vl(810, y - 38, y + 18, lw, rule);
+    }
+  }
+
+  else if (type === 'study') {
+    head('STUDY PLANNER', '스터디 플래너', dateStr);
+    const bx = [[40, 'D-DAY', 'D -'], [330, '오늘의 목표', ''], [700, '총 공부 시간', '시간      분']];
+    bx.forEach(([x, l, v], n) => { const w = n === 1 ? 350 : n === 0 ? 270 : 260; rbox(x, 156, w, 92, 12, rule, tint); text(l, x + 16, 186, 14, {bold: true, color: accent, alpha: 1}); if (v) text(v, x + w - 18, 232, 18, {align: 'right', alpha: .55}); });
+    // 왼쪽: 과목별 할 일
+    const ty = 300;
+    text('과목', 40, ty, 14, {bold: true, alpha: .55}); text('공부할 내용', 150, ty, 14, {bold: true, alpha: .55}); text('완료', 520, ty, 14, {bold: true, alpha: .55, align: 'center'});
+    hl(ty + 14, 40, 560, lw * 1.5, inkLine);
+    for (let y = ty + 66; y < H - 40; y += 52) { hl(y, 40, 560); check(508, y - 12, 22); }
+    vl(136, ty + 14, H - 52); vl(488, ty + 14, H - 52);
+    // 오른쪽: 10분 단위 시간표 (6시~24시)
+    const sx = 600, ex = W - 40, hx = sx + 36, rows = 19, rh = (H - 40 - (ty + 14)) / rows, cw = (ex - hx) / 6;
+    text('시간', sx, ty, 14, {bold: true, alpha: .55});
+    for (let c = 1; c <= 6; c++) text(String(c * 10), hx + c * cw - 4, ty, 11, {align: 'right', alpha: .4});
+    for (let r = 0; r <= rows; r++) { const y = ty + 14 + r * rh; hl(y, sx, ex, lw, r === 0 ? inkLine : rule); if (r < rows) text(String((6 + r) % 24).padStart(2, '0'), sx + 26, y + rh / 2 + 6, 13, {align: 'right', alpha: .5}); }
+    for (let c = 0; c <= 6; c++) vl(hx + c * cw, ty + 14, H - 40 - 0.5, lw, rule, c === 3 ? null : c > 0 && c < 6 ? [2, 3] : null);
+  }
+
+  else if (type === 'gratitude') {
+    head('5 MINUTE JOURNAL', '감사 일기', dateStr);
+    const sec = (title, y, n, numbered) => { text(title, 76, y, 18, {bold: true, alpha: .85}); for (let i = 0; i < n; i++) { const yy = y + 52 + i * 48; if (numbered) text(`${i + 1}.`, 76, yy - 6, 15, {alpha: .45}); hl(yy, numbered ? 104 : 76, W - 40); } return y + 52 + n * 48; };
+    weather('sun', 50, 176); text('아침', 76, 182, 15, {color: accent, alpha: 1, bold: true, track: 2});
+    let y = sec('감사한 일 세 가지', 236, 3, true);
+    y = sec('오늘을 멋지게 만들 일', y + 40, 3, true);
+    y = sec('오늘의 다짐', y + 40, 2, false);
+    hl(y + 30, 40, W - 40, lw, rule, [6, 6]);
+    ctx.save(); ctx.strokeStyle = inkLine; ctx.lineWidth = lw * 1.4; ctx.beginPath(); ctx.arc(50 * k, (y + 84) * k, 11 * k, Math.PI * .35, Math.PI * 1.65); ctx.arc(56 * k, (y + 80) * k, 8 * k, Math.PI * 1.5, Math.PI * .4, true); ctx.stroke(); ctx.restore();
+    text('저녁', 76, y + 90, 15, {color: accent, alpha: 1, bold: true, track: 2});
+    y = sec('오늘 있었던 좋은 일', y + 144, 3, true);
+    y = sec('더 나아질 수 있었던 점', y + 40, 2, false);
+    text('오늘의 기분', 76, H - 52, 15, {bold: true, alpha: .7}); for (let n = 0; n < 5; n++) face(240 + n * 54, H - 58, 18, 2 - n);
+  }
+
+  else if (type === 'habit') {
+    head('HABIT TRACKER', `${M}월 습관 기록`, `${Y}`);
+    const days = new Date(Y, M, 0).getDate(), nx = 40, gx = 250, gw = W - 40 - gx, cw = gw / days, top = 168, rh = 62, rows = 12;
+    text('습관', nx, top + 36, 14, {bold: true, alpha: .55});
+    for (let n = 1; n <= days; n++) {
+      const wd = new Date(Y, M - 1, n).getDay(), x = gx + (n - 1) * cw;
+      if (wd === 0 || wd === 6) rbox(x, top, cw, 50 + rows * rh, 0, null, tint);
+      text(String(n), x + cw / 2, top + 22, 11, {align: 'center', alpha: .6, bold: true, color: wd === 0 ? sunC : txt});
+      text(DOW[wd], x + cw / 2, top + 42, 10, {align: 'center', alpha: .4, color: wd === 0 ? sunC : txt});
+    }
+    hl(top + 50, nx, W - 40, lw * 1.5, inkLine);
+    for (let r = 0; r < rows; r++) {
+      const y = top + 50 + r * rh; hl(y + rh, nx, W - 40);
+      for (let n = 0; n < days; n++) circle(gx + n * cw + cw / 2, y + rh / 2, Math.min(8, cw * .34), rule, null, lw);
+    }
+    vl(gx, top, top + 50 + rows * rh, lw, inkLine);
+    const by = top + 50 + rows * rh + 70;
+    label('이번 달 돌아보기', 40, by); lines(40, W - 40, by + 54, H - 50, 48);
+  }
+
+  else if (type === 'diary') {
+    head('DIARY', `${M}월 ${D}일 ${dw}요일`, '');
+    ['sun', 'cloud', 'rain', 'snow', 'wind'].forEach((w, n) => { const x = 740 + n * 50; circle(x, 92, 21, rule); weather(w, x, 92); });
+    text('제목', 40, 192, 15, {bold: true, alpha: .55}); hl(204, 96, W - 40, lw, inkLine);
+    for (let y = 270; y < H - 40; y += 54) hl(y, 40, W - 40);
+    vl(40, 230, H - 40, lw, margin);
+  }
+
+  else if (type === 'meeting') {
+    head('MEETING NOTES', '회의록', dateStr);
+    const info = [['회의명', 40, 520], ['일시', 540, W - 40], ['장소', 40, 520], ['참석자', 540, W - 40]];
+    info.forEach(([l, x0, x1], n) => { const y = 196 + Math.floor(n / 2) * 60; text(l, x0, y, 15, {bold: true, alpha: .6}); hl(y + 12, x0 + 70, x1); });
+    text(dateStr, 610, 196, 16, {alpha: .45});
+    const sec = (l, y0, y1) => { label(l, 40, y0); for (let y = y0 + 52; y < y1; y += 46) hl(y, 40, W - 40); };
+    sec('안건 · 논의 내용', 380, 880); sec('결정 사항', 930, 1110);
+    label('할 일', 40, 1162); text('담당', 670, 1162, 14, {bold: true, alpha: .55}); text('기한', 840, 1162, 14, {bold: true, alpha: .55});
+    hl(1176, 40, W - 40, lw * 1.5, inkLine);
+    for (let y = 1222; y < H - 30; y += 46) { check(42, y - 8, 20); hl(y, 40, W - 40); }
+    vl(650, 1176, H - 40); vl(820, 1176, H - 40);
   }
   ctx.restore();
 }
@@ -916,8 +1435,8 @@ function renderStampBar() {
   $('stampBar').innerHTML = STAMPS.map((_, i) => `<button class="stp${stampSel === i ? ' on' : ''}" data-s="${i}" aria-label="${STAMP_NAMES[i]} 도장" title="${STAMP_NAMES[i]}"><canvas width="56" height="56"></canvas></button>`).join('');
   $('stampBar').querySelectorAll('canvas').forEach((c, i) => drawStamp(c.getContext('2d'), i, 28, 28, 20, stampSel === i ? getComputedStyle(document.body).backgroundColor : swatchBg(pen.c).replace('var(--ink)', getComputedStyle(document.body).color)));
 }
-$('stampBtn').onclick = () => { if (stampSel >= 0 && flyPanel === 'stamp') { stampSel = -1; flyClose(); } else { if (stampSel < 0) stampSel = 0; erasing = false; flyOpen('stamp'); renderStampBar(); } penUI(); };
-$('stampBar').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; stampSel = +b.dataset.s; erasing = false; renderStampBar(); penUI(); });
+$('stampBtn').onclick = () => { if (stampSel >= 0 && flyPanel === 'stamp') { stampSel = -1; flyClose(); } else { if (stampSel < 0) stampSel = 0; erasing = false; lassoOn = false; selClear(); flyOpen('stamp'); renderStampBar(); } penUI(); };
+$('stampBar').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; stampSel = +b.dataset.s; erasing = false; lassoOn = false; selClear(); renderStampBar(); penUI(); });
 
 /* ================= 주간 보기 ================= */
 let viewMode = ['month', 'week', 'road'].includes(ls.get('viewMode')) ? ls.get('viewMode') : 'month';
@@ -1077,12 +1596,12 @@ async function uploadJson(name, obj, u, fid) {
 
 /* ================= 필기 설정 ================= */
 // smooth: 떨림 보정 0~3 · corner: 모서리 살리기 · press: 압력 감도(둔하게/보통/민감하게) · taper: 획 끝 가늘게 · minW: 최소 굵기 배율
-const INK_DEF = {smooth: 1, corner: true, press: 'normal', taper: false, minW: 1};
+const INK_DEF = {smooth: 1, corner: true, press: 'normal', taper: false, minW: 1, shape: true, scribble: true};
 let ink = {...INK_DEF, ...(ls.get('ink') || {})};
 const PRESS_G = {soft: 0.6, normal: 1, strong: 1.7};
 function inkUI() {
   $('inkSmooth').value = ink.smooth; $('inkSmoothV').textContent = ['끄기', '약하게', '보통', '강하게'][ink.smooth];
-  $('inkCorner').checked = ink.corner; $('inkTaper').checked = ink.taper;
+  $('inkCorner').checked = ink.corner; $('inkTaper').checked = ink.taper; $('inkShape').checked = ink.shape; $('inkScribble').checked = ink.scribble;
   document.querySelectorAll('#inkPress button').forEach(b => b.classList.toggle('on', b.dataset.p === ink.press));
   $('inkMin').value = ink.minW; $('inkMinV').textContent = ink.minW.toFixed(1) + '배';
 }
@@ -1094,6 +1613,8 @@ $('inkSmooth').oninput = e => { ink.smooth = +e.target.value; inkChanged(); };
 $('inkMin').oninput = e => { ink.minW = +e.target.value; inkChanged(); };
 $('inkCorner').onchange = e => { ink.corner = e.target.checked; inkChanged(); };
 $('inkTaper').onchange = e => { ink.taper = e.target.checked; inkChanged(); };
+$('inkShape').onchange = e => { ink.shape = e.target.checked; inkChanged(); };
+$('inkScribble').onchange = e => { ink.scribble = e.target.checked; inkChanged(); };
 $('inkPress').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (!b) return; ink.press = b.dataset.p; inkChanged(); });
 
 // 시험 패드: 설정을 바꾸면 여기 쓴 글씨가 바로 다시 그려짐
