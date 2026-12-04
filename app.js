@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -641,6 +641,8 @@ function renderPaperDlg() {
   $('pdTarget').textContent = `${paperTarget + 1}쪽 · 지금: ${PAPERS[t]} · ${PAPER_COLORS[c][0]}`;
   $('pdGroups').innerHTML = PAPER_GROUPS.map(([g, list]) => `<h3>${g}</h3><div class="pgrid">` + list.map(p =>
     `<button class="ptile${p === t ? ' on' : ''}" data-ptype="${p}" aria-pressed="${p === t}"><canvas></canvas><span>${PAPERS[p]}</span></button>`).join('') + '</div>').join('');
+  $('pdThemes').innerHTML = Object.entries(PTHEMES).map(([key, [name, col]]) =>
+    `<button class="pcol${key === ptheme ? ' on' : ''}" data-ptheme="${key}" title="${name}" aria-label="포인트 색 ${name}"><b style="background:${col}"></b></button>`).join('');
   $('pdColors').innerHTML = Object.entries(PAPER_COLORS).map(([key, [name, bg]]) =>
     `<button class="pcol${key === c ? ' on' : ''}" data-pcolor="${key}" title="${name}" aria-label="종이 색 ${name}"><b style="background:${bg || '#fff'}"></b></button>`).join('');
   requestAnimationFrame(() => $('pdGroups').querySelectorAll('.ptile').forEach(b => paperThumb(b.querySelector('canvas'), paperVal(b.dataset.ptype, c))));
@@ -653,6 +655,9 @@ function setPaper(i, v) {
 function openPaperDlg(i) { paperTarget = i; renderPaperDlg(); $('paperDlg').showModal(); }
 $('pdGroups').addEventListener('click', e => { const b = e.target.closest('[data-ptype]'); if (b && ready) setPaper(paperTarget, paperVal(b.dataset.ptype, pcolor(papers[paperTarget]))); });
 $('pdColors').addEventListener('click', e => { const b = e.target.closest('[data-pcolor]'); if (b && ready) setPaper(paperTarget, paperVal(ptype(papers[paperTarget]), b.dataset.pcolor)); });
+$('pdThemes').addEventListener('click', e => { const b = e.target.closest('[data-ptheme]'); if (!b) return; ptheme = b.dataset.ptheme; ls.set('ptheme', ptheme); if (cur) sizeSheets(); renderPaperDlg(); });
+// 양식 글꼴(세리프)이 늦게 받아지면 다시 그림
+document.fonts?.load && Promise.all(['700 40px "Playfair Display"', 'italic 400 30px "Playfair Display"', '700 40px "Nanum Myeongjo"'].map(f => document.fonts.load(f, f.includes('Nanum') ? '가나다' : 'Ab1'))).then(() => { if (cur) sizeSheets(); }).catch(() => {});
 $('pdAll').onclick = () => { if (!ready) return; const v = papers[paperTarget]; papers = papers.map(() => v); ls.set('paper', v); buildSheets(); changed(); renderPaperDlg(); };
 $('pdClose').onclick = () => $('paperDlg').close();
 
@@ -1187,224 +1192,269 @@ $('memo').addEventListener('input', changed);
 /* ================= 플래너 양식 (날짜 자동 인쇄) ================= */
 const DOW = '일월화수목금토';
 function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * k}px "IBM Plex Sans KR", system-ui, sans-serif`; }
+/* 플래너 양식 디자인 원칙 (굿노트 마켓 인기 플래너 참고)
+   - 머리말: 큰 날짜 숫자 + 이탤릭 세리프 월 이름 + 작은 보조 글, 오른쪽 미니 달력, 아래 물결 구분선
+   - 칸: 연한 색 띠에 제목을 넣은 둥근 상자, 아주 얇은 선, 작은 글씨는 자간을 넓혀 차분하게
+   - 색: 포인트 색 하나(테마)와 그 옅은 색만 */
+const PTHEMES = {navy: ['네이비', '#3d4f73'], sage: ['세이지', '#5c7a63'], mocha: ['모카', '#8a6a55'], rose: ['로즈', '#a35d6c'], ink: ['먹색', '#44464b']};
+let ptheme = PTHEMES[ls.get('ptheme')] ? ls.get('ptheme') : 'navy';
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   const lw = Math.max(1, k), dark = txt !== '#16181c';
-  const accent = dark ? '#7d98ff' : '#2347d6', sunC = dark ? '#ff8a8f' : '#c8333a';
-  const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
-  const inkLine = rgba(txt, dark ? .55 : .6), tint = rgba(accent, dark ? .14 : .06);
-  const hl = (y, x0 = 0, x1 = W, w = lw, c = rule, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); ctx.setLineDash([]); };
-  const vl = (x, y0 = 0, y1 = H, w = lw, c = rule, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); ctx.setLineDash([]); };
+  const hex2 = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const rgba = (h, a) => `rgba(${hex2(h).join(',')},${a})`;
+  const base = PTHEMES[ptheme][1], accent = dark ? `rgb(${hex2(base).map(v => Math.round(v + (255 - v) * .5)).join(',')})` : base;
+  const acc = a => dark ? rgba('#c8d0e0', a) : rgba(base, a);
+  const tint = acc(dark ? .12 : .07), inkLine = rgba(txt, dark ? .45 : .5), soft = rgba(txt, dark ? .16 : .13);
+  const sunC = dark ? '#ff9a9f' : '#b8404a', satC = accent;
+  const SERIF = '"Playfair Display", "Nanum Myeongjo", Georgia, serif';
+  const hl = (y, x0, x1, w = lw, c = soft, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); ctx.setLineDash([]); };
+  const vl = (x, y0, y1, w = lw, c = soft, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); ctx.setLineDash([]); };
   const text = (s, x, y, px, o = {}) => {
-    paperFont(ctx, px, k, o.bold); ctx.fillStyle = o.color || txt; ctx.globalAlpha = o.alpha ?? .78; ctx.textAlign = o.align || 'left';
+    ctx.font = o.serif ? `${o.italic ? 'italic ' : ''}${o.bold ? 700 : 400} ${px * k}px ${SERIF}` : `${o.bold ? 600 : 400} ${px * k}px "IBM Plex Sans KR", system-ui, sans-serif`;
+    ctx.fillStyle = o.color || txt; ctx.globalAlpha = o.alpha ?? .8; ctx.textAlign = o.align || 'left';
     if ('letterSpacing' in ctx) ctx.letterSpacing = (o.track || 0) * k + 'px';
-    ctx.fillText(s, x * k, y * k); ctx.globalAlpha = 1; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.fillText(s, x * k, y * k); const w = ctx.measureText(s).width / k;
+    ctx.globalAlpha = 1; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    return w;
   };
-  const rbox = (x, y, w, h, r = 10, stroke = rule, fill, sw = lw) => {
-    ctx.beginPath(); const rr = Array.isArray(r) ? r.map(v => v * k) : r * k; ctx.roundRect ? ctx.roundRect(x * k, y * k, w * k, h * k, rr) : ctx.rect(x * k, y * k, w * k, h * k);
+  const rbox = (x, y, w, h, r = 8, stroke = soft, fill, sw = lw) => {
+    ctx.beginPath(); const rr = Array.isArray(r) ? r.map(v => v * k) : r * k;
+    if (ctx.roundRect) ctx.roundRect(x * k, y * k, w * k, h * k, rr); else ctx.rect(x * k, y * k, w * k, h * k);
     if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); }
   };
-  const circle = (x, y, r, stroke = rule, fill, sw = lw * 1.3) => { ctx.beginPath(); ctx.arc(x * k, y * k, r * k, 0, 7); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); } };
-  const check = (x, y, s = 24) => rbox(x, y - s + 4, s, s, 6, inkLine, null, lw * 1.3);
-  const label = (s, x, y) => { rbox(x, y - 17, 5, 20, 2.5, null, accent); text(s, x + 14, y, 18, {bold: true, alpha: .88}); };
-  const dots = (x0, y0, x1, y1, st = 30) => { ctx.fillStyle = rule; const r = Math.max(1, 1.8 * k); for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) { ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, 7); ctx.fill(); } };
-  const lines = (x0, x1, y0, y1, st = 50) => { for (let y = y0; y <= y1; y += st) hl(y, x0, x1); };
-  const face = (x, y, r, mood) => {                          // mood: -2(슬픔) ~ 2(기쁨)
-    circle(x, y, r, inkLine);
-    ctx.fillStyle = inkLine; for (const ex of [-r * .35, r * .35]) { ctx.beginPath(); ctx.arc((x + ex) * k, (y - r * .2) * k, Math.max(1, r * .09 * k), 0, 7); ctx.fill(); }
-    ctx.strokeStyle = inkLine; ctx.lineWidth = lw * 1.3; ctx.beginPath();
-    const my = y + r * .38, c = mood * r * .16;
-    ctx.moveTo((x - r * .4) * k, (my - c) * k); ctx.quadraticCurveTo(x * k, (my + c) * k, (x + r * .4) * k, (my - c) * k); ctx.stroke();
+  const circle = (x, y, r, stroke = soft, fill, sw = lw * 1.2) => { ctx.beginPath(); ctx.arc(x * k, y * k, r * k, 0, 7); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); } };
+  const check = (x, y, s = 20) => rbox(x, y - s + 3, s, s, 5, inkLine, null, lw * 1.1);
+  const dots = (x0, y0, x1, y1, st = 28) => { ctx.fillStyle = soft; const r = Math.max(.9, 1.6 * k); for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) { ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, 7); ctx.fill(); } };
+  const wave = (y, x0 = 40, x1 = W - 40) => { ctx.strokeStyle = acc(dark ? .5 : .45); ctx.lineWidth = lw * 1.2; ctx.beginPath(); for (let x = x0; x <= x1; x += 2) { const yy = y + Math.sin((x - x0) / 7) * 2.6; x === x0 ? ctx.moveTo(x * k, yy * k) : ctx.lineTo(x * k, yy * k); } ctx.stroke(); };
+  // 색 띠 제목이 있는 칸. 돌려주는 값 = 내용이 시작하는 y
+  const panel = (x, y, w, h, title, right) => {
+    rbox(x, y, w, h, 10, soft);
+    rbox(x, y, w, 36, [10, 10, 0, 0], null, tint); hl(y + 36, x, x + w, lw, soft);
+    text(title, x + w / 2, y + 24, 13, {bold: true, align: 'center', color: accent, alpha: 1, track: 2});
+    if (right) text(right, x + w - 14, y + 24, 12, {align: 'right', alpha: .45});
+    return y + 36;
   };
-  const weather = (kind, x, y) => {                          // 날씨 아이콘 (동그라미 표시용)
-    ctx.save(); ctx.strokeStyle = inkLine; ctx.lineWidth = lw * 1.4; ctx.lineCap = 'round';
+  const face = (x, y, r, mood) => {
+    circle(x, y, r, inkLine, null, lw);
+    ctx.fillStyle = inkLine; for (const ex of [-r * .35, r * .35]) { ctx.beginPath(); ctx.arc((x + ex) * k, (y - r * .18) * k, Math.max(.8, r * .1 * k), 0, 7); ctx.fill(); }
+    ctx.strokeStyle = inkLine; ctx.lineWidth = lw; ctx.beginPath();
+    const my = y + r * .36, c = mood * r * .16;
+    ctx.moveTo((x - r * .38) * k, (my - c) * k); ctx.quadraticCurveTo(x * k, (my + c) * k, (x + r * .38) * k, (my - c) * k); ctx.stroke();
+  };
+  const weather = (kind, x, y, s = 1) => {
+    ctx.save(); ctx.strokeStyle = inkLine; ctx.lineWidth = lw * 1.1; ctx.lineCap = 'round';
     const L = (a, b, c, e) => { ctx.beginPath(); ctx.moveTo(a * k, b * k); ctx.lineTo(c * k, e * k); ctx.stroke(); };
-    const cloud = (cx, cy) => { ctx.beginPath(); ctx.arc((cx - 7) * k, cy * k, 7 * k, Math.PI * .5, Math.PI * 1.5); ctx.arc((cx + 1) * k, (cy - 5) * k, 9 * k, Math.PI, 0); ctx.arc((cx + 10) * k, (cy + 1) * k, 6 * k, Math.PI * 1.5, Math.PI * .5); ctx.closePath(); ctx.stroke(); };
-    if (kind === 'sun') { circle(x, y, 7, inkLine, null, lw * 1.4); for (let a = 0; a < 8; a++) { const t = a * Math.PI / 4; L(x + Math.cos(t) * 11, y + Math.sin(t) * 11, x + Math.cos(t) * 15, y + Math.sin(t) * 15); } }
-    else if (kind === 'cloud') cloud(x, y + 2);
-    else if (kind === 'rain') { cloud(x, y - 3); for (const dx of [-6, 1, 8]) L(x + dx, y + 8, x + dx - 3, y + 15); }
-    else if (kind === 'snow') { cloud(x, y - 3); for (const dx of [-6, 2, 9]) { circle(x + dx, y + 12, 1.3, null, inkLine); } }
-    else if (kind === 'wind') { for (const [dy, w] of [[-6, 22], [1, 28], [8, 18]]) { ctx.beginPath(); ctx.moveTo((x - 14) * k, (y + dy) * k); ctx.lineTo((x - 14 + w) * k, (y + dy) * k); ctx.stroke(); } }
+    const cloud = (cx, cy) => { ctx.beginPath(); ctx.arc((cx - 6 * s) * k, cy * k, 6 * s * k, Math.PI * .5, Math.PI * 1.5); ctx.arc((cx + 1 * s) * k, (cy - 4 * s) * k, 7.5 * s * k, Math.PI, 0); ctx.arc((cx + 8 * s) * k, (cy + 1 * s) * k, 5 * s * k, Math.PI * 1.5, Math.PI * .5); ctx.closePath(); ctx.stroke(); };
+    if (kind === 'sun') { circle(x, y, 5.5 * s, inkLine, null, lw * 1.1); for (let a = 0; a < 8; a++) { const t = a * Math.PI / 4; L(x + Math.cos(t) * 9 * s, y + Math.sin(t) * 9 * s, x + Math.cos(t) * 12 * s, y + Math.sin(t) * 12 * s); } }
+    else if (kind === 'cloud') cloud(x, y + 2 * s);
+    else if (kind === 'rain') { cloud(x, y - 3 * s); for (const dx of [-5, 1, 7]) L(x + dx * s, y + 7 * s, x + (dx - 2) * s, y + 12 * s); }
+    else if (kind === 'snow') { cloud(x, y - 3 * s); for (const dx of [-5, 1.5, 8]) circle(x + dx * s, y + 10 * s, 1.2, null, inkLine); }
+    else if (kind === 'wind') { for (const [dy, w] of [[-5, 18], [1, 24], [7, 14]]) L(x - 12 * s, y + dy * s, x + (w - 12) * s, y + dy * s); }
     ctx.restore();
   };
+  const drop = (x, y, r = 8) => { ctx.beginPath(); ctx.moveTo(x * k, (y - r * 1.5) * k); ctx.quadraticCurveTo((x + r) * k, (y - r * .2) * k, (x + r) * k, (y + r * .3) * k); ctx.arc(x * k, (y + r * .3) * k, r * k, 0, Math.PI); ctx.quadraticCurveTo((x - r) * k, (y - r * .2) * k, x * k, (y - r * 1.5) * k); ctx.strokeStyle = soft; ctx.lineWidth = lw * 1.1; ctx.stroke(); };
   const dt = d ? parse(d) : new Date(), Y = dt.getFullYear(), M = dt.getMonth() + 1, D = dt.getDate(), dw = DOW[dt.getDay()];
   const dateStr = `${Y}. ${M}. ${D} (${dw})`;
-  // 머리말: 작은 영문 머리표 + 큰 제목 + 오른쪽 날짜, 아래 굵은 선
-  const head = (kicker, title, right) => {
-    text(kicker, 40, 58, 14, {bold: true, color: accent, alpha: 1, track: 3});
-    text(title, 40, 104, 36, {bold: true, alpha: .92});
-    if (right) text(right, W - 40, 104, 20, {align: 'right', alpha: .55});
-    hl(128, 40, W - 40, lw * 2, inkLine);
-  };
-  const miniCal = (x, y, cw, hiFrom, hiTo) => {               // 작은 달력 (해당 주 강조)
+  const isoWeek = t => { const a = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = a.getUTCDay() || 7; a.setUTCDate(a.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(a.getUTCFullYear(), 0, 1)); return Math.ceil(((a - y0) / 864e5 + 1) / 7); };
+  // 미니 달력: 그 달, 강조할 날(범위)과 오늘 동그라미
+  const miniCal = (x, y, cw, rh, from, to, mark) => {
     const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate(), off = first.getDay();
-    text(`${M}월`, x, y, 15, {bold: true, alpha: .7});
-    for (let c = 0; c < 7; c++) text(DOW[c], x + c * cw + cw / 2, y + 26, 11, {align: 'center', alpha: .45, color: c === 0 ? sunC : txt});
+    for (let c = 0; c < 7; c++) text(DOW[c], x + c * cw + cw / 2, y, 11, {align: 'center', alpha: .5, bold: true, color: c === 0 ? sunC : txt});
     for (let n = 1; n <= days; n++) {
-      const p = off + n - 1, cx = x + (p % 7) * cw + cw / 2, cy = y + 50 + Math.floor(p / 7) * 22;
-      if (n >= hiFrom && n <= hiTo) rbox(cx - cw / 2 + 1, cy - 15, cw - 2, 20, 5, null, tint);
-      text(String(n), cx, cy, 12, {align: 'center', alpha: .6, color: p % 7 === 0 ? sunC : txt});
+      const p = off + n - 1, cx = x + (p % 7) * cw + cw / 2, cy = y + 24 + Math.floor(p / 7) * rh;
+      if (n >= from && n <= to) rbox(cx - cw / 2 + 1, cy - rh + 6, cw - 2, rh - 2, 4, null, tint);
+      if (n === mark) circle(cx, cy - 4, rh * .44, null, accent);
+      text(String(n), cx, cy, 11, {align: 'center', alpha: n === mark ? 1 : .65, bold: n === mark, color: n === mark ? (dark ? '#111' : '#fff') : p % 7 === 0 ? sunC : txt});
     }
   };
-  const isoWeek = t => { const a = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = a.getUTCDay() || 7; a.setUTCDate(a.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(a.getUTCFullYear(), 0, 1)); return Math.ceil(((a - y0) / 864e5 + 1) / 7); };
+  // 날짜 머리말: 큰 숫자 + 이탤릭 월 이름 + 보조 글
+  const headDate = (num, month, sub) => {
+    const w = text(num, 36, 142, 96, {serif: true, bold: true, alpha: .9});
+    text(month, 36 + w + 18, 100, 34, {serif: true, italic: true, alpha: .85});
+    text(sub, 36 + w + 20, 136, 15, {alpha: .5, track: 1});
+  };
+  // 글 머리말: 작은 영문 머리표 + 세리프 제목 + 오른쪽 날짜
+  const head = (kicker, title, right) => {
+    text(kicker, 40, 66, 13, {bold: true, color: accent, alpha: 1, track: 4});
+    text(title, 40, 122, 42, {serif: true, bold: true, alpha: .9});
+    if (right) text(right, W - 40, 122, 17, {align: 'right', alpha: .5, track: 1});
+    wave(160);
+  };
   ctx.save();
 
   if (type === 'daily') {
-    head('DAILY PLANNER', `${M}월 ${D}일 ${dw}요일`, `${Y} · W${isoWeek(dt)}`);
-    // 왼쪽: 시간표 6시~23시, 30분 점선
-    label('시간표', 40, 180);
-    const t0 = 205, rows = 18, rh = (1170 - t0) / rows;
-    for (let r = 0; r <= rows; r++) {
-      const y = t0 + r * rh; hl(y, 86, 380, lw, r === 0 || r === rows ? inkLine : rule);
-      if (r < rows) { text(String(6 + r).padStart(2, '0'), 76, y + 22, 15, {align: 'right', alpha: .5}); hl(y + rh / 2, 86, 380, lw, rule, [3, 4]); }
+    headDate(String(D).padStart(2, '0'), MONTHS_EN[M - 1], `${Y} · ${dw}요일 · WEEK ${isoWeek(dt)}`);
+    miniCal(706, 52, 36, 21, 0, -1, D);
+    wave(196);
+    // 날씨 · 기분 · 물
+    rbox(40, 218, 290, 50, 25, soft); text('날씨', 62, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
+    ['sun', 'cloud', 'rain', 'snow', 'wind'].forEach((w, n) => weather(w, 132 + n * 42, 243, .9));
+    rbox(350, 218, 300, 50, 25, soft); text('기분', 372, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
+    for (let n = 0; n < 5; n++) face(446 + n * 44, 243, 13, 2 - n);
+    rbox(670, 218, 290, 50, 25, soft); text('물', 692, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
+    for (let n = 0; n < 8; n++) drop(738 + n * 28, 245, 7);
+    // 왼쪽: 우선순위 · 할 일 · 메모
+    let y = panel(40, 292, 440, 196, '오늘의 우선순위');
+    for (let n = 0; n < 3; n++) { const yy = y + 48 + n * 50; circle(66, yy - 6, 13, accent, null, lw * 1.2); text(String(n + 1), 66, yy - 1, 13, {bold: true, align: 'center', color: accent, alpha: 1}); hl(yy + 8, 92, 460); }
+    y = panel(40, 506, 440, 470, '할 일');
+    for (let n = 0; n < 9; n++) { const yy = y + 44 + n * 47; check(58, yy); hl(yy + 6, 90, 460); }
+    y = panel(40, 994, 440, 366, '메모');
+    dots(62, y + 26, 460, 1342, 28);
+    // 오른쪽: 타임 트래커 (06~23시, 10분 칸)
+    y = panel(500, 292, 460, 1068, '타임 트래커', '10분');
+    const rows = 18, rh = (1360 - y) / rows, hx = 556, cw = (960 - hx) / 6;
+    for (let r = 0; r < rows; r++) {
+      const yy = y + r * rh, h = 6 + r;
+      if (r) hl(yy, 500, 960, lw, soft);
+      text(String(h > 12 ? h - 12 : h), 528, yy + rh / 2 + 6, 15, {bold: true, align: 'center', alpha: .65});
+      if (h === 6 || h === 12) text(h < 12 ? 'AM' : 'PM', 528, yy + rh / 2 + 20, 8, {align: 'center', alpha: .45, track: 1, bold: true});
     }
-    vl(86, t0, 1170, lw, inkLine);
-    // 오른쪽: 우선순위 3 · 할 일 · 메모
-    label('오늘의 우선순위', 430, 180);
-    for (let n = 0; n < 3; n++) { const y = 236 + n * 58; circle(448, y - 8, 15, accent, null, lw * 1.4); text(String(n + 1), 448, y - 2, 15, {bold: true, align: 'center', color: accent, alpha: 1}); hl(y + 10, 476, W - 40); }
-    label('할 일', 430, 430);
-    for (let n = 0; n < 8; n++) { const y = 482 + n * 50; check(430, y); hl(y + 6, 468, W - 40); }
-    label('메모', 430, 900);
-    dots(440, 930, W - 50, 1160, 30);
-    // 아래: 습관 · 물 · 기분
-    hl(1200, 40, W - 40, lw * 1.5, inkLine);
-    text('습관', 40, 1244, 15, {bold: true, alpha: .7}); for (let n = 0; n < 6; n++) circle(58 + n * 46, 1290, 15);
-    text('물', 360, 1244, 15, {bold: true, alpha: .7});
-    for (let n = 0; n < 8; n++) { const x = 374 + n * 34, y = 1290; ctx.beginPath(); ctx.moveTo(x * k, (y - 16) * k); ctx.quadraticCurveTo((x + 11) * k, (y - 2) * k, (x + 11) * k, (y + 4) * k); ctx.arc(x * k, (y + 4) * k, 11 * k, 0, Math.PI); ctx.quadraticCurveTo((x - 11) * k, (y - 2) * k, x * k, (y - 16) * k); ctx.strokeStyle = rule; ctx.lineWidth = lw * 1.3; ctx.stroke(); }
-    text('기분', 680, 1244, 15, {bold: true, alpha: .7}); for (let n = 0; n < 5; n++) face(700 + n * 56, 1290, 19, 2 - n);
-    text('오늘 한 줄', 40, 1352, 14, {alpha: .5}); hl(1358, 130, W - 40);
+    vl(hx, y, 1360, lw, soft);
+    for (let c = 1; c < 6; c++) vl(hx + c * cw, y, 1360, lw, c === 3 ? soft : acc(.08), c === 3 ? null : [2, 3]);
   }
 
   else if (type === 'weekly') {
     const mon = new Date(dt); mon.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
     const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
-    head('WEEKLY PLANNER', `${mon.getMonth() + 1}월 ${mon.getDate()}일 – ${sun.getMonth() + 1}월 ${sun.getDate()}일`, `${Y} · W${isoWeek(mon)}`);
-    const top = 160, ch = (H - 40 - top) / 4;
+    const w1 = text('WEEK', 36, 110, 46, {serif: true, bold: true, alpha: .9});
+    vl(36 + w1 + 16, 72, 116, lw * 1.5, inkLine);
+    text(String(isoWeek(mon)).padStart(2, '0'), 36 + w1 + 32, 110, 46, {serif: true, alpha: .7});
+    text(`${MONTHS_EN[mon.getMonth()]} ${mon.getDate()} – ${MONTHS_EN[sun.getMonth()]} ${sun.getDate()}, ${sun.getFullYear()}`, 38, 148, 19, {serif: true, italic: true, alpha: .6});
+    const hi = mon.getMonth() === dt.getMonth() ? [mon.getDate(), mon.getDate() + 6] : [1, sun.getDate()];
+    miniCal(706, 52, 36, 21, hi[0], hi[1], -1);
+    wave(196);
+    // 왼쪽: 목표 · 습관 · 메모
+    let y = panel(40, 220, 280, 280, '이번 주 목표');
+    for (let n = 0; n < 5; n++) { const yy = y + 42 + n * 46; check(56, yy); hl(yy + 6, 86, 304); }
+    y = panel(40, 518, 280, 420, '습관 트래커');
+    const hcx = 150, hcw = (320 - 10 - hcx) / 7;
+    for (let c = 0; c < 7; c++) text('월화수목금토일'[c], hcx + c * hcw + hcw / 2, y + 26, 11, {align: 'center', bold: true, alpha: .55, color: c === 6 ? sunC : txt});
+    for (let r = 0; r < 8; r++) { const yy = y + 40 + r * 42; hl(yy, 40, 320); hl(yy + 30, 56, hcx - 10, lw, soft); for (let c = 0; c < 7; c++) circle(hcx + c * hcw + hcw / 2, yy + 21, 7, soft, null, lw); }
+    y = panel(40, 956, 280, 404, '메모');
+    dots(62, y + 26, 300, 1342, 28);
+    // 오른쪽: 월~일 + 다음 주
+    const gx = 340, cw2 = 300, gap = 20, top = 220, ch = (1360 - top - 3 * 16) / 4;
     for (let i = 0; i < 8; i++) {
-      const x = 40 + (i % 2) * 470, y = top + Math.floor(i / 2) * ch, w = 450;
-      rbox(x, y, w, ch - 16, 12, rule);
-      if (i === 7) {
-        label('이번 주 목표', x + 18, y + 40);
-        for (let n = 0; n < 5; n++) { const yy = y + 84 + n * 42; check(x + 20, yy); hl(yy + 6, x + 56, x + 232); }
-        const mc = (mon.getMonth() === dt.getMonth()) ? [mon.getDate(), mon.getDate() + 6] : [1, sun.getDate()];
-        miniCal(x + 250, y + 40, 27, mc[0], mc[1]);
-        continue;
-      }
+      const x = gx + (i % 2) * (cw2 + gap), yy = top + Math.floor(i / 2) * (ch + 16);
+      if (i === 7) { const cy = panel(x, yy, cw2, ch, '다음 주에 할 일'); for (let n = 0; n < 5; n++) { const ly = cy + 40 + n * 40; check(x + 14, ly, 18); hl(ly + 4, x + 42, x + cw2 - 14); } continue; }
       const day = new Date(mon); day.setDate(mon.getDate() + i);
-      const wd = day.getDay(), col = wd === 0 ? sunC : wd === 6 ? accent : txt;
-      rbox(x, y, w, 52, [12, 12, 0, 0], null, tint);
-      text(String(day.getDate()), x + 20, y + 38, 26, {bold: true, color: col, alpha: .9});
-      text(`${DOW[wd]}요일`, x + 62, y + 36, 16, {color: col, alpha: .7});
-      hl(y + 52, x, x + w, lw, rule);
-      for (let yy = y + 96; yy < y + ch - 30; yy += 42) hl(yy, x + 18, x + w - 18);
+      const wd = day.getDay(), col = wd === 0 ? sunC : wd === 6 ? satC : txt;
+      const nw = text(String(day.getDate()).padStart(2, '0'), x, yy + 36, 32, {serif: true, bold: true, color: col, alpha: .9});
+      text(`${DOW[wd]}요일`, x + nw + 10, yy + 34, 13, {bold: true, color: col, alpha: .65, track: 2});
+      hl(yy + 50, x, x + cw2, lw * 1.2, inkLine);
+      for (let ly = yy + 90; ly < yy + ch; ly += 40) hl(ly, x, x + cw2);
     }
   }
 
   else if (type === 'monthly') {
-    head('MONTHLY', `${Y}년 ${M}월`, '');
+    headDate(String(M).padStart(2, '0'), MONTHS_EN[M - 1], `${Y} · 월간 계획`);
+    wave(196);
     const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate(), off = first.getDay(), weeks = Math.ceil((off + days) / 7);
-    const gx = 40, gy = 196, cw = (W - 80) / 7, gh = 880, rh = gh / weeks;
-    for (let c = 0; c < 7; c++) text(`${DOW[c]}`, gx + c * cw + 12, 180, 15, {bold: true, color: c === 0 ? sunC : c === 6 ? accent : txt, alpha: .7});
-    hl(gy, gx, W - 40, lw * 1.5, inkLine);
-    for (let r = 1; r <= weeks; r++) hl(gy + r * rh, gx, W - 40);
+    const gx = 40, gy = 250, cw = (W - 80) / 7, gh = 790, rh = gh / weeks;
+    rbox(gx, gy - 34, W - 80, 34, [8, 8, 0, 0], null, tint);
+    for (let c = 0; c < 7; c++) text(`${DOW[c]}`, gx + c * cw + cw / 2, gy - 11, 13, {bold: true, align: 'center', track: 2, color: c === 0 ? sunC : c === 6 ? satC : accent, alpha: 1});
+    rbox(gx, gy - 34, W - 80, gh + 34, 8, soft);
+    for (let r = 1; r < weeks; r++) hl(gy + r * rh, gx, W - 40);
     for (let c = 1; c < 7; c++) vl(gx + c * cw, gy, gy + gh);
+    hl(gy, gx, W - 40);
     for (let n = 1; n <= days; n++) {
       const p = off + n - 1, x = gx + (p % 7) * cw, y = gy + Math.floor(p / 7) * rh, wd = p % 7;
-      if (wd === 0 || wd === 6) rbox(x + 1, y + 1, cw - 2, rh - 2, 0, null, tint);
-      text(String(n), x + 10, y + 24, 16, {bold: true, color: wd === 0 ? sunC : wd === 6 ? accent : txt, alpha: .75});
+      if (n === D) circle(x + 22, y + 22, 15, null, accent);
+      text(String(n), x + 22, y + 28, 15, {bold: true, align: 'center', color: n === D ? (dark ? '#111' : '#fff') : wd === 0 ? sunC : wd === 6 ? satC : txt, alpha: n === D ? 1 : .75});
     }
-    const by = gy + gh + 60;
-    label('이번 달 목표', 40, by);
-    for (let n = 0; n < 4; n++) { const y = by + 48 + n * 46; check(40, y); hl(y + 6, 76, 470); }
-    label('메모', 520, by); lines(520, W - 40, by + 54, H - 50, 46);
+    let y = panel(40, 1066, 450, 294, '이번 달 목표');
+    for (let n = 0; n < 5; n++) { const yy = y + 42 + n * 46; check(58, yy); hl(yy + 6, 90, 470); }
+    y = panel(510, 1066, 450, 294, '메모');
+    for (let ly = y + 46; ly < 1350; ly += 42) hl(ly, 528, 942);
   }
 
   else if (type === 'todo') {
-    head('TO DO LIST', '할 일', dateStr);
-    const y0 = 190;
-    text('완료', 40, y0, 14, {alpha: .5, bold: true}); text('할 일', 90, y0, 14, {alpha: .5, bold: true});
-    text('중요도', 700, y0, 14, {alpha: .5, bold: true}); text('기한', 830, y0, 14, {alpha: .5, bold: true});
-    hl(y0 + 14, 40, W - 40, lw * 1.5, inkLine);
-    let n = 0;
-    for (let y = y0 + 70; y < H - 40; y += 56, n++) {
-      if (n % 2) rbox(40, y - 38, W - 80, 56, 0, null, tint);
-      check(46, y - 4); hl(y + 18, 40, W - 40, lw, rule);
-      for (let s = 0; s < 3; s++) circle(712 + s * 26, y - 14, 8, rule);
-      vl(810, y - 38, y + 18, lw, rule);
+    head('TO DO LIST', '할 일 목록', dateStr);
+    const y0 = panel(40, 196, W - 80, H - 236, '할 일', '');
+    text('완료', 66, y0 + 30, 12, {bold: true, align: 'center', alpha: .5, track: 1}); text('할 일', 104, y0 + 30, 12, {bold: true, alpha: .5, track: 1});
+    text('중요도', 742, y0 + 30, 12, {bold: true, align: 'center', alpha: .5, track: 1}); text('기한', 870, y0 + 30, 12, {bold: true, align: 'center', alpha: .5, track: 1});
+    hl(y0 + 44, 40, W - 40, lw, soft);
+    vl(92, y0 + 44, H - 40); vl(690, y0 + 44, H - 40); vl(800, y0 + 44, H - 40);
+    for (let y = y0 + 44 + 52; y < H - 40; y += 52) {
+      check(56, y - 14, 20); hl(y, 40, W - 40);
+      for (let s = 0; s < 3; s++) circle(718 + s * 24, y - 26, 7, soft, null, lw);
     }
   }
 
   else if (type === 'study') {
     head('STUDY PLANNER', '스터디 플래너', dateStr);
-    const bx = [[40, 'D-DAY', 'D -'], [330, '오늘의 목표', ''], [700, '총 공부 시간', '시간      분']];
-    bx.forEach(([x, l, v], n) => { const w = n === 1 ? 350 : n === 0 ? 270 : 260; rbox(x, 156, w, 92, 12, rule, tint); text(l, x + 16, 186, 14, {bold: true, color: accent, alpha: 1}); if (v) text(v, x + w - 18, 232, 18, {align: 'right', alpha: .55}); });
-    // 왼쪽: 과목별 할 일
-    const ty = 300;
-    text('과목', 40, ty, 14, {bold: true, alpha: .55}); text('공부할 내용', 150, ty, 14, {bold: true, alpha: .55}); text('완료', 520, ty, 14, {bold: true, alpha: .55, align: 'center'});
-    hl(ty + 14, 40, 560, lw * 1.5, inkLine);
-    for (let y = ty + 66; y < H - 40; y += 52) { hl(y, 40, 560); check(508, y - 12, 22); }
-    vl(136, ty + 14, H - 52); vl(488, ty + 14, H - 52);
-    // 오른쪽: 10분 단위 시간표 (6시~24시)
-    const sx = 600, ex = W - 40, hx = sx + 36, rows = 19, rh = (H - 40 - (ty + 14)) / rows, cw = (ex - hx) / 6;
-    text('시간', sx, ty, 14, {bold: true, alpha: .55});
-    for (let c = 1; c <= 6; c++) text(String(c * 10), hx + c * cw - 4, ty, 11, {align: 'right', alpha: .4});
-    for (let r = 0; r <= rows; r++) { const y = ty + 14 + r * rh; hl(y, sx, ex, lw, r === 0 ? inkLine : rule); if (r < rows) text(String((6 + r) % 24).padStart(2, '0'), sx + 26, y + rh / 2 + 6, 13, {align: 'right', alpha: .5}); }
-    for (let c = 0; c <= 6; c++) vl(hx + c * cw, ty + 14, H - 40 - 0.5, lw, rule, c === 3 ? null : c > 0 && c < 6 ? [2, 3] : null);
+    [[40, 250, 'D-DAY', 'D -'], [306, 388, '오늘의 목표', ''], [710, 250, '총 공부 시간', '시간       분']].forEach(([x, w, l, v]) => {
+      const cy = panel(x, 196, w, 96, l); if (v) text(v, x + w - 20, cy + 42, 18, {align: 'right', alpha: .5});
+    });
+    let y = panel(40, 312, 520, 1048, '과목별 할 일');
+    text('과목', 90, y + 28, 12, {bold: true, align: 'center', alpha: .5, track: 1}); text('공부할 내용', 160, y + 28, 12, {bold: true, alpha: .5, track: 1}); text('완료', 522, y + 28, 12, {bold: true, align: 'center', alpha: .5, track: 1});
+    hl(y + 42, 40, 560); vl(140, y + 42, 1360); vl(494, y + 42, 1360);
+    for (let ly = y + 42 + 50; ly < 1360; ly += 50) { hl(ly, 40, 560); check(512, ly - 14, 20); }
+    y = panel(580, 312, 380, 1048, '타임 테이블', '10분');
+    const rows = 19, rh = (1360 - y) / rows, hx = 628, cw = (960 - hx) / 6;
+    for (let r = 0; r < rows; r++) { const yy = y + r * rh; if (r) hl(yy, 580, 960); text(String((6 + r) % 24).padStart(2, '0'), 604, yy + rh / 2 + 6, 13, {bold: true, align: 'center', alpha: .65}); }
+    vl(hx, y, 1360); for (let c = 1; c < 6; c++) vl(hx + c * cw, y, 1360, lw, c === 3 ? soft : acc(.08), c === 3 ? null : [2, 3]);
   }
 
   else if (type === 'gratitude') {
     head('5 MINUTE JOURNAL', '감사 일기', dateStr);
-    const sec = (title, y, n, numbered) => { text(title, 76, y, 18, {bold: true, alpha: .85}); for (let i = 0; i < n; i++) { const yy = y + 52 + i * 48; if (numbered) text(`${i + 1}.`, 76, yy - 6, 15, {alpha: .45}); hl(yy, numbered ? 104 : 76, W - 40); } return y + 52 + n * 48; };
-    weather('sun', 50, 176); text('아침', 76, 182, 15, {color: accent, alpha: 1, bold: true, track: 2});
-    let y = sec('감사한 일 세 가지', 236, 3, true);
-    y = sec('오늘을 멋지게 만들 일', y + 40, 3, true);
-    y = sec('오늘의 다짐', y + 40, 2, false);
-    hl(y + 30, 40, W - 40, lw, rule, [6, 6]);
-    ctx.save(); ctx.strokeStyle = inkLine; ctx.lineWidth = lw * 1.4; ctx.beginPath(); ctx.arc(50 * k, (y + 84) * k, 11 * k, Math.PI * .35, Math.PI * 1.65); ctx.arc(56 * k, (y + 80) * k, 8 * k, Math.PI * 1.5, Math.PI * .4, true); ctx.stroke(); ctx.restore();
-    text('저녁', 76, y + 90, 15, {color: accent, alpha: 1, bold: true, track: 2});
-    y = sec('오늘 있었던 좋은 일', y + 144, 3, true);
-    y = sec('더 나아질 수 있었던 점', y + 40, 2, false);
-    text('오늘의 기분', 76, H - 52, 15, {bold: true, alpha: .7}); for (let n = 0; n < 5; n++) face(240 + n * 54, H - 58, 18, 2 - n);
+    const sec = (title, y, n, numbered) => { text(title, 64, y, 15, {bold: true, alpha: .8}); for (let i = 0; i < n; i++) { const yy = y + 46 + i * 44; if (numbered) text(`${i + 1}`, 72, yy - 6, 14, {bold: true, color: accent, alpha: 1, align: 'center'}); hl(yy, numbered ? 92 : 64, 940); } return y + 46 + n * 44; };
+    let y = panel(40, 196, W - 80, 560, '아침  MORNING');
+    weather('sun', 920, y - 18, .7);
+    y = sec('감사한 일 세 가지', y + 46, 3, true);
+    y = sec('오늘을 멋지게 만들 일', y + 34, 3, true);
+    sec('오늘의 다짐', y + 34, 1, false);
+    y = panel(40, 776, W - 80, 470, '저녁  EVENING');
+    y = sec('오늘 있었던 좋은 일', y + 46, 3, true);
+    sec('더 나아질 수 있었던 점', y + 34, 2, false);
+    rbox(40, 1270, W - 80, 90, 45, soft);
+    text('오늘의 기분', 80, 1322, 14, {bold: true, color: accent, alpha: 1, track: 1});
+    for (let n = 0; n < 5; n++) face(260 + n * 64, 1315, 20, 2 - n);
+    text('잠든 시간', 640, 1322, 14, {bold: true, color: accent, alpha: 1, track: 1}); hl(1328, 730, 930);
   }
 
   else if (type === 'habit') {
-    head('HABIT TRACKER', `${M}월 습관 기록`, `${Y}`);
-    const days = new Date(Y, M, 0).getDate(), nx = 40, gx = 250, gw = W - 40 - gx, cw = gw / days, top = 168, rh = 62, rows = 12;
-    text('습관', nx, top + 36, 14, {bold: true, alpha: .55});
+    head('HABIT TRACKER', `${M}월 습관 기록`, `${MONTHS_EN[M - 1]} ${Y}`);
+    const days = new Date(Y, M, 0).getDate(), gx = 230, gw = W - 40 - gx, cw = gw / days, rows = 12, rh = 64;
+    const y = panel(40, 196, W - 80, 36 + 46 + rows * rh, `${M}월`);
+    text('습관', 135, y + 30, 12, {bold: true, align: 'center', alpha: .5, track: 1});
     for (let n = 1; n <= days; n++) {
       const wd = new Date(Y, M - 1, n).getDay(), x = gx + (n - 1) * cw;
-      if (wd === 0 || wd === 6) rbox(x, top, cw, 50 + rows * rh, 0, null, tint);
-      text(String(n), x + cw / 2, top + 22, 11, {align: 'center', alpha: .6, bold: true, color: wd === 0 ? sunC : txt});
-      text(DOW[wd], x + cw / 2, top + 42, 10, {align: 'center', alpha: .4, color: wd === 0 ? sunC : txt});
+      if (wd === 0 || wd === 6) rbox(x, y, cw, 46 + rows * rh, 0, null, tint);
+      text(String(n), x + cw / 2, y + 20, 11, {align: 'center', alpha: .7, bold: true, color: wd === 0 ? sunC : txt});
+      text(DOW[wd], x + cw / 2, y + 37, 9, {align: 'center', alpha: .45, color: wd === 0 ? sunC : txt});
     }
-    hl(top + 50, nx, W - 40, lw * 1.5, inkLine);
-    for (let r = 0; r < rows; r++) {
-      const y = top + 50 + r * rh; hl(y + rh, nx, W - 40);
-      for (let n = 0; n < days; n++) circle(gx + n * cw + cw / 2, y + rh / 2, Math.min(8, cw * .34), rule, null, lw);
-    }
-    vl(gx, top, top + 50 + rows * rh, lw, inkLine);
-    const by = top + 50 + rows * rh + 70;
-    label('이번 달 돌아보기', 40, by); lines(40, W - 40, by + 54, H - 50, 48);
+    hl(y + 46, 40, W - 40); vl(gx, y, y + 46 + rows * rh);
+    for (let r = 0; r < rows; r++) { const yy = y + 46 + r * rh; if (r) hl(yy, 40, W - 40); for (let n = 0; n < days; n++) circle(gx + n * cw + cw / 2, yy + rh / 2, Math.min(7.5, cw * .32), soft, null, lw); }
+    const by = y + 46 + rows * rh + 24;
+    const cy = panel(40, by, W - 80, H - 40 - by, '이번 달 돌아보기');
+    for (let ly = cy + 46; ly < H - 50; ly += 44) hl(ly, 60, 940);
   }
 
   else if (type === 'diary') {
-    head('DIARY', `${M}월 ${D}일 ${dw}요일`, '');
-    ['sun', 'cloud', 'rain', 'snow', 'wind'].forEach((w, n) => { const x = 740 + n * 50; circle(x, 92, 21, rule); weather(w, x, 92); });
-    text('제목', 40, 192, 15, {bold: true, alpha: .55}); hl(204, 96, W - 40, lw, inkLine);
-    for (let y = 270; y < H - 40; y += 54) hl(y, 40, W - 40);
-    vl(40, 230, H - 40, lw, margin);
+    headDate(String(D).padStart(2, '0'), MONTHS_EN[M - 1], `${Y} · ${dw}요일`);
+    rbox(700, 64, 260, 46, 23, soft); ['sun', 'cloud', 'rain', 'snow', 'wind'].forEach((w, n) => weather(w, 734 + n * 48, 87, .85));
+    rbox(700, 120, 260, 46, 23, soft); for (let n = 0; n < 5; n++) face(734 + n * 48, 143, 13, 2 - n);
+    wave(196);
+    text('TITLE', 40, 250, 12, {bold: true, color: accent, alpha: 1, track: 3}); hl(262, 106, W - 40, lw * 1.2, inkLine);
+    for (let y = 330; y < H - 40; y += 52) hl(y, 40, W - 40);
+    vl(40, 290, H - 40, lw, margin);
   }
 
   else if (type === 'meeting') {
     head('MEETING NOTES', '회의록', dateStr);
-    const info = [['회의명', 40, 520], ['일시', 540, W - 40], ['장소', 40, 520], ['참석자', 540, W - 40]];
-    info.forEach(([l, x0, x1], n) => { const y = 196 + Math.floor(n / 2) * 60; text(l, x0, y, 15, {bold: true, alpha: .6}); hl(y + 12, x0 + 70, x1); });
-    text(dateStr, 610, 196, 16, {alpha: .45});
-    const sec = (l, y0, y1) => { label(l, 40, y0); for (let y = y0 + 52; y < y1; y += 46) hl(y, 40, W - 40); };
-    sec('안건 · 논의 내용', 380, 880); sec('결정 사항', 930, 1110);
-    label('할 일', 40, 1162); text('담당', 670, 1162, 14, {bold: true, alpha: .55}); text('기한', 840, 1162, 14, {bold: true, alpha: .55});
-    hl(1176, 40, W - 40, lw * 1.5, inkLine);
-    for (let y = 1222; y < H - 30; y += 46) { check(42, y - 8, 20); hl(y, 40, W - 40); }
-    vl(650, 1176, H - 40); vl(820, 1176, H - 40);
+    let y = panel(40, 196, W - 80, 150, '회의 정보');
+    [['회의명', 60, 480], ['일시', 520, 940], ['장소', 60, 480], ['참석자', 520, 940]].forEach(([l, x0, x1], n) => { const yy = y + 46 + Math.floor(n / 2) * 52; text(l, x0, yy, 13, {bold: true, color: accent, alpha: 1, track: 1}); hl(yy + 8, x0 + 64, x1); });
+    text(dateStr, 590, y + 44, 15, {alpha: .45});
+    y = panel(40, 366, W - 80, 540, '안건 · 논의 내용');
+    for (let ly = y + 46; ly < 900; ly += 44) hl(ly, 60, 940);
+    y = panel(40, 926, W - 80, 196, '결정 사항');
+    for (let ly = y + 46; ly < 1116; ly += 44) hl(ly, 60, 940);
+    y = panel(40, 1142, W - 80, 218, '할 일');
+    text('담당', 735, y + 26, 12, {bold: true, align: 'center', alpha: .5}); text('기한', 870, y + 26, 12, {bold: true, align: 'center', alpha: .5});
+    hl(y + 38, 40, W - 40); vl(670, y, 1360); vl(800, y, 1360);
+    for (let ly = y + 38 + 44; ly < 1360; ly += 44) { check(56, ly - 12, 18); hl(ly, 40, W - 40); }
   }
   ctx.restore();
 }
