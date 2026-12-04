@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -45,7 +45,7 @@ const idb = (() => {
 navigator.storage?.persist?.().catch(() => {});
 
 /* ================= 구글 로그인 (OAuth 토큰, 리디렉트 방식) ================= */
-const SCOPES = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.appdata';
+const SCOPES = 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/drive.file';
 const REDIRECT = location.origin + location.pathname;
 let tok = ls.get('tok');                       // {a: access_token, exp: ms}
 const tokenOk = () => tok && tok.exp > Date.now() + 60000;
@@ -59,6 +59,7 @@ function parseOAuthReturn() {
     if (q.get('access_token')) {
       tok = {a: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000};
       ls.set('tok', tok); ls.set('g', 1);
+      if (q.get('scope')) ls.set('scopes', q.get('scope'));
     } else if (q.get('error') === 'interaction_required' || q.get('error') === 'login_required' || q.get('error') === 'consent_required') {
       ls.set('needInteractive', 1);
     }
@@ -174,6 +175,7 @@ async function syncAll() {
   finally {
     syncing = false; gStat();
     if (changedMonth) loadIndex();
+    if (calPending().size) calRun();
     if (syncAgain) { syncAgain = false; syncSoon(500); }
   }
 }
@@ -187,7 +189,7 @@ function groupEvents() {
     if (e.status === 'cancelled') continue;
     const s = e.start || {}, en = e.end || {}, title = e.summary || '(제목 없음)', desc = e.description || '';
     if (s.date) {
-      for (let d = s.date; d < (en.date || addDays(s.date, 1)); d = addDays(d, 1)) (byDay[d] ||= []).push({id: e.id, label: title, time: '종일', title, desc, allDay: true});
+      for (let d = s.date; d < (en.date || addDays(s.date, 1)); d = addDays(d, 1)) (byDay[d] ||= []).push({id: e.id, label: title, time: '종일', title, desc, allDay: true, auto: !!e.auto});
     } else if (s.dateTime) {
       const st = new Date(s.dateTime), et = en.dateTime ? new Date(en.dateTime) : null;
       const d = ymd(st), tm = `${pad(st.getHours())}:${pad(st.getMinutes())}`;
@@ -210,7 +212,7 @@ async function loadEvents() {
       const r = await api(CAL + '?' + q); all = all.concat(r.items || []); pt = r.nextPageToken || '';
     } while (pt);
     if (my !== evReq) return;
-    events = all.map(e => ({id: e.id, status: e.status, summary: e.summary, description: e.description, start: e.start, end: e.end}));
+    events = all.map(e => ({id: e.id, status: e.status, summary: e.summary, description: e.description, start: e.start, end: e.end, auto: !!e.extendedProperties?.private?.[AUTO_KEY]}));
     idb.put('kv', events, key).catch(() => {});
     groupEvents(); renderCal(); if (cur) renderDayEv();
   } catch (e) { if (cur) { $('evMsg').className = 'msg err'; $('evMsg').textContent = '일정 불러오기 실패: ' + errText(e); } }
@@ -280,6 +282,7 @@ async function openNote(d) {
 }
 async function closeNote() {
   await flush();
+  if (calPending().size) calRun();
   cur = null; $('note').hidden = true; $('cal').hidden = false;
   if (/^#d-/.test(location.hash)) location.hash = 'cal';
   loadIndex();
@@ -297,11 +300,11 @@ function renderDayEv() {
   const evs = byDay[cur] || [], on = wasConnected();
   $('dayEv').innerHTML = !on ? '<li class="empty">구글을 연결하면 일정이 보입니다 (설정)</li>'
     : evs.length ? evs.map((e, i) => { const linked = e.desc.includes(TAG_A);
-        return `<li><span class="t">${esc(e.time)}</span><span class="s">${esc(e.title)}</span><button class="lk${linked ? ' done' : ''}" data-link="${i}" title="이 일정 설명에 다이어리 링크와 글 메모 넣기">${linked ? '링크 갱신' : '링크 넣기'}</button><button data-id="${esc(e.id)}" aria-label="일정 삭제" title="삭제">×</button></li>`; }).join('')
+        const act = e.auto ? '<span class="t">자동</span>' : `<button class="lk${linked ? ' done' : ''}" data-link="${i}" title="이 일정 설명에 다이어리 링크와 글 메모 넣기">${linked ? '링크 갱신' : '링크 넣기'}</button><button data-id="${esc(e.id)}" aria-label="일정 삭제" title="삭제">×</button>`;
+        return `<li><span class="t">${esc(e.time)}</span><span class="s">${esc(e.title)}</span>${act}</li>`; }).join('')
     : '<li class="empty">일정 없음</li>';
-  const has = evs.some(e => e.allDay && e.title === '다이어리');
-  $('diaryEv').hidden = !on; $('addForm').hidden = !on;
-  $('diaryEv').textContent = has ? "'다이어리' 일정의 메모 갱신" : "이날 메모를 '다이어리' 종일 일정으로 넣기";
+  $('addForm').hidden = !on;
+  renderCalStat();
 }
 const evMsg = (txt, err) => { $('evMsg').className = 'msg' + (err ? ' err' : ''); $('evMsg').textContent = txt; };
 $('dayEv').addEventListener('click', async e => {
@@ -329,17 +332,18 @@ $('addForm').addEventListener('submit', async e => {
   finally { $('evAdd').disabled = false; }
 });
 
-/* 구글캘린더 일정에 다이어리 링크 넣기 */
+/* 구글캘린더 일정에 다이어리 링크 넣기 (다른 일정에 수동으로) */
 const TAG_A = '[펜슬 다이어리]', TAG_B = '[/펜슬 다이어리]';
 const stripBlock = s => String(s || '').replace(/(\n|<br>)*\[펜슬 다이어리\][\s\S]*?\[\/펜슬 다이어리\]/g, '').trim();
-function diaryBlock(d) {
-  const t = $('memo').value.trim(), n = pages.filter(p => p.length).length;
-  const lines = [TAG_A, '다이어리 열기: ' + REDIRECT + '#d-' + d];
-  if (n) lines.push(`필기 ${n}쪽`);
+function diaryBlockFrom(n, imgCount) {
+  const t = (n.t || '').trim(), k = (n.pages || []).filter(p => p.length).length;
+  const lines = [TAG_A, '다이어리 열기: ' + REDIRECT + '#d-' + n.d];
+  if (k) lines.push(`필기 ${k}쪽` + (imgCount ? ' · 첨부 이미지로 볼 수 있음' : ''));
   if (t) lines.push('', t.length > 1500 ? t.slice(0, 1500) + '…' : t);
   lines.push(TAG_B);
   return lines.join('\n');
 }
+const diaryBlock = d => diaryBlockFrom({d, t: $('memo').value, pages});
 async function linkEvent(ev, btn) {
   evMsg('링크 넣는 중…'); btn.disabled = true;
   await flush();
@@ -351,19 +355,133 @@ async function linkEvent(ev, btn) {
   } catch (err) { evMsg(errText(err), true); }
   finally { btn.disabled = false; }
 }
-$('diaryEv').onclick = async () => {
-  if (!ready) return;
-  const b = $('diaryEv'), d = cur, ex = (byDay[d] || []).find(e => e.allDay && e.title === '다이어리');
-  if (ex) return linkEvent(ex, b);
-  evMsg('다이어리 일정 만드는 중…'); b.disabled = true;
-  await flush();
+
+/* ================= 메모 → '다이어리' 종일 일정 자동 등록 + 필기 이미지 첨부 ================= */
+const AUTO_KEY = 'pencilDiary';
+const autoCalOn = () => ls.get('autoCal') !== false;
+const hasFileScope = () => String(ls.get('scopes') || '').includes('drive.file');
+const strHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + s.length.toString(36); };
+let calTimer = null, calBusy = false, calAgain = false, calErr = '', calLast = {};
+const calPending = () => new Set(ls.get('calPending') || []);
+function calQueue(d, ms = 8000) {
+  const p = calPending(); p.add(d); ls.set('calPending', [...p]);
+  clearTimeout(calTimer); calTimer = setTimeout(calRun, ms);
+}
+async function calRun() {
+  clearTimeout(calTimer);
+  if (!autoCalOn() || !wasConnected() || !tokenOk() || !navigator.onLine) { renderCalStat(); return; }
+  if (calBusy) { calAgain = true; return; }
+  calBusy = true; renderCalStat(); let did = false;
   try {
-    await api(CAL, {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({summary: '다이어리', start: {date: d}, end: {date: addDays(d, 1)}, description: diaryBlock(d), transparency: 'transparent', reminders: {useDefault: false}})});
-    evMsg("구글캘린더에 '다이어리' 종일 일정을 만들었습니다"); await loadEvents();
-  } catch (err) { evMsg(errText(err), true); }
-  finally { b.disabled = false; }
-};
+    for (const d of calPending()) {
+      if (d === cur && dirty) continue;
+      await calSyncDay(d); did = true;
+      const p = calPending(); p.delete(d); ls.set('calPending', [...p]);
+      calLast[d] = Date.now();
+    }
+    calErr = '';
+  } catch (e) { calErr = errText(e); }
+  finally {
+    calBusy = false; renderCalStat();
+    if (did) loadEvents();
+    if (calAgain) { calAgain = false; calTimer = setTimeout(calRun, 1000); }
+  }
+}
+function renderCalStat() {
+  const el = $('calStat'); if (!el) return;
+  if (!cur || !wasConnected()) { el.textContent = ''; return; }
+  el.className = 'msg';
+  if (!autoCalOn()) el.textContent = '구글캘린더 자동 등록 꺼짐 (설정)';
+  else if (calBusy) el.textContent = '구글캘린더에 메모 등록 중…';
+  else if (calErr) { el.className = 'msg err'; el.textContent = '자동 등록 실패: ' + calErr; }
+  else if (calPending().has(cur)) el.textContent = '쓰기를 멈추면 구글캘린더에 자동 등록됩니다';
+  else if (calLast[cur]) el.textContent = `구글캘린더 '다이어리' 일정에 등록됨 · ${hm(calLast[cur])}` + (hasFileScope() ? '' : ' (필기 이미지는 설정에서 다시 연결 후 첨부)');
+  else el.textContent = hasFileScope() ? '메모·필기를 쓰면 구글캘린더에 자동 등록되고 필기 이미지가 첨부됩니다' : '메모를 쓰면 구글캘린더에 자동 등록됩니다 · 필기 이미지 첨부는 설정에서 다시 연결';
+}
+async function findAutoEvent(d) {
+  const q = new URLSearchParams({privateExtendedProperty: `${AUTO_KEY}=${d}`, maxResults: '10'});
+  const r = await api(CAL + '?' + q);
+  return (r.items || []).find(e => e.status !== 'cancelled') || (r.items || [])[0] || null;
+}
+async function calSyncDay(d) {
+  const n = await idb.get('notes', d), st = (await idb.get('kv', 'cal-' + d)) || {};
+  const inked = !!n && n.pages.some(p => p.length), text = (n?.t || '').trim();
+  if (!inked && !text) {                                       // 내용을 다 지우면 자동 일정과 이미지도 정리
+    const ev = st.id ? {id: st.id} : await findAutoEvent(d);
+    if (ev) await api(`${CAL}/${encodeURIComponent(ev.id)}?sendUpdates=none`, {method: 'DELETE'}).catch(e => { if (![404, 410].includes(e.status)) throw e; });
+    for (const f of st.files || []) await api(`${DRIVE}/${f.id}`, {method: 'DELETE'}).catch(() => {});
+    await idb.del('kv', 'cal-' + d); return;
+  }
+  let files = st.files || [], imgHash = st.imgHash || '';
+  if (hasFileScope()) {
+    const h = strHash(JSON.stringify(n.pages));
+    if (h !== imgHash) { files = await syncImages(d, n.pages, files); imgHash = h; await idb.put('kv', {...st, files, imgHash}, 'cal-' + d); }
+  }
+  const first = text.split('\n')[0].slice(0, 30);
+  const summary = first ? `다이어리 · ${first}` : '다이어리 (필기)';
+  const body = {summary, description: diaryBlockFrom(n, files.length), status: 'confirmed',
+    attachments: files.map(f => ({fileUrl: f.link, title: f.title, mimeType: 'image/png', fileId: f.id}))};
+  const sig = strHash(JSON.stringify(body));
+  if (st.id && st.sig === sig) return;
+  let ev = st.id ? {id: st.id} : await findAutoEvent(d);
+  if (ev) {
+    try { await api(`${CAL}/${encodeURIComponent(ev.id)}?supportsAttachments=true&sendUpdates=none`, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); }
+    catch (e) { if ([404, 410].includes(e.status)) ev = null; else throw e; }
+  }
+  if (!ev) {
+    ev = await api(`${CAL}?supportsAttachments=true&sendUpdates=none`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({...body, start: {date: d}, end: {date: addDays(d, 1)}, transparency: 'transparent', reminders: {useDefault: false},
+        extendedProperties: {private: {[AUTO_KEY]: d}}})});
+  }
+  await idb.put('kv', {id: ev.id, sig, files, imgHash}, 'cal-' + d);
+}
+
+/* 필기 → PNG → 구글드라이브 '펜슬 다이어리' 폴더 */
+function multipart(meta, blob, type) {
+  const b = 'diary' + Math.random().toString(36).slice(2);
+  return {ct: 'multipart/related; boundary=' + b,
+    body: new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${type}\r\n\r\n`, blob, `\r\n--${b}--`])};
+}
+async function ensureFolder() {
+  const saved = ls.get('folderId'); if (saved) return saved;
+  const q = new URLSearchParams({q: "name='펜슬 다이어리' and mimeType='application/vnd.google-apps.folder' and trashed=false", fields: 'files(id)', spaces: 'drive'});
+  const r = await api(DRIVE + '?' + q);
+  let id = r.files?.[0]?.id;
+  if (!id) id = (await api(DRIVE + '?fields=id', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: '펜슬 다이어리', mimeType: 'application/vnd.google-apps.folder'})})).id;
+  ls.set('folderId', id); return id;
+}
+function renderPng(strokes) {
+  const S = 0.8, c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = '#dfe7f3'; ctx.lineWidth = 1;
+  for (let y = 80; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y * S); ctx.lineTo(W * S, y * S); ctx.stroke(); }
+  const ink = c0 => c0 === 0 ? '#16181c' : COLORS[c0];
+  strokes.filter(s => typeOf(s) === 4).forEach(s => drawStroke(ctx, s, S, ink));
+  strokes.filter(s => typeOf(s) !== 4).forEach(s => drawStroke(ctx, s, S, ink));
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+async function syncImages(d, pgs, old) {
+  let folder = await ensureFolder();
+  const ink = pgs.map((p, i) => ({p, i})).filter(x => x.p.length), out = [];
+  for (let k = 0; k < ink.length; k++) {
+    const {p, i} = ink[k], blob = await renderPng(p), title = `다이어리 ${d} (${i + 1}쪽).png`;
+    let f = null;
+    if (old[k]) {
+      const m = multipart({name: title}, blob, 'image/png');
+      try { f = await api(`${UP}/${old[k].id}?uploadType=multipart&fields=id,webViewLink`, {method: 'PATCH', headers: {'Content-Type': m.ct}, body: m.body}); }
+      catch (e) { if (e.status !== 404) throw e; }
+    }
+    if (!f) {
+      const mk = () => multipart({name: title, parents: [folder], mimeType: 'image/png', appProperties: {pdDate: d}}, blob, 'image/png');
+      try { const m = mk(); f = await api(`${UP}?uploadType=multipart&fields=id,webViewLink`, {method: 'POST', headers: {'Content-Type': m.ct}, body: m.body}); }
+      catch (e) { if (e.status !== 404) throw e; ls.del('folderId'); folder = await ensureFolder(); const m = mk(); f = await api(`${UP}?uploadType=multipart&fields=id,webViewLink`, {method: 'POST', headers: {'Content-Type': m.ct}, body: m.body}); }
+    }
+    out.push({id: f.id, link: f.webViewLink, title});
+  }
+  for (const f of old.slice(ink.length)) await api(`${DRIVE}/${f.id}`, {method: 'DELETE'}).catch(() => {});
+  return out;
+}
 
 /* ================= 필기 ================= */
 const W = 1000, H = 1400;                     // 종이 한 장의 논리 크기
@@ -403,24 +521,23 @@ function sizeSheets() {
 new ResizeObserver(() => { if (cur) sizeSheets(); }).observe(box);
 const inkCol = c => c === 0 ? getComputedStyle(document.body).color : COLORS[c];
 const ctxOf = i => sheets()[i]?.firstElementChild.getContext('2d');
-function seg(ctx, s, x0, y0, x1, y1, pr) {
-  const k = scale * dpr, t = typeOf(s), [w, a] = penStyle(t, sizeOf(s), pr);
-  ctx.save(); ctx.lineCap = t === 4 ? 'butt' : 'round'; ctx.strokeStyle = inkCol(s[0]); ctx.globalAlpha = a;
+function seg(ctx, s, x0, y0, x1, y1, pr, k = scale * dpr, ink = inkCol) {
+  const t = typeOf(s), [w, a] = penStyle(t, sizeOf(s), pr);
+  ctx.save(); ctx.lineCap = t === 4 ? 'butt' : 'round'; ctx.strokeStyle = ink(s[0]); ctx.globalAlpha = a;
   ctx.lineWidth = Math.max(0.6, w) * k;
   ctx.beginPath(); ctx.moveTo(x0 * k, y0 * k); ctx.lineTo(x1 * k, y1 * k); ctx.stroke(); ctx.restore();
 }
-function drawStroke(ctx, s) {
-  const k = scale * dpr;
+function drawStroke(ctx, s, k = scale * dpr, ink = inkCol) {
   if (s.length === 5) {
     const [w, a] = penStyle(typeOf(s), sizeOf(s), s[4]);
-    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = inkCol(s[0]); ctx.beginPath(); ctx.arc(s[2] * k, s[3] * k, Math.max(0.6, w) / 2 * k, 0, 7); ctx.fill(); ctx.restore(); return;
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = ink(s[0]); ctx.beginPath(); ctx.arc(s[2] * k, s[3] * k, Math.max(0.6, w) / 2 * k, 0, 7); ctx.fill(); ctx.restore(); return;
   }
   if (typeOf(s) === 4) {   // 형광펜은 한 번에 그려 겹침 얼룩 없이
     const [w, a] = penStyle(4, sizeOf(s), 50);
-    ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = inkCol(s[0]); ctx.lineWidth = w * k; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+    ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = ink(s[0]); ctx.lineWidth = w * k; ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(s[2] * k, s[3] * k); for (let i = 5; i < s.length; i += 3) ctx.lineTo(s[i] * k, s[i+1] * k); ctx.stroke(); ctx.restore(); return;
   }
-  for (let i = 5; i < s.length; i += 3) seg(ctx, s, s[i-3], s[i-2], s[i], s[i+1], s[i+2]);
+  for (let i = 5; i < s.length; i += 3) seg(ctx, s, s[i-3], s[i-2], s[i], s[i+1], s[i+2], k, ink);
 }
 function redrawPage(i) {
   const ctx = ctxOf(i); if (!ctx || !pages[i]) return;
@@ -523,7 +640,7 @@ async function doFlush() {
     await idb.put('notes', n);
     if (cur === d && !dirty) $('saveStat').textContent = wasConnected() ? '저장됨 · 백업 대기' : '저장됨 · 이 기기';
     if (d.slice(0, 7) === monthKey(view)) { if (n.i || n.p) index[d] = {p: n.p, i: n.i}; else delete index[d]; }
-    syncSoon();
+    syncSoon(); calQueue(d); renderCalStat();
   } catch (e) {
     dirty = true; $('saveStat').textContent = '저장 실패 — 다시 시도합니다'; saveTimer = setTimeout(flush, 3000);
   }
@@ -547,11 +664,14 @@ function openSettings() {
   $('gConnect').textContent = wasConnected() ? '다시 연결' : '구글 연결';
   $('gConnect').disabled = !c; $('gSync').disabled = !(wasConnected() && tokenOk()); $('gOff').disabled = !wasConnected();
   $('verInfo').textContent = `펜슬 다이어리 ${APP_VERSION}`;
+  $('autoCal').checked = autoCalOn();
+  $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
   if (!$('settings').open) $('settings').showModal();
 }
 $('openSet').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').close();
+$('autoCal').onchange = e => { ls.set('autoCal', e.target.checked); renderCalStat(); if (e.target.checked) calRun(); };
 $('gConnect').onclick = () => connect(false);
 $('gSync').onclick = async () => { await flush(); await syncAll(); openSettings(); };
 $('gOff').onclick = () => { disconnect(); openSettings(); };

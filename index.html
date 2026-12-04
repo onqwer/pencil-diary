@@ -130,7 +130,7 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
         <div class="card">
           <h3>이날 일정 · 구글캘린더</h3>
           <ul class="elist" id="dayEv"></ul>
-          <button type="button" class="diarybtn" id="diaryEv">이날 메모를 '다이어리' 종일 일정으로 넣기</button>
+          <p class="msg" id="calStat" style="margin:8px 0 0"></p>
           <form class="add" id="addForm">
             <input type="text" id="evTitle" placeholder="새 일정 제목" maxlength="200" required>
             <label class="chk"><input type="checkbox" id="evAll"> 하루 종일</label>
@@ -178,6 +178,8 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
     <strong>구글 계정 (캘린더 · 드라이브 백업)</strong>
     <p id="gInfo">연결하면 구글캘린더 일정을 보고 추가할 수 있고, 필기가 내 구글드라이브의 앱 전용 공간에 백업됩니다.</p>
     <div class="row"><button id="gConnect">구글 연결</button><button id="gSync">지금 동기화</button><button id="gOff">연결 해제</button></div>
+    <label class="chk"><input type="checkbox" id="autoCal" checked> 메모·필기를 쓰면 구글캘린더에 '다이어리' 종일 일정으로 자동 등록 (필기는 이미지로 첨부)</label>
+    <p id="scopeInfo"></p>
   </section>
   <section>
     <strong>백업 파일</strong>
