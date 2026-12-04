@@ -133,7 +133,37 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
 .rbar span{position:relative;font-size:12px;font-weight:600;color:#fff;padding:0 6px;text-shadow:0 0 3px #0008;white-space:nowrap}
 .rbar.ms{width:20px!important;margin-left:-10px;background:var(--c);transform:rotate(45deg) scale(.7);border-radius:3px}
 .rtoday{position:absolute;top:0;bottom:0;width:2px;background:var(--sun);pointer-events:none}
-.stampbar{padding:4px 0}
+.stampbar{padding:4px 0;display:flex;flex-wrap:wrap;gap:6px}
+/* 떠 있는 필기 도구 상자 */
+.palette{position:fixed;z-index:40;left:0;top:0;background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px -12px #0007;padding:6px 8px 8px;transform-origin:0 0;transform:scale(var(--ps,1));touch-action:none;user-select:none;-webkit-user-select:none}
+.phead{display:flex;align-items:center;gap:4px;margin-bottom:6px}
+.phead button{min-height:34px;min-width:34px;padding:0 8px;font-size:13px;border-radius:8px}
+.grip{display:grid;grid-template-columns:repeat(3,4px);gap:3px;padding:10px 10px;cursor:grab;touch-action:none;border-radius:8px}
+.grip i{width:4px;height:4px;border-radius:50%;background:var(--mut)}
+.grip:active{cursor:grabbing;background:var(--ev)}
+.pmini{display:none;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px #0003}
+.pbody{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.palette.h{max-width:calc(100vw - 16px)}
+.palette.h .pbody{max-width:860px}
+.sizebox{display:flex;align-items:center}
+.pacts{display:flex;gap:6px;flex-wrap:wrap}
+.palette.v .phead{flex-wrap:wrap;max-width:184px}
+.palette.v .pbody{flex-direction:column;align-items:stretch;flex-wrap:nowrap;width:184px;max-height:calc(100vh - 140px);overflow:auto;gap:8px}
+.palette.v .seg{display:grid;grid-template-columns:1fr 1fr}
+.palette.v .seg button{border-right:1px solid var(--line);border-bottom:1px solid var(--line);min-height:38px;font-size:14px;padding:0 6px}
+.palette.v .seg button:nth-child(2n){border-right:0}
+.palette.v .sizebox{justify-content:space-between}
+.palette.v .size{white-space:nowrap;padding:0;gap:6px}
+.palette.v .size input{width:86px}
+.palette.v #swatches{display:grid;grid-template-columns:repeat(4,40px);gap:4px;justify-content:space-between}
+.palette.v #swatchList{display:contents}
+.palette.v .sw,.palette.v .pick{width:40px;min-width:40px;min-height:40px;height:40px}
+.palette.v .pacts{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.palette.v .pacts button{min-height:38px;font-size:13px;padding:0 4px}
+.palette.v .stp{width:40px;height:40px}
+.palette.folded .pbody{display:none}
+.palette.folded .phead{margin:0}
+.palette.folded .pmini{display:block}
 .stp{width:52px;height:52px;padding:4px;display:grid;place-items:center}
 .stp canvas{width:28px;height:28px}
 .dowp{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
@@ -213,21 +243,33 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
         </div>
       </div>
       <div class="pad">
-        <div class="tools">
-          <div class="seg" id="types" role="group" aria-label="펜 종류">
-            <button data-t="0">볼펜</button><button data-t="1">만년필</button><button data-t="2">연필</button><button data-t="3">마커</button><button data-t="4">형광펜</button>
+        <div class="palette h" id="palette" role="toolbar" aria-label="필기 도구">
+          <div class="phead">
+            <span class="grip" id="pGrip" title="끌어서 옮기기" aria-label="도구 상자 옮기기"><i></i><i></i><i></i></span>
+            <span class="pmini" id="pMini" aria-hidden="true"></span>
+            <button id="pOrient" title="가로·세로 바꾸기">세로로</button>
+            <button id="pSmaller" title="작게" aria-label="도구 상자 작게">−</button>
+            <button id="pBigger" title="크게" aria-label="도구 상자 크게">+</button>
+            <button id="pFold" title="접기·펼치기">접기</button>
           </div>
-          <label class="size">두께 <input type="range" id="size" min="1" max="10" step="1" value="3"><output id="sizeV">3</output></label>
-          <span class="dotbox" aria-hidden="true"><i id="sizeDot"></i></span>
+          <div class="pbody">
+            <div class="seg" id="types" role="group" aria-label="펜 종류">
+              <button data-t="0">볼펜</button><button data-t="1">만년필</button><button data-t="2">연필</button><button data-t="3">마커</button><button data-t="4">형광펜</button>
+            </div>
+            <div class="sizebox">
+              <label class="size">두께 <input type="range" id="size" min="1" max="10" step="1" value="3"><output id="sizeV">3</output></label>
+              <span class="dotbox" aria-hidden="true"><i id="sizeDot"></i></span>
+            </div>
+            <span id="swatches" class="swatches"><span id="swatchList" class="swatches"></span><label class="sw pick" title="색 직접 고르기"><input type="color" id="colorPick" value="#7a3cd6" aria-label="색 직접 고르기"><b></b></label></span>
+            <div class="pacts">
+              <button id="stampBtn">도장</button>
+              <button id="eraser" title="닿은 획을 통째로 지움">획 지우개</button>
+              <button id="eraserArea" title="닿은 부분만 지움 (크기는 두께 슬라이더)">부분 지우개</button>
+              <button id="undo">되돌리기</button>
+            </div>
+            <div class="stampbar" id="stampBar" hidden></div>
+          </div>
         </div>
-        <div class="tools">
-          <span id="swatches" class="swatches"><span id="swatchList" class="swatches"></span><label class="sw pick" title="색 직접 고르기"><input type="color" id="colorPick" value="#7a3cd6" aria-label="색 직접 고르기"><b></b></label></span>
-          <button id="stampBtn">도장</button>
-          <button id="eraser" title="닿은 획을 통째로 지움">획 지우개</button>
-          <button id="eraserArea" title="닿은 부분만 지움 (크기는 두께 슬라이더)">부분 지우개</button>
-          <button id="undo">되돌리기</button>
-        </div>
-        <div class="tools stampbar" id="stampBar" hidden></div>
         <div class="pages" id="pages"></div>
         <div class="tools"><button id="addPage">+ 쪽 추가</button><button id="delPage" hidden>마지막 쪽 삭제</button></div>
       </div>

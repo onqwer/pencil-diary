@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.6.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -281,7 +281,7 @@ async function openNote(d) {
   $('cal').hidden = true; $('note').hidden = false; window.scrollTo(0, 0);
   pages = [[]]; papers = [defPaper()]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
   if (d.slice(0, 7) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
-  renderDayEv(); buildSheets();
+  renderDayEv(); buildSheets(); requestAnimationFrame(palApply);
   await loadNoteIntoView(d);
 }
 async function closeNote() {
@@ -801,6 +801,7 @@ function penUI(full = true) {
   const zi = erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t, z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
   const [w, a] = erasing === 'area' ? [eraseR() * 2 * 0.8, .35] : stampSel >= 0 ? [stampRadius(z) * 0.9, 1] : penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
   if (stampSel >= 0 && !$('stampBar').hidden) renderStampBar();
+  $('pMini').style.background = erasing ? 'repeating-linear-gradient(45deg,#ccc 0 3px,#fff 3px 6px)' : swatchBg(pen.c);
   dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = erasing === 'area' ? '#2347d6' : swatchBg(pen.c);
   ls.set('pen', pen);
 }
@@ -1090,6 +1091,42 @@ const tpEnd = () => { if (tpLive) { tpStrokes.push(tpLive); tpLive = null; drawT
 tp.addEventListener('pointerup', tpEnd); tp.addEventListener('pointercancel', tpEnd);
 tp.addEventListener('touchstart', e => { if (!penOnly || [...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); }, {passive: false});
 $('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
+
+/* ================= 떠 있는 필기 도구 상자 (끌어 옮기기 · 가로/세로 · 크기 · 접기) ================= */
+const pal = $('palette');
+let palSt = {x: null, y: null, o: 'h', s: 1, f: false, ...(ls.get('palette') || {})};
+function palApply() {
+  pal.classList.toggle('h', palSt.o === 'h'); pal.classList.toggle('v', palSt.o === 'v'); pal.classList.toggle('folded', !!palSt.f);
+  pal.style.setProperty('--ps', palSt.s);
+  $('pOrient').textContent = palSt.o === 'h' ? '세로로' : '가로로';
+  $('pFold').textContent = palSt.f ? '펼치기' : '접기';
+  palPlace();
+}
+function palPlace() {
+  if ($('note').hidden) return;
+  const r = pal.getBoundingClientRect(); if (!r.width) return;
+  if (palSt.x == null) { palSt.x = window.innerWidth - r.width - 16; palSt.y = 84; }
+  palSt.x = Math.round(Math.min(Math.max(8, palSt.x), Math.max(8, window.innerWidth - r.width - 8)));
+  palSt.y = Math.round(Math.min(Math.max(8, palSt.y), Math.max(8, window.innerHeight - r.height - 8)));
+  pal.style.left = palSt.x + 'px'; pal.style.top = palSt.y + 'px';
+}
+const palSave = () => ls.set('palette', palSt);
+let palDrag = null;
+$('pGrip').addEventListener('pointerdown', e => {
+  e.preventDefault(); try { $('pGrip').setPointerCapture(e.pointerId); } catch {}
+  palDrag = {px: e.clientX, py: e.clientY, x: palSt.x, y: palSt.y};
+});
+$('pGrip').addEventListener('pointermove', e => {
+  if (!palDrag) return; e.preventDefault();
+  palSt.x = palDrag.x + e.clientX - palDrag.px; palSt.y = palDrag.y + e.clientY - palDrag.py; palPlace();
+});
+const palDrop = () => { if (palDrag) { palDrag = null; palSave(); } };
+$('pGrip').addEventListener('pointerup', palDrop); $('pGrip').addEventListener('pointercancel', palDrop);
+$('pOrient').onclick = () => { palSt.o = palSt.o === 'h' ? 'v' : 'h'; palApply(); palSave(); };
+$('pFold').onclick = () => { palSt.f = !palSt.f; palApply(); palSave(); };
+$('pSmaller').onclick = () => { palSt.s = Math.max(0.7, Math.round((palSt.s - 0.1) * 10) / 10); palApply(); palSave(); };
+$('pBigger').onclick = () => { palSt.s = Math.min(1.5, Math.round((palSt.s + 0.1) * 10) / 10); palApply(); palSave(); };
+window.addEventListener('resize', () => requestAnimationFrame(palPlace));
 
 /* ================= 저장 (기기에 즉시, 드라이브는 뒤이어) ================= */
 function changed() { if (!ready) return; dirty = true; $('saveStat').textContent = '저장 대기…'; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500); }
