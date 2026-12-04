@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>펜슬 다이어리</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="다이어리">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 조용한 개인 노트, 종이 위에 쓰는 느낌
+   IDEA: 스프링 노트 앞장의 월간 달력과 줄 노트
+   PICTURE: 달력 격자 자체, 날짜를 누르면 줄 노트에 펜슬로 씀
+   COLOUR and TYPE: 흰 종이 + 짙은 잉크, 파란 잉크 하나, 일정은 연한 파랑 띠 / 손글씨체 제목 + Plex Sans KR
+   LAYOUT: 달력 전체 화면, 노트는 왼쪽 일정·메모 칸 + 오른쪽 큰 필기 종이, 좁으면 쌓기 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mut:light-dark(#6c717a,#9aa0a8);--line:light-dark(#e3e6ea,#2b3036);--rule:light-dark(#dfe7f3,#24303d);--blue:light-dark(#2347d6,#7d98ff);--ev:light-dark(#e6ecff,#1f2a4d);--evi:light-dark(#1b2f8a,#c9d5ff);--sun:light-dark(#c8333a,#ff8a8f)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--paper);cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.5}
+.wrap{padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));min-height:100%;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.title{font:400 46px/1 "Nanum Pen Script",cursive;margin:0 8px 0 0}
+.grow{flex:1}
+.chip{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;background:none;border:0;min-height:44px;padding:0 6px}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none}
+.chip.ok i{background:#1f9d55}.chip.err i{background:var(--sun)}.chip.busy i{background:#d18a00}
+#cal{display:flex;flex-direction:column;flex:1}
+.dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.dow div{font-size:13px;color:var(--mut);padding:0 8px 6px}
+.dow div:first-child{color:var(--sun)}
+.grid{flex:1;grid-auto-rows:minmax(96px,1fr);border-top:2px solid var(--ink);border-left:1px solid var(--line)}
+.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:3px;cursor:pointer;background:var(--paper);overflow:hidden}
+.cell:hover{background:light-dark(#f7f9fc,#1d2126)}
+.cell.out{opacity:.38}
+.cell .n{font-weight:600;font-size:15px;display:flex;align-items:center;gap:6px}
+.cell.sun .n{color:var(--sun)}
+.cell.today .n span{background:var(--blue);color:#fff;border-radius:999px;padding:0 8px}
+.cell .ink{margin-left:auto;font:400 20px/1 "Nanum Pen Script",cursive;color:var(--blue)}
+.ev{font-size:12.5px;line-height:1.35;background:var(--ev);color:var(--evi);border-radius:5px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more,.prev{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[hidden]{display:none!important}
+.note{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;flex:1;align-items:start}
+.side{display:flex;flex-direction:column;gap:14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--paper)}
+.card h3{margin:0 0 8px;font-size:15px}
+.elist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.elist li{display:flex;gap:6px;align-items:center;background:var(--ev);color:var(--evi);border-radius:8px;padding:6px 6px 6px 10px}
+.elist li.empty{background:none;color:var(--mut);padding:0;font-size:14px}
+.elist .t{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.elist .s{flex:1;font-size:14px;overflow-wrap:anywhere}
+.elist button{min-height:36px;min-width:36px;padding:0;border:0;background:transparent;color:inherit;font-size:18px}
+.elist .lk{font-size:12px;min-width:44px;padding:0 6px;border:1px solid currentColor;border-radius:6px;opacity:.85}
+.elist .lk.done{opacity:.55}
+.diarybtn{width:100%;margin-top:8px}
+form.add{display:grid;gap:8px;margin-top:10px}
+input[type=text],input[type=time],textarea{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;min-height:32px}
+.chk input{width:20px;height:20px}
+.msg{font-size:13px;color:var(--mut);min-height:1.2em}
+.msg.err{color:var(--sun)}
+textarea{min-height:120px;resize:vertical;line-height:1.6}
+.pad{display:flex;flex-direction:column;gap:8px}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line);padding:0 12px}
+.seg button:last-child{border-right:0}
+.size{display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px;padding:0 6px}
+.size input{width:120px;accent-color:var(--blue)}
+.size output{width:1.5em;text-align:right;font-variant-numeric:tabular-nums}
+.dotbox{width:36px;height:36px;display:grid;place-items:center}
+.dotbox i{display:block;border-radius:50%;background:var(--ink)}
+.sw{width:44px;padding:0;display:grid;place-items:center}
+.sw b{width:20px;height:20px;border-radius:50%;display:block}
+.pages{display:flex;flex-direction:column}
+.pfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut);margin:6px 0 18px}
+.pfoot button{min-height:36px;font-size:13px}
+.sheet{position:relative;border:1px solid var(--line);border-radius:4px;background:var(--paper);touch-action:none;box-shadow:0 1px 0 var(--line),0 10px 30px -18px #0005}
+.pages.pen .sheet{touch-action:pan-y pinch-zoom}
+.sheet canvas{display:block;width:100%;height:100%}
+.save{font-size:13px;color:var(--mut)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);padding:20px;width:min(520px,calc(100vw - 32px))}
+dialog::backdrop{background:#0006}
+dialog h2{margin:0 0 4px;font:400 34px/1.1 "Nanum Pen Script",cursive}
+dialog section{border-top:1px solid var(--line);padding:14px 0 4px;display:grid;gap:8px}
+dialog p{margin:0;font-size:14px;color:var(--mut)}
+dialog .row{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:820px){.note{grid-template-columns:1fr}.side{order:2}}
+@media(max-width:600px){.title{font-size:38px}.grid{grid-auto-rows:minmax(72px,1fr)}.ev{font-size:11px;padding:0 4px}.prev{display:none}.cell{padding:4px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="cal">
+    <div class="bar">
+      <h1 class="title" id="mLabel">다이어리</h1>
+      <button id="prev" aria-label="이전 달">‹</button>
+      <button id="next" aria-label="다음 달">›</button>
+      <button id="today">오늘</button>
+      <span class="grow"></span>
+      <button class="chip" id="gStat" title="구글 연결 설정"><i></i><span>구글 미연결</span></button>
+      <button id="openSet" aria-label="설정">설정</button>
+    </div>
+    <div class="dow" style="margin-top:12px"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="note" hidden>
+    <div class="bar">
+      <button id="back">‹ 달력</button>
+      <h1 class="title" id="dLabel"></h1>
+      <span class="grow"></span>
+      <span class="save" id="saveStat"></span>
+    </div>
+    <div class="note">
+      <div class="side">
+        <div class="card">
+          <h3>이날 일정 · 구글캘린더</h3>
+          <ul class="elist" id="dayEv"></ul>
+          <button type="button" class="diarybtn" id="diaryEv">이날 메모를 '다이어리' 종일 일정으로 넣기</button>
+          <form class="add" id="addForm">
+            <input type="text" id="evTitle" placeholder="새 일정 제목" maxlength="200" required>
+            <label class="chk"><input type="checkbox" id="evAll"> 하루 종일</label>
+            <div class="times" id="evTimes">
+              <input type="time" id="evStart" value="09:00" aria-label="시작">
+              <input type="time" id="evEnd" value="10:00" aria-label="끝">
+            </div>
+            <button type="submit" id="evAdd">구글캘린더에 추가</button>
+            <div class="msg" id="evMsg"></div>
+          </form>
+        </div>
+        <div class="card">
+          <h3>글 메모</h3>
+          <textarea id="memo" placeholder="키보드로 쓰는 메모"></textarea>
+        </div>
+      </div>
+      <div class="pad">
+        <div class="tools">
+          <div class="seg" id="types" role="group" aria-label="펜 종류">
+            <button data-t="0">볼펜</button><button data-t="1">만년필</button><button data-t="2">연필</button><button data-t="3">마커</button><button data-t="4">형광펜</button>
+          </div>
+          <label class="size">두께 <input type="range" id="size" min="1" max="10" step="1" value="3"><output id="sizeV">3</output></label>
+          <span class="dotbox" aria-hidden="true"><i id="sizeDot"></i></span>
+        </div>
+        <div class="tools">
+          <button class="sw" data-c="0" aria-label="검정"><b style="background:var(--ink)"></b></button>
+          <button class="sw" data-c="1" aria-label="파랑"><b style="background:#2347d6"></b></button>
+          <button class="sw" data-c="2" aria-label="빨강"><b style="background:#d63a3a"></b></button>
+          <button class="sw" data-c="4" aria-label="초록"><b style="background:#1f8a4c"></b></button>
+          <button class="sw" data-c="3" aria-label="노랑"><b style="background:#f5d90a"></b></button>
+          <button id="eraser">지우개</button>
+          <button id="undo">되돌리기</button>
+          <button id="penOnly" class="on">펜만 인식</button>
+        </div>
+        <div class="pages" id="pages"></div>
+        <div class="tools"><button id="addPage">+ 쪽 추가</button><button id="delPage" hidden>마지막 쪽 삭제</button></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="settings">
+  <h2>설정</h2>
+  <section>
+    <strong>구글 계정 (캘린더 · 드라이브 백업)</strong>
+    <p id="gInfo">연결하면 구글캘린더 일정을 보고 추가할 수 있고, 필기가 내 구글드라이브의 앱 전용 공간에 백업됩니다.</p>
+    <div class="row"><button id="gConnect">구글 연결</button><button id="gSync">지금 동기화</button><button id="gOff">연결 해제</button></div>
+  </section>
+  <section>
+    <strong>백업 파일</strong>
+    <p>모든 노트를 파일 하나로 내보내거나, 내보낸 파일을 다시 가져옵니다. 같은 날짜는 더 최근에 고친 쪽이 남습니다.</p>
+    <div class="row"><button id="exportBtn">내보내기</button><button id="importBtn">가져오기</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+    <p class="msg" id="fileMsg"></p>
+  </section>
+  <section>
+    <p id="verInfo"></p>
+    <div class="row"><button id="closeSet">닫기</button></div>
+  </section>
+</dialog>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
