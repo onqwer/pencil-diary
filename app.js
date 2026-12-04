@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.5.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -494,6 +494,7 @@ function penStyle(t, z, pr) {
 let pen = {t: 0, c: 0, z: [3, 3, 2, 4, 4]};
 { const sv = ls.get('pen'); if (sv && Array.isArray(sv.z)) pen = sv; }
 while (pen.z.length < 6) pen.z.push(5);   // 6번째 = 도장 크기
+while (pen.z.length < 7) pen.z.push(4);   // 7번째 = 부분 지우개 크기
 const box = $('pages');
 let scale = 1, dpr = 1, erasing = false, penOnly = true, live = null, livePage = -1, lastT = 0, liveRaf = 0;
 const sheets = () => box.querySelectorAll('.sheet');
@@ -632,10 +633,45 @@ function renderPng(strokes, paper, d) {
 const r1 = v => Math.round(v * 10) / 10;                     // 좌표는 소수 첫째 자리까지 (정수 반올림 계단 제거)
 const pt = (e, i) => { const r = sheets()[i].getBoundingClientRect(); return [r1((e.clientX - r.left) / scale), r1((e.clientY - r.top) / scale), Math.round((e.pointerType === 'pen' ? e.pressure : .5) * 100)]; };
 const ok = e => !penOnly || e.pointerType !== 'touch';
-function eraseAt(i, [x, y]) {
+// 지우개: erasing = 'stroke'(닿은 획 통째로) | 'area'(닿은 부분만, 획을 잘라냄)
+const eraseR = () => 4 + pen.z[6] * 3;                          // 부분 지우개 반지름 (종이 단위)
+let eraseRaf = 0, eraseDirty = false;
+function eraseAt(i, pnt) { if (erasing === 'area') eraseArea(i, pnt); else eraseStroke(i, pnt); }
+function eraseStroke(i, [x, y]) {
   const before = pages[i].length;
   pages[i] = pages[i].filter(s => { for (let j = 2; j < s.length; j += 3) if (Math.abs(s[j] - x) < 14 && Math.abs(s[j+1] - y) < 14) return false; return true; });
   if (pages[i].length !== before) { redrawPage(i); changed(); }
+}
+function eraseArea(i, [x, y]) {
+  const R = eraseR(), R2 = R * R, out = []; let hit = false;
+  for (const s of pages[i]) {
+    if (typeOf(s) === 5) { const rr = R + stampRadius(sizeOf(s)) * 0.6; if ((s[2] - x) ** 2 + (s[3] - y) ** 2 < rr * rr) { hit = true; continue; } out.push(s); continue; }
+    const pad = R + 20; let near = false;                     // 멀리 있는 획은 그대로
+    for (let j = 2; j < s.length; j += 3) if (Math.abs(s[j] - x) < pad && Math.abs(s[j+1] - y) < pad) { near = true; break; }
+    if (!near) { out.push(s); continue; }
+    // 점 사이를 촘촘히 채운 뒤 지우개 원 안의 점을 빼고, 남은 구간을 각각 새 획으로
+    const segs = []; let curSeg = [], removed = false;
+    const keep = (px, py, pp) => { if ((px - x) ** 2 + (py - y) ** 2 < R2) { removed = true; if (curSeg.length) { segs.push(curSeg); curSeg = []; } } else curSeg.push(px, py, pp); };
+    for (let j = 2; j < s.length; j += 3) {
+      if (j > 2) {
+        const ax = s[j-3], ay = s[j-2], ap = s[j-1], bx = s[j], by = s[j+1], bp = s[j+2], d = Math.hypot(bx - ax, by - ay), steps = Math.floor(d / Math.max(1, R / 3));
+        for (let k = 1; k < steps; k++) { const t = k / steps; keep(r1(ax + (bx - ax) * t), r1(ay + (by - ay) * t), Math.round(ap + (bp - ap) * t)); }
+      }
+      keep(s[j], s[j+1], s[j+2]);
+    }
+    if (curSeg.length) segs.push(curSeg);
+    if (!removed) { out.push(s); continue; }
+    hit = true;
+    for (const g of segs) if (g.length >= 6) out.push([s[0], s[1], ...g]);   // 한 점짜리 부스러기는 버림
+  }
+  if (hit) { pages[i] = out; eraseDirty = true; eraseRaf ||= requestAnimationFrame(() => { eraseRaf = 0; if (eraseDirty) { eraseDirty = false; redrawPage(i); changed(); } }); }
+}
+function drawEraserRing(i, x, y) {                              // 부분 지우개 위치 표시
+  const ctx = liveOf(i); if (!ctx) return; const k = scale * dpr;
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  if (x == null) return;
+  ctx.save(); ctx.strokeStyle = '#2347d6'; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1, k); ctx.setLineDash([4 * k, 3 * k]);
+  ctx.beginPath(); ctx.arc(x * k, y * k, eraseR() * k, 0, 7); ctx.stroke(); ctx.restore();
 }
 function drawLive() {                                          // 쓰는 중인 획: 위 겹 캔버스에 매 프레임 통째로 다시 그림
   liveRaf = 0;
@@ -648,7 +684,7 @@ box.addEventListener('pointerdown', e => {
   e.preventDefault(); if (!ready) return;
   try { sh.setPointerCapture(e.pointerId); } catch {}
   const i = +sh.dataset.i, p = pt(e, i); livePage = i; lastT = e.timeStamp;
-  if (erasing) { undoStack.push({i, prev: pages[i].slice()}); live = 'erase'; eraseAt(i, p); return; }
+  if (erasing) { undoStack.push({i, prev: pages[i].slice()}); live = 'erase'; eraseAt(i, p); if (erasing === 'area') drawEraserRing(i, p[0], p[1]); return; }
   if (stampSel >= 0) {
     const st = [pen.c, 5 * 16 + pen.z[5], p[0], p[1], stampSel];
     undoStack.push({i, prev: pages[i].slice()}); pages[i].push(st);
@@ -665,7 +701,7 @@ box.addEventListener('pointermove', e => {
     if (ce.timeStamp <= lastT) continue;   // iPad Safari가 이전 좌표를 다시 넘기는 경우 건너뜀
     lastT = ce.timeStamp;
     const p = pt(ce, livePage);
-    if (live === 'erase') { eraseAt(livePage, p); continue; }
+    if (live === 'erase') { eraseAt(livePage, p); if (erasing === 'area') drawEraserRing(livePage, p[0], p[1]); continue; }
     const n = live.length;
     if (Math.abs(p[0] - live[n-3]) + Math.abs(p[1] - live[n-2]) < 0.6) continue;
     live.push(...p);
@@ -674,6 +710,7 @@ box.addEventListener('pointermove', e => {
 });
 function endStroke() {
   if (!live) return;
+  if (live === 'erase') drawEraserRing(livePage);
   if (live !== 'erase') {
     if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
     const lc = liveOf(livePage); lc?.clearRect(0, 0, lc.canvas.width, lc.canvas.height);
@@ -738,16 +775,18 @@ $('swatches').addEventListener('change', e => {
 function penUI(full = true) {
   document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', !erasing && stampSel < 0 && +b.dataset.t === pen.t));
   if (full) document.querySelectorAll('#swatches .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
-  $('eraser').classList.toggle('on', erasing);
-  const zi = stampSel >= 0 ? 5 : pen.t, z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
-  const [w, a] = stampSel >= 0 ? [stampRadius(z) * 0.9, 1] : penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
+  $('eraser').classList.toggle('on', erasing === 'stroke'); $('eraserArea').classList.toggle('on', erasing === 'area');
+  const zi = erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t, z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
+  const [w, a] = erasing === 'area' ? [eraseR() * 2 * 0.8, .35] : stampSel >= 0 ? [stampRadius(z) * 0.9, 1] : penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
   if (stampSel >= 0 && !$('stampBar').hidden) renderStampBar();
-  dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = swatchBg(pen.c);
+  dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = erasing === 'area' ? '#2347d6' : swatchBg(pen.c);
   ls.set('pen', pen);
 }
 $('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; $('stampBar').hidden = true; $('stampBtn').classList.remove('on'); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
-$('size').addEventListener('input', e => { pen.z[stampSel >= 0 ? 5 : pen.t] = +e.target.value; penUI(); });
-$('eraser').onclick = () => { erasing = !erasing; if (erasing) { stampSel = -1; $('stampBar').hidden = true; $('stampBtn').classList.remove('on'); } penUI(); };
+$('size').addEventListener('input', e => { pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t] = +e.target.value; penUI(); });
+function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; $('stampBar').hidden = true; $('stampBtn').classList.remove('on'); } penUI(); }
+$('eraser').onclick = () => setEraser('stroke');
+$('eraserArea').onclick = () => setEraser('area');
 $('undo').onclick = () => { const u = undoStack.pop(); if (!u || u.i >= pages.length) return; pages[u.i] = u.prev; redrawPage(u.i); changed(); };
 $('penOnly').onclick = () => { penOnly = !penOnly; $('penOnly').classList.toggle('on', penOnly); box.classList.toggle('pen', penOnly); };
 $('memo').addEventListener('input', changed);
