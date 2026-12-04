@@ -20,7 +20,7 @@
    PICTURE: 달력 격자 자체, 날짜를 누르면 줄 노트에 펜슬로 씀
    COLOUR and TYPE: 흰 종이 + 짙은 잉크, 파란 잉크 하나, 일정은 연한 파랑 띠 / 손글씨체 제목 + Plex Sans KR
    LAYOUT: 달력 전체 화면, 노트는 왼쪽 일정·메모 칸 + 오른쪽 큰 필기 종이, 좁으면 쌓기 */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mut:light-dark(#6c717a,#9aa0a8);--line:light-dark(#e3e6ea,#2b3036);--rule:light-dark(#dfe7f3,#24303d);--blue:light-dark(#2347d6,#7d98ff);--ev:light-dark(#e6ecff,#1f2a4d);--evi:light-dark(#1b2f8a,#c9d5ff);--sun:light-dark(#c8333a,#ff8a8f)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mut:light-dark(#6c717a,#9aa0a8);--line:light-dark(#e3e6ea,#2b3036);--rule:light-dark(#dfe7f3,#24303d);--blue:light-dark(#2347d6,#7d98ff);--ev:light-dark(#e6ecff,#1f2a4d);--evi:light-dark(#1b2f8a,#c9d5ff);--sun:light-dark(#c8333a,#ff8a8f);--margin:light-dark(#f0b8b8,#5a2e33)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -88,6 +88,8 @@ textarea{min-height:120px;resize:vertical;line-height:1.6}
 .pages{display:flex;flex-direction:column}
 .pfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut);margin:6px 0 18px}
 .pfoot button{min-height:36px;font-size:13px}
+.paper{display:flex;align-items:center;gap:6px;margin-left:auto}
+.paper select{font:inherit;font-size:14px;min-height:36px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
 .sheet{position:relative;border:1px solid var(--line);border-radius:4px;background:var(--paper);touch-action:none;box-shadow:0 1px 0 var(--line),0 10px 30px -18px #0005}
 .pages.pen .sheet{touch-action:pan-y pinch-zoom}
 .sheet canvas{display:block;width:100%;height:100%}

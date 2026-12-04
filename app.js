@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -135,7 +135,7 @@ async function listRemote() {
 async function upload(n, fid) {
   const b = 'diary' + Math.random().toString(36).slice(2);
   const meta = fid ? {appProperties: {u: String(n.u)}} : {name: `note-${n.d}.json`, parents: ['appDataFolder'], appProperties: {u: String(n.u)}};
-  const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({d: n.d, pages: n.pages, t: n.t, u: n.u})}\r\n--${b}--`;
+  const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({d: n.d, pages: n.pages, ps: n.ps, t: n.t, u: n.u})}\r\n--${b}--`;
   const r = await api(fid ? `${UP}/${fid}?uploadType=multipart&fields=id` : `${UP}?uploadType=multipart&fields=id`,
     {method: fid ? 'PATCH' : 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body});
   return r.id;
@@ -166,7 +166,7 @@ async function syncAll() {
       const data = typeof c === 'string' ? JSON.parse(c) : c;
       const now = await idb.get('notes', d);
       if (now && now.u >= r.u) continue;
-      await idb.put('notes', summarize({d, pages: Array.isArray(data.pages) ? data.pages : [[]], t: String(data.t || ''), u: r.u, synced: true, fid: r.id}));
+      await idb.put('notes', summarize({d, pages: Array.isArray(data.pages) ? data.pages : [[]], ps: Array.isArray(data.ps) ? data.ps : [], t: String(data.t || ''), u: r.u, synced: true, fid: r.id}));
       if (d.slice(0, 7) === monthKey(view)) changedMonth = true;
       if (d === cur && !dirty) await loadNoteIntoView(d, true);
     }
@@ -255,12 +255,13 @@ $('next').onclick = () => { view.setMonth(view.getMonth() + 1); monthChanged(); 
 $('today').onclick = () => { view = new Date(); view.setDate(1); monthChanged(); };
 
 /* ================= 노트 ================= */
-let pages = [[]], undoStack = [], dirty = false, saveTimer = null, ready = false;
+let pages = [[]], papers = [], undoStack = [], dirty = false, saveTimer = null, ready = false;
 const summarize = n => { const t = (n.t || '').trim(); return {...n, p: t.split('\n')[0].slice(0, 40), i: n.pages.some(p => p.length)}; };
 async function loadNoteIntoView(d, fromSync) {
   const n = await idb.get('notes', d).catch(() => null);
   if (cur !== d) return;
   pages = n?.pages?.length ? n.pages.map(p => p.slice()) : [[]];
+  papers = pages.map((_, i) => PAPERS[n?.ps?.[i]] ? n.ps[i] : (n ? 'lined' : defPaper()));   // 예전 노트는 줄 노트
   $('memo').value = n?.t || '';
   if (!fromSync) undoStack = [];
   ready = true; $('memo').disabled = false;
@@ -275,7 +276,7 @@ async function openNote(d) {
   const dt = parse(d);
   $('dLabel').textContent = `${dt.getMonth()+1}월 ${dt.getDate()}일 ${'일월화수목금토'[dt.getDay()]}요일`;
   $('cal').hidden = true; $('note').hidden = false; window.scrollTo(0, 0);
-  pages = [[]]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
+  pages = [[]]; papers = [defPaper()]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
   if (d.slice(0, 7) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
   renderDayEv(); buildSheets();
   await loadNoteIntoView(d);
@@ -414,8 +415,8 @@ async function calSyncDay(d) {
   }
   let files = st.files || [], imgHash = st.imgHash || '';
   if (hasFileScope()) {
-    const h = strHash(JSON.stringify(n.pages));
-    if (h !== imgHash) { files = await syncImages(d, n.pages, files); imgHash = h; await idb.put('kv', {...st, files, imgHash}, 'cal-' + d); }
+    const h = strHash(JSON.stringify([n.pages, n.ps || []]));
+    if (h !== imgHash) { files = await syncImages(d, n.pages, files, n.ps || []); imgHash = h; await idb.put('kv', {...st, files, imgHash}, 'cal-' + d); }
   }
   const first = text.split('\n')[0].slice(0, 30);
   const summary = first ? `다이어리 · ${first}` : '다이어리 (필기)';
@@ -450,22 +451,21 @@ async function ensureFolder() {
   if (!id) id = (await api(DRIVE + '?fields=id', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: '펜슬 다이어리', mimeType: 'application/vnd.google-apps.folder'})})).id;
   ls.set('folderId', id); return id;
 }
-function renderPng(strokes) {
+function renderPng(strokes, paper) {
   const S = 0.8, c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = '#dfe7f3'; ctx.lineWidth = 1;
-  for (let y = 80; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y * S); ctx.lineTo(W * S, y * S); ctx.stroke(); }
+  drawPaper(ctx, paper, S, '#d6e0f0', '#f0b8b8');
   const ink = c0 => c0 === 0 ? '#16181c' : COLORS[c0];
   strokes.filter(s => typeOf(s) === 4).forEach(s => drawStroke(ctx, s, S, ink));
   strokes.filter(s => typeOf(s) !== 4).forEach(s => drawStroke(ctx, s, S, ink));
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
-async function syncImages(d, pgs, old) {
+async function syncImages(d, pgs, old, ps) {
   let folder = await ensureFolder();
   const ink = pgs.map((p, i) => ({p, i})).filter(x => x.p.length), out = [];
   for (let k = 0; k < ink.length; k++) {
-    const {p, i} = ink[k], blob = await renderPng(p), title = `다이어리 ${d} (${i + 1}쪽).png`;
+    const {p, i} = ink[k], blob = await renderPng(p, ps[i]), title = `다이어리 ${d} (${i + 1}쪽).png`;
     let f = null;
     if (old[k]) {
       const m = multipart({name: title}, blob, 'image/png');
@@ -502,8 +502,28 @@ let pen = {t: 0, c: 0, z: [3, 3, 2, 4, 4]};
 const box = $('pages');
 let scale = 1, dpr = 1, erasing = false, penOnly = true, live = null, livePage = -1, lastT = 0;
 const sheets = () => box.querySelectorAll('.sheet');
+/* 종이 양식 */
+const PAPERS = {lined: '줄 노트', grid: '모눈', dot: '점', blank: '무지', cornell: '코넬 노트', diary: '일기장'};
+const defPaper = () => PAPERS[ls.get('paper')] ? ls.get('paper') : 'lined';
+function drawPaper(ctx, type, k, rule, margin) {
+  const lw = Math.max(1, k);
+  const hline = (y, x0 = 0, x1 = W, c = rule, w = lw) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); };
+  const vline = (x, y0 = 0, y1 = H, c = rule, w = lw) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); };
+  ctx.save();
+  if (type === 'grid') { for (let x = 40; x < W; x += 40) vline(x); for (let y = 40; y < H; y += 40) hline(y); }
+  else if (type === 'dot') { ctx.fillStyle = rule; const r = Math.max(1.2, 2.2 * k); for (let y = 40; y < H; y += 40) for (let x = 40; x < W; x += 40) { ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, 7); ctx.fill(); } }
+  else if (type === 'cornell') { for (let y = 128; y < H - 280; y += 48) hline(y, 260, W); hline(80, 0, W, rule, lw * 2); vline(250, 80, H - 280, margin, lw * 1.5); hline(H - 280, 0, W, rule, lw * 2); }
+  else if (type === 'diary') {
+    hline(150, 0, W, rule, lw * 2);
+    for (let x = 0; x < 6; x++) { ctx.strokeStyle = rule; ctx.lineWidth = lw; ctx.strokeRect((620 + x * 60) * k, 40 * k, 48 * k, 48 * k); }
+    for (let y = 230; y < H; y += 56) hline(y, 40, W - 40);
+  }
+  else if (type !== 'blank') { for (let y = 80; y < H; y += 48) hline(y); vline(90, 0, H, margin); }
+  ctx.restore();
+}
 function buildSheets() {
-  box.innerHTML = pages.map((_, i) => `<div class="sheet" data-i="${i}"><canvas></canvas></div><div class="pfoot"><span>${i+1} / ${pages.length}쪽</span><button class="clr" data-i="${i}">이 쪽 비우기</button></div>`).join('');
+  const opts = cur => Object.entries(PAPERS).map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('');
+  box.innerHTML = pages.map((_, i) => `<div class="sheet" data-i="${i}"><canvas></canvas></div><div class="pfoot"><span>${i+1} / ${pages.length}쪽</span><label class="paper">종이 <select data-i="${i}" aria-label="${i+1}쪽 종이 양식">${opts(papers[i])}</select></label><button class="clr" data-i="${i}">이 쪽 비우기</button></div>`).join('');
   box.classList.toggle('pen', penOnly);
   box.style.opacity = ready ? 1 : .5;
   sizeSheets();
@@ -543,9 +563,8 @@ function redrawPage(i) {
   const ctx = ctxOf(i); if (!ctx || !pages[i]) return;
   const cv = ctx.canvas, k = scale * dpr;
   ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--rule').trim() || '#dfe7f3';
-  ctx.lineWidth = Math.max(1, k);
-  for (let y = 80; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y * k); ctx.lineTo(W * k, y * k); ctx.stroke(); }
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;   // 캔버스는 CSS light-dark()를 못 읽으므로 직접 고름
+  drawPaper(ctx, papers[i], k, dark ? '#2c3a4a' : '#d6e0f0', dark ? '#5a2e33' : '#f0b8b8');
   pages[i].filter(s => typeOf(s) === 4).forEach(s => drawStroke(ctx, s));
   pages[i].filter(s => typeOf(s) !== 4).forEach(s => drawStroke(ctx, s));
 }
@@ -592,6 +611,10 @@ box.addEventListener('pointercancel', endStroke);
 const stopStylus = e => { if ((!penOnly || [...e.touches].some(t => t.touchType === 'stylus')) && e.target.closest('.sheet')) e.preventDefault(); };
 box.addEventListener('touchstart', stopStylus, {passive: false});
 box.addEventListener('touchmove', stopStylus, {passive: false});
+box.addEventListener('change', e => {
+  const s = e.target.closest('select[data-i]'); if (!s || !ready) return;
+  const i = +s.dataset.i; papers[i] = s.value; ls.set('paper', s.value); redrawPage(i); changed();
+});
 box.addEventListener('click', e => {
   const b = e.target.closest('.clr'); if (!b || !ready) return;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '정말 비울까요?'; setTimeout(() => { delete b.dataset.armed; b.textContent = '이 쪽 비우기'; }, 3000); return; }
@@ -600,14 +623,14 @@ box.addEventListener('click', e => {
 });
 $('addPage').onclick = () => {
   if (!ready) return;
-  pages.push([]); buildSheets(); changed();
+  pages.push([]); papers.push(papers[papers.length - 1] || defPaper()); buildSheets(); changed();
   sheets()[pages.length - 1].scrollIntoView({behavior: 'smooth', block: 'start'});
 };
 $('delPage').onclick = () => {
   const b = $('delPage'); if (!ready || pages.length < 2) return;
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = `${pages.length}쪽을 삭제할까요?`; setTimeout(() => { delete b.dataset.armed; b.textContent = '마지막 쪽 삭제'; }, 3000); return; }
   delete b.dataset.armed; b.textContent = '마지막 쪽 삭제';
-  pages.pop(); undoStack = undoStack.filter(u => u.i < pages.length); buildSheets(); changed();
+  pages.pop(); papers.length = pages.length; undoStack = undoStack.filter(u => u.i < pages.length); buildSheets(); changed();
 };
 function penUI() {
   document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.t === pen.t));
@@ -635,7 +658,7 @@ async function doFlush() {
   clearTimeout(saveTimer); if (!dirty || !cur) return;
   const d = cur; dirty = false;
   const prev = await idb.get('notes', d).catch(() => null);
-  const n = summarize({d, pages: pages.map(p => p.slice()), t: $('memo').value, u: Date.now(), synced: false, fid: prev?.fid});
+  const n = summarize({d, pages: pages.map(p => p.slice()), ps: papers.slice(0, pages.length), t: $('memo').value, u: Date.now(), synced: false, fid: prev?.fid});
   try {
     await idb.put('notes', n);
     if (cur === d && !dirty) $('saveStat').textContent = wasConnected() ? '저장됨 · 백업 대기' : '저장됨 · 이 기기';
@@ -677,7 +700,7 @@ $('gSync').onclick = async () => { await flush(); await syncAll(); openSettings(
 $('gOff').onclick = () => { disconnect(); openSettings(); };
 $('exportBtn').onclick = async () => {
   await flush();
-  const notes = (await idb.all('notes')).map(n => ({d: n.d, pages: n.pages, t: n.t, u: n.u}));
+  const notes = (await idb.all('notes')).map(n => ({d: n.d, pages: n.pages, ps: n.ps || [], t: n.t, u: n.u}));
   const blob = new Blob([JSON.stringify({app: 'pencil-diary', v: 1, exported: Date.now(), notes})], {type: 'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `diary-backup-${ymd(new Date())}.json`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -694,7 +717,7 @@ $('importFile').onchange = async e => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(x.d) || !Array.isArray(x.pages)) continue;
       const l = await idb.get('notes', x.d);
       if (l && l.u >= (+x.u || 0)) continue;
-      await idb.put('notes', summarize({d: x.d, pages: x.pages, t: String(x.t || ''), u: +x.u || Date.now(), synced: false, fid: l?.fid})); n++;
+      await idb.put('notes', summarize({d: x.d, pages: x.pages, ps: Array.isArray(x.ps) ? x.ps : [], t: String(x.t || ''), u: +x.u || Date.now(), synced: false, fid: l?.fid})); n++;
     }
     $('fileMsg').textContent = `노트 ${n}개를 가져왔습니다`;
     loadIndex(); syncSoon(500); if (cur) loadNoteIntoView(cur);
