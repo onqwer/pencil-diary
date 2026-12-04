@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.1';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -264,7 +264,7 @@ async function loadNoteIntoView(d, fromSync) {
   const n = await idb.get('notes', d).catch(() => null);
   if (cur !== d) return;
   pages = n?.pages?.length ? n.pages.map(p => p.slice()) : [[]];
-  papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : (n ? 'lined' : defPaper(d)));   // 예전 노트는 줄 노트
+  papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : (n ? 'lined' : defPaper()));   // 예전 노트는 줄 노트
   $('memo').value = n?.t || '';
   if (!fromSync) undoStack = [];
   ready = true; $('memo').disabled = false;
@@ -279,7 +279,7 @@ async function openNote(d) {
   const dt = parse(d);
   $('dLabel').textContent = `${dt.getMonth()+1}월 ${dt.getDate()}일 ${'일월화수목금토'[dt.getDay()]}요일`;
   $('cal').hidden = true; $('note').hidden = false; window.scrollTo(0, 0);
-  pages = [[]]; papers = [defPaper(d)]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
+  pages = [[]]; papers = [defPaper()]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
   if (d.slice(0, 7) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
   renderDayEv(); buildSheets();
   await loadNoteIntoView(d);
@@ -504,11 +504,8 @@ const PAPER_COLORS = {white: ['흰색', null], ivory: ['아이보리', '#fbf6e9'
 const ptype = v => { const t = String(v || '').split(':')[0]; return PAPERS[t] ? t : 'lined'; };
 const pcolor = v => { const c = String(v || '').split(':')[1]; return PAPER_COLORS[c] ? c : 'white'; };
 const paperVal = (t, c) => c === 'white' ? t : `${t}:${c}`;
-const defPaper = d => {
-  const v = ls.get('paper'), last = v ? paperVal(ptype(v), pcolor(v)) : 'lined', byDow = ls.get('paperByDow') || {};
-  const t = d ? byDow[parse(d).getDay()] : null;
-  return t && PAPERS[t] ? paperVal(t, pcolor(last)) : last;
-};
+// 새 노트·새 쪽은 마지막으로 고른 양식과 색을 그대로 씀
+const defPaper = () => { const v = ls.get('paper'); return v ? paperVal(ptype(v), pcolor(v)) : 'lined'; };
 const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 function paperLook(v, forExport) {
   const c = pcolor(v);
@@ -712,7 +709,7 @@ box.addEventListener('click', e => {
 });
 $('addPage').onclick = () => {
   if (!ready) return;
-  pages.push([]); papers.push(papers[papers.length - 1] || defPaper()); buildSheets(); changed();
+  pages.push([]); papers.push(defPaper()); buildSheets(); changed();
   sheets()[pages.length - 1].scrollIntoView({behavior: 'smooth', block: 'start'});
 };
 $('delPage').onclick = () => {
@@ -989,13 +986,6 @@ async function uploadJson(name, obj, u, fid) {
   return (await api(fid ? `${UP}/${fid}?uploadType=multipart&fields=id` : `${UP}?uploadType=multipart&fields=id`, {method: fid ? 'PATCH' : 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body})).id;
 }
 
-/* ================= 요일별 기본 양식 (설정) ================= */
-function renderDowPapers() {
-  const m = ls.get('paperByDow') || {};
-  $('dowPapers').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<label>${DOW[d]} <select data-dow="${d}"><option value="">마지막 사용</option>${Object.entries(PAPERS).map(([v, l]) => `<option value="${v}"${m[d] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`).join('');
-}
-$('dowPapers').addEventListener('change', e => { const s = e.target.closest('select[data-dow]'); if (!s) return; const m = ls.get('paperByDow') || {}; if (s.value) m[s.dataset.dow] = s.value; else delete m[s.dataset.dow]; ls.set('paperByDow', m); });
-
 /* ================= 필기 설정 ================= */
 // smooth: 떨림 보정 0~3 · corner: 모서리 살리기 · press: 압력 감도(둔하게/보통/민감하게) · taper: 획 끝 가늘게 · minW: 최소 굵기 배율
 const INK_DEF = {smooth: 1, corner: true, press: 'normal', taper: false, minW: 1};
@@ -1008,7 +998,7 @@ function inkUI() {
   $('inkMin').value = ink.minW; $('inkMinV').textContent = ink.minW.toFixed(1) + '배';
 }
 function inkChanged() { ls.set('ink', ink); inkUI(); drawTestPad(); if (cur) sizeSheets(); }
-$('inkSet').onclick = () => { inkUI(); $('inkDlg').showModal(); requestAnimationFrame(sizeTestPad); };
+$('inkSet').onclick = () => { $('settings').close(); inkUI(); $('inkDlg').showModal(); requestAnimationFrame(sizeTestPad); };
 $('inkClose').onclick = () => $('inkDlg').close();
 $('inkReset').onclick = () => { ink = {...INK_DEF}; inkChanged(); };
 $('inkSmooth').oninput = e => { ink.smooth = +e.target.value; inkChanged(); };
@@ -1081,10 +1071,10 @@ function openSettings() {
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
-  renderDowPapers();
   if (!$('settings').open) $('settings').showModal();
 }
 $('openSet').onclick = openSettings;
+$('openSet2').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').close();
 $('autoCal').onchange = e => { ls.set('autoCal', e.target.checked); renderCalStat(); if (e.target.checked) calRun(); };
 $('gConnect').onclick = () => connect(false);
