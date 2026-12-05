@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.16.1';
+const APP_VERSION = '1.16.2';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1055,11 +1055,13 @@ async function migrateRow(i, n) {
     let r = -1; for (let q = 0; q < 9; q++) if (!w['c' + q] && !rowStrokes(pg[pi], q).length) { r = q; break; }
     if (r < 0) { flashStat(`${dt.getMonth() + 1}/${dt.getDate()} 할 일 칸이 꽉 찼습니다`); return; }
     const dy = DAILY_TODO_Y(r) - DAILY_TODO_Y(n);
-    pg[pi].push(...from.map(s => tStroke(s, 1, 0, 0, 0, dy)));
+    const moved = from.map(s => tStroke(s, 1, 0, 0, 0, dy));
+    pg[pi].push(...moved);
     while (ws.length < pg.length) ws.push({});
     await idb.put('notes', summarize({d: to, pages: pg, ps, ws, t: t?.t || '', u: Date.now(), synced: false, fid: t?.fid}));
     if (cur !== d) return;
-    pushUndo(i); wstate[i] = {...(wstate[i] || {}), ['c' + n]: 2}; redrawPage(i); changed(); syncSoon(1500);
+    pushUndo(i); undoStack[undoStack.length - 1].x = {key: to, pi, s: moved, add: false};   // 되돌리면 다음 날에 옮긴 글씨도 지움
+    wstate[i] = {...(wstate[i] || {}), ['c' + n]: 2}; redrawPage(i); changed(); syncSoon(1500);
     flashStat(`${dt.getMonth() + 1}/${dt.getDate()} 할 일 ${r + 1}번째 줄로 넘겼습니다`);
   } finally { migrating = false; }
 }
@@ -1250,7 +1252,16 @@ $('eraserArea').onclick = () => setEraser('area');
 function pushUndo(i) { undoStack.push({i, prev: pages[i].slice(), w: {...(wstate[i] || {})}}); if (undoStack.length > 300) undoStack.shift(); redoStack = []; }
 function undoRedo(from, to) {
   const u = from.pop(); if (!u || u.i >= pages.length) return;
-  selClear(); to.push({i: u.i, prev: pages[u.i].slice(), w: {...(wstate[u.i] || {})}}); pages[u.i] = u.prev; if (u.w) wstate[u.i] = u.w; redrawPage(u.i); changed();
+  selClear(); to.push({i: u.i, prev: pages[u.i].slice(), w: {...(wstate[u.i] || {})}, x: u.x && {...u.x, add: !u.x.add}}); pages[u.i] = u.prev; if (u.w) wstate[u.i] = u.w; redrawPage(u.i); changed();
+  if (u.x) migUndo(u.x);
+}
+// 할 일 넘기기의 되돌리기·다시 실행: 다음 날 노트에서 옮긴 글씨만 빼거나 다시 넣음 (그 사이 다음 날에 쓴 글씨는 그대로)
+async function migUndo(x) {
+  const t = await idb.get('notes', x.key).catch(() => null); if (!t || !t.pages?.[x.pi]) return;
+  const pg = t.pages.map(p => p.slice()), keys = new Set(x.s.map(s => JSON.stringify(s)));
+  pg[x.pi] = pg[x.pi].filter(s => !keys.has(JSON.stringify(s)));   // 다시 넣을 때도 먼저 빼서 중복 방지
+  if (x.add) pg[x.pi].push(...x.s);
+  await idb.put('notes', summarize({...t, pages: pg, u: Date.now(), synced: false})); syncSoon(1500);
 }
 $('undo').onclick = () => undoRedo(undoStack, redoStack);
 $('redo').onclick = () => undoRedo(redoStack, undoStack);
@@ -2013,7 +2024,7 @@ async function renderYear() {
     let bg = '', lab = '';
     if (yearMode === 'mood' && s?.md) { bg = MOOD_COL[s.md - 1]; lab = '기분 ' + MD_NAME[s.md - 1]; tally[s.md - 1]++; }
     else if (yearMode === 'weather' && s?.wx) { bg = WX_COL[s.wx - 1]; lab = '날씨 ' + WX_NAME[s.wx - 1]; tally[s.wx - 1]++; }
-    else if (yearMode === 'water' && s?.wa) { bg = `color-mix(in srgb, #4f8fd0 ${Math.round(20 + 80 * Math.min(1, s.wa / 8))}%, transparent)`; lab = `물 ${s.wa * 250}ml`; tally[Math.min(4, Math.floor((s.wa - 1) / 2))]++; }
+    else if (yearMode === 'water' && s?.wa) { bg = `color-mix(in srgb, #4f8fd0 ${Math.round(20 + 80 * Math.min(1, s.wa / 8))}%, transparent)`; lab = `물 ${s.wa * 250}ml`; tally[Math.min(3, Math.floor((s.wa - 1) / 2))]++; }
     else if (yearMode === 'ink' && n && (n.i || n.p)) { const lv = strokes > 60 ? 4 : strokes > 20 ? 3 : strokes > 5 ? 2 : 1; bg = `color-mix(in srgb, var(--acc) ${[0, 30, 55, 78, 100][lv]}%, transparent)`; lab = `기록 있음 (획 ${strokes}개${n.p ? ', 글 메모' : ''})`; tally[lv - 1]++; }
     if (bg) rec++;
     return `<div class="yc${k === today ? ' today' : ''}" role="button" tabindex="0" data-d="${k}" style="${bg ? 'background:' + bg : ''}" aria-label="${+k.slice(5, 7)}월 ${+k.slice(8)}일${lab ? ', ' + lab : ''}" title="${+k.slice(5, 7)}월 ${+k.slice(8)}일${lab ? ' · ' + lab : ''}"></div>`;
@@ -2033,7 +2044,7 @@ async function renderYear() {
   setTitle(y, 'Year in Pixels', `${y} · ${({mood: '기분', weather: '날씨', ink: '기록', water: '물'})[yearMode]}`, `${y}년 연간 보기`);
 }
 $('yearGrid').addEventListener('click', e => { const c = e.target.closest('.yc[data-d]'); if (c) openNote(c.dataset.d); });
-$('yearGrid').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('.yc[data-d]'); if (c) openNote(c.dataset.d); } });
+$('yearGrid').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const c = e.target.closest('.yc[data-d]'); if (c) openNote(c.dataset.d); } });
 $('yearMode').addEventListener('click', e => { const b = e.target.closest('button[data-ym]'); if (!b) return; yearMode = b.dataset.ym; ls.set('yearMode', yearMode); renderYear(); });
 
 /* ================= 메모 검색 ================= */
