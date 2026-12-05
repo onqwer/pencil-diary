@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.18.2';
+const APP_VERSION = '1.19.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1049,7 +1049,11 @@ function useCtl(i, c) {
    (예전엔 0.7초·1.5초·넓은 범위라 펜으로 긋고 바로 손가락을 쓰면 확대·누르기가 통째로 무시돼 멈춘 것처럼 보였음.
     iPad는 펜슬을 쓰는 동안 손바닥을 스스로도 걸러 주므로 짧게 둠) */
 const palm = {penDown: false, penUp: -1e9, penAt: null, ids: new Set(), gest: null};
-const PALM_AFTER = 200, PALM_SIZE = 150, PALM_NEAR = 600;   // 접촉 지름(px): iPad 실측에서 손가락이 지름 63~84로 보고됨(입력 진단) → 80이면 세게 누른 손가락이 손바닥으로 막혀 확대·누르기가 멈췄음
+// 손바닥 무시 감도(설정): [펜 뗀 뒤 막는 시간 ms, 손바닥으로 볼 접촉 지름 px]
+// iPad 실측에서 손가락 지름이 63~84로 보고됨(입력 진단) → 지름 기준은 '강하게'도 손가락보다 넉넉히 큼
+const PALM_LEVELS = {low: [100, 220, '약하게', '손가락이 잘 먹힘. 손바닥이 가끔 화면을 움직일 수 있음'], mid: [200, 150, '보통', '권장'], high: [500, 110, '강하게', '손바닥을 많이 대고 쓸 때. 펜을 놓고 바로 확대하면 0.5초쯤 늦게 반응']};
+let palmLevel = PALM_LEVELS[ls.get('palm')] ? ls.get('palm') : 'mid';
+let [PALM_AFTER, PALM_SIZE] = PALM_LEVELS[palmLevel];
 function palmLike(t, now) {
   if (palm.penDown || now - palm.penUp < PALM_AFTER) return true;
   const rx = t.radiusX ?? t.webkitRadiusX, ry = t.radiusY ?? t.webkitRadiusY, w = rx != null ? rx * 2 : t.width || 0, h = ry != null ? ry * 2 : t.height || 0;
@@ -2308,12 +2312,17 @@ function openSettings() {
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
-  renderStylePicker(); renderFontPick();
+  renderStylePicker(); renderFontPick(); renderPalmPick();
   if (!$('settings').open) $('settings').showModal();
 }
 const diagUI = () => { $('diagBtn').textContent = diagOn ? '입력 진단 끄기' : '입력 진단 켜기'; if (!diagOn) $('diag').hidden = true; };
 $('diagBtn').onclick = () => { diagOn = !diagOn; ls.set('diag', diagOn); diagLines.length = 0; diagUI(); diag('진단 켜짐 · 펜으로 긋고 손가락으로 확대·톡 해 보세요'); };
 diagUI();
+function renderPalmPick() {
+  document.querySelectorAll('#palmPick button').forEach(b => { const on = b.dataset.pl === palmLevel; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('palmInfo').textContent = PALM_LEVELS[palmLevel][3];
+}
+$('palmPick').addEventListener('click', e => { const b = e.target.closest('button[data-pl]'); if (!b) return; palmLevel = b.dataset.pl; ls.set('palm', palmLevel); [PALM_AFTER, PALM_SIZE] = PALM_LEVELS[palmLevel]; renderPalmPick(); });
 $('openSet').onclick = openSettings;
 $('openSet2').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').close();
