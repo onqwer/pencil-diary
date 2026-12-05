@@ -481,6 +481,33 @@ body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--pa
 .yc.x{visibility:hidden}.yc.today{box-shadow:0 0 0 2px var(--acc)}.yc:hover{filter:brightness(.92)}.yc:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .ylegend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--mut)}
 .ylegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}.ylegend b{color:var(--ink)}
+/* 반복 할 일 */
+.rtlist{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.rtlist li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px}
+.rtlist li span{flex:1}.rtlist li em{font-style:normal;font-size:12px;color:var(--mut)}
+.rtlist li button{min-height:32px;min-width:32px;padding:0 8px}
+.rtform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rtform input[type=text]{flex:1 1 180px;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit}
+/* 회고 */
+#openReview.on{background:var(--acc);color:#fff;border-color:var(--acc);opacity:1}
+.rv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.rv-card{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--paper)}
+.rv-card b{display:block;font:700 26px/1.1 var(--uf),sans-serif;color:var(--acc);font-variant-numeric:tabular-nums}
+.rv-card span{font-size:12px;color:var(--mut)}
+.rv-sec{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px;background:var(--paper)}
+.rv-sec h3{margin:0 0 10px;font-size:13px;color:var(--mut);font-weight:600;letter-spacing:.04em}
+.rv-bars{display:flex;align-items:flex-end;gap:4px;height:120px}
+.rv-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;cursor:pointer;min-width:0}
+.rv-bar i{display:block;width:100%;max-width:34px;border-radius:5px 5px 2px 2px;background:var(--acc);min-height:2px}
+.rv-bar i.none{background:var(--line)}
+.rv-bar small{font-size:10px;color:var(--mut);margin-top:4px;white-space:nowrap}
+.rv-dist{display:flex;flex-direction:column;gap:6px}
+.rv-row{display:grid;grid-template-columns:70px 1fr 34px;align-items:center;gap:8px;font-size:12px}
+.rv-row em{height:12px;border-radius:6px;background:var(--line);overflow:hidden;display:block}
+.rv-row em s{display:block;height:100%;border-radius:6px}
+.rv-row b{text-align:right;font-variant-numeric:tabular-nums}
+.rv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.rv-two .rv-sec{margin-top:12px}
 .fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
 .fonts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left}
 .fonts button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
@@ -504,6 +531,7 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
       <div class="seg plan" id="planSeg" role="group" aria-label="플래너"><button data-plan="month">월간 계획</button><button data-plan="week">주간 플래너</button><button data-plan="day">데일리</button><button data-plan="habit">습관 트래커</button><button data-plan="todo">할 일</button></div>
       <span class="grow"></span>
       <button class="chip" id="gStat" title="구글 연결 설정"><i></i><span>구글 미연결</span></button>
+      <button id="openReview" aria-label="주간·월간 회고">회고</button>
       <button id="openSearch" aria-label="메모 검색">검색</button>
     </div>
     <div id="monthView" class="mview">
@@ -518,6 +546,10 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
       <div class="tools ytools"><div class="seg" id="yearMode" role="group" aria-label="색으로 볼 것"><button data-ym="mood">기분</button><button data-ym="weather">날씨</button><button data-ym="ink">기록</button><button data-ym="water">물</button></div><span class="msg" id="yearInfo"></span></div>
       <div class="yg" id="yearGrid"></div>
       <div class="ylegend" id="yearLegend"></div>
+    </div>
+    <div id="reviewView" class="mview" hidden>
+      <div class="tools ytools"><div class="seg" id="revMode" role="group" aria-label="회고 기간"><button data-rm="week">주간</button><button data-rm="month">월간</button></div><span class="msg" id="revInfo"></span></div>
+      <div id="revBody"></div>
     </div>
     <div id="roadView" class="mview" hidden>
       <div class="tools rtools"><button id="roadAdd">+ 로드맵 항목</button><span class="msg">막대를 누르면 고칠 수 있습니다 · 시작일과 종료일이 같으면 마일스톤(◆)</span></div>
@@ -627,6 +659,19 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
     <div class="seg" id="palmPick" role="group" aria-label="손바닥 무시 감도"><button data-pl="low">약하게</button><button data-pl="mid">보통</button><button data-pl="high">강하게</button></div>
     <p class="msg" id="palmInfo"></p>
     <p class="msg">입력 진단: 화면 왼쪽 아래에 터치·펜 처리 기록이 나옵니다. 멈출 때 화면을 캡처해 보내 주세요.</p>
+  </section>
+  <section>
+    <strong>반복 할 일</strong>
+    <p>정해 둔 날의 데일리를 처음 열 때 할 일 빈 줄에 자동으로 들어갑니다 (오늘과 이후 날짜만).</p>
+    <ul class="rtlist" id="rtList"></ul>
+    <div class="rtform">
+      <input type="text" id="rtTitle" placeholder="예: 운동 30분" maxlength="40">
+      <div class="seg" id="rtFreq" role="group" aria-label="반복"><button data-f="daily">매일</button><button data-f="weekly">요일</button><button data-f="monthly">매월</button></div>
+      <div class="seg" id="rtDays" role="group" aria-label="요일" hidden><button data-d="1">월</button><button data-d="2">화</button><button data-d="3">수</button><button data-d="4">목</button><button data-d="5">금</button><button data-d="6">토</button><button data-d="0">일</button></div>
+      <input type="text" id="rtMdays" placeholder="날짜 (예: 1, 15, 31 · 31은 말일로)" hidden inputmode="numeric">
+      <button id="rtAdd">추가</button>
+    </div>
+    <p class="msg" id="rtMsg"></p>
   </section>
   <section>
     <strong>백업 파일</strong>
