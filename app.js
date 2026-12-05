@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.17.1';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -141,8 +141,13 @@ async function upload(n, fid) {
   return r.id;
 }
 let syncAgain = false, syncTimer = null;
-const syncSoon = (ms = 3000) => { clearTimeout(syncTimer); syncTimer = setTimeout(syncAll, ms); };
-async function syncAll() {
+// 무거운 뒷작업(전체 동기화·캘린더 이미지)은 화면을 만지는 동안 미룸: 쓰다가 잠깐 멈출 때마다 앱이 몇 초씩 굳던 원인
+let lastTouchAt = 0; ['pointerdown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { lastTouchAt = performance.now(); }, {capture: true, passive: true}));
+const IDLE_MS = 15000;
+const whenIdle = (fn, keep) => function run() { const left = IDLE_MS - (performance.now() - lastTouchAt); if (left > 0 && !document.hidden) { keep(setTimeout(run, left)); return; } fn(); };   // 다시 예약한 타이머도 keep으로 넘겨 clearTimeout이 지울 수 있게
+const syncSoon = (ms = 3000) => { clearTimeout(syncTimer); syncTimer = setTimeout(whenIdle(syncAll, id => { syncTimer = id; }), ms); };
+async function syncAll() { const t0 = performance.now(); try { await syncAll0(); } finally { perfNote('구글 동기화(전체 시간)', performance.now() - t0); } }
+async function syncAll0() {
   if (!wasConnected() || !tokenOk() || !navigator.onLine) { gStat(); return; }
   if (syncing) { syncAgain = true; return; }
   syncing = true; gStat();
@@ -468,7 +473,7 @@ let calTimer = null, calBusy = false, calAgain = false, calErr = '', calLast = {
 const calPending = () => new Set(ls.get('calPending') || []);
 function calQueue(d, ms = 8000) {
   const p = calPending(); p.add(d); ls.set('calPending', [...p]);
-  clearTimeout(calTimer); calTimer = setTimeout(calRun, ms);
+  clearTimeout(calTimer); calTimer = setTimeout(whenIdle(calRun, id => { calTimer = id; }), ms);
 }
 async function calRun() {
   clearTimeout(calTimer);
@@ -812,7 +817,7 @@ function buildSheets() {
   $('delPage').hidden = pages.length < 2;
 }
 function sizeSheets() {
-  const w = box.clientWidth; if (!w) return;
+  const w = box.clientWidth; if (!w) return; boxW = w;
   scale = w / W; dpr = Math.min(window.devicePixelRatio || 1, 2);
   sheets().forEach((s, i) => {
     s.style.height = (H * scale) + 'px';
@@ -821,12 +826,22 @@ function sizeSheets() {
   });
   if (sel) { drawSel(); if (selMenu.isConnected) showMenu('sel'); }
 }
-new ResizeObserver(() => { if (cur) sizeSheets(); }).observe(box);
+let boxW = 0;
+new ResizeObserver(() => { if (cur && box.clientWidth !== boxW) sizeSheets(); }).observe(box);   // 폭이 바뀔 때만 (쪽 추가로 높이만 바뀌면 다시 그리지 않음)
 const baseOf = i => sheets()[i]?.querySelector('canvas.base')?.getContext('2d');
 const liveOf = i => sheets()[i]?.querySelector('canvas.live')?.getContext('2d');
 let linkSink = null, pageLinks = [];               // 플래너 쪽의 링크 영역 (그릴 때 함께 기록)
 let ctlSink = null, pageCtls = [], planState = null; // 서식의 누를 수 있는 칸(체크·선택·채우기)과 그 상태
+// 성능 진단: 오래 걸린 작업·화면 멈춤을 기억해 설정 맨 아래에 보여 줌 (실기기에서 원인 확인용)
+const perfLog = [];
+function perfNote(what, ms) { if (ms < 80) return; perfLog.push(`${new Date().toLocaleTimeString('ko-KR')} ${what} ${Math.round(ms)}ms`); if (perfLog.length > 20) perfLog.shift(); }
+{ let last = performance.now(); const tick = now => { if (!document.hidden && now - last > 400 && now - shownAt > 1000) perfNote('화면 멈춤', now - last); last = now; requestAnimationFrame(tick); };
+  // 백그라운드에서 돌아온 직후는 멈춤으로 세지 않음
+  let shownAt = 0; document.addEventListener('visibilitychange', () => { shownAt = performance.now(); }); requestAnimationFrame(tick); }
 function redrawPage(i) {
+  const t0 = performance.now(); redrawPage0(i); perfNote(`${i + 1}쪽 그리기(획 ${pages[i]?.length || 0})`, performance.now() - t0);
+}
+function redrawPage0(i) {
   const ctx = baseOf(i); if (!ctx || !pages[i]) return;
   const k = scale * dpr, look = paperLook(papers[i]);
   ctx.fillStyle = look.bg; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -1075,7 +1090,7 @@ function onTouch(e) {
   if (e.type === 'touchmove' && palm.gest) for (const t of e.changedTouches) { const s = palm.gest.start.get(t.identifier); if (s && Math.hypot(t.clientX - s[0], t.clientY - s[1]) > 12) palm.gest.moved = true; }
   // 펜슬·손바닥 터치만 막음 → 손가락은 브라우저가 스크롤·확대(가로·세로 이동 포함)
   const block = palm.penDown || all.some(t => t.touchType === 'stylus' || palm.ids.has(t.identifier));
-  if (block && e.cancelable) e.preventDefault();
+  if (block && e.cancelable && e.type !== 'touchmove') e.preventDefault();
   if (e.type === 'touchend' || e.type === 'touchcancel') {
     for (const t of e.changedTouches) palm.ids.delete(t.identifier);
     if (palm.penDown && !all.some(t => t.touchType === 'stylus')) { palm.penDown = false; palm.penUp = now; }   // 펜슬이 화면에서 떨어졌으면 확실히 풀어 줌
@@ -1089,7 +1104,9 @@ function onTouch(e) {
   }
 }
 function flashStat(msg) { const s = $('saveStat'); if (s) { s.textContent = msg; clearTimeout(flashStat.t); flashStat.t = setTimeout(() => { if (s.textContent === msg) s.textContent = ''; }, 1500); } }
-for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) box.addEventListener(ev, onTouch, {passive: false});
+// touchmove는 passive: iPad가 손가락 확대·스크롤 때마다 앱의 작업이 끝나길 기다리지 않음 (펜슬·손바닥은 touchstart에서 막으면 그 터치 전체가 막힘)
+for (const ev of ['touchstart', 'touchend', 'touchcancel']) box.addEventListener(ev, onTouch, {passive: false});
+box.addEventListener('touchmove', onTouch, {passive: true});
 box.addEventListener('change', e => {
   const s = e.target.closest('select[data-pt],select[data-pc]'); if (!s || !ready) return;
   const i = +(s.dataset.pt ?? s.dataset.pc);
@@ -2196,7 +2213,8 @@ window.addEventListener('resize', () => requestAnimationFrame(() => { palPlace()
 /* ================= 저장 (기기에 즉시, 드라이브는 뒤이어) ================= */
 function changed() { if (!ready) return; dirty = true; $('saveStat').textContent = '저장 대기…'; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500); }
 let flushing = Promise.resolve();
-function flush() { flushing = flushing.then(doFlush, doFlush); return flushing; }
+function flush() { flushing = flushing.then(timedFlush, timedFlush); return flushing; }
+async function timedFlush() { const t0 = performance.now(); await doFlush(); perfNote('저장', performance.now() - t0); }
 async function doFlush() {
   clearTimeout(saveTimer); if (!dirty || !cur) return;
   const d = cur; dirty = false;
@@ -2213,13 +2231,13 @@ async function doFlush() {
 }
 window.addEventListener('pagehide', () => { flush(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) flush();
+  if (document.hidden) { flush(); if (calPending().size) calRun(); }   // 앱을 내리면 미뤄 둔 캘린더 등록도 바로 시도
   else { if (wasConnected() && !tokenOk() && navigator.onLine && CFG.clientId && !cur && !ls.get('needInteractive')) connect(true); else { syncSoon(300); loadEvents(); } }
 });
 window.addEventListener('online', () => { gStat(); syncSoon(300); loadEvents(); });
 window.addEventListener('offline', gStat);
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (cur) sizeSheets(); });
-setInterval(() => { if (!document.hidden) { syncAll(); loadEvents(); } }, 120000);
+setInterval(() => { if (!document.hidden && performance.now() - lastTouchAt > IDLE_MS) { syncAll(); loadEvents(); } }, 120000);   // 쓰는 중(15초 안에 손댐)엔 다음 차례로 미룸
 
 /* ================= 설정 · 백업 파일 ================= */
 function openSettings() {
@@ -2229,7 +2247,7 @@ function openSettings() {
     : '연결하면 구글캘린더 일정을 보고 추가할 수 있고, 필기가 내 구글드라이브의 앱 전용 공간에 백업됩니다.';
   $('gConnect').textContent = wasConnected() ? '다시 연결' : '구글 연결';
   $('gConnect').disabled = !c; $('gSync').disabled = !(wasConnected() && tokenOk()); $('gOff').disabled = !wasConnected();
-  $('verInfo').textContent = `펜슬 다이어리 ${APP_VERSION}`;
+  $('verInfo').textContent = `펜슬 다이어리 ${APP_VERSION}` + (perfLog.length ? '\n최근 느린 작업:\n' + perfLog.slice(-8).join('\n') : '');
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
