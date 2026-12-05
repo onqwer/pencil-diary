@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.16.2';
+const APP_VERSION = '1.17.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -361,39 +361,6 @@ async function closeNote() {
   loadIndex(); refreshView();
 }
 $('back').onclick = closeNote;
-/* PC 키보드 단축키 */
-document.addEventListener('keydown', e => {
-  if (document.querySelector('dialog[open]')) return;
-  const typing = e.target.matches?.('input,textarea,select,[contenteditable="true"]');
-  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (!$('note').hidden) {
-    if (typing) return;
-    if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); $('undo').click(); return; }
-    if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) { e.preventDefault(); $('redo').click(); return; }
-    if (mod && (k === 'c' || k === 'x') && sel) { e.preventDefault(); selAction(k === 'c' ? 'copy' : 'cut'); return; }
-    if (mod && k === 'v' && clip) { e.preventDefault(); const i = sel ? sel.i : Math.max(0, livePage), b = sel?.b; pasteInto(i, clip, b ? (b.x0 + b.x1) / 2 + 24 : W / 2, b ? (b.y0 + b.y1) / 2 + 24 : H / 3); return; }
-    if (mod && k === 'd' && sel) { e.preventDefault(); selAction('dup'); return; }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); selAction('del'); return; }
-    if (e.key === 'Escape' && sel) { e.preventDefault(); selClear(); return; }
-    if (!mod && !e.altKey && k === 'l') { e.preventDefault(); $('lasso').click(); return; }
-    if (e.key === 'Escape' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); closeNote(); return; }
-    if (!mod && !e.altKey && k === 'e') { e.preventDefault(); $('eraser').click(); return; }
-    if (!mod && !e.altKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); $('types').querySelectorAll('button[data-t]')[+e.key - 1]?.click(); return; }
-    if (!mod && (e.key === '[' || e.key === ']')) { e.preventDefault(); $(e.key === ']' ? 'sizeInc' : 'sizeDec').click(); return; }
-    return;
-  }
-  if ($('cal').hidden || typing) return;
-  if (mod && k === 'f') { e.preventDefault(); $('openSearch').click(); return; }
-  if (mod || e.altKey) return;
-  if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); $('prev').click(); }
-  else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); $('next').click(); }
-  else if (k === 't' || e.key === 'Home') { e.preventDefault(); $('today').click(); }
-});
-// PC(엣지·크롬)에서 앱으로 설치
-let installEvt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
-window.addEventListener('appinstalled', () => { installEvt = null; $('installBtn').hidden = true; });
-$('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('installBtn').hidden = true; };
 /* ================= 플래너 이동 막대 (노트 화면) · 달력 메뉴 ================= */
 function renderPlanNav() {
   const k = cur, t = kindOf(k), f = focusDay(k), wk0 = mondayOf(f);
@@ -635,13 +602,7 @@ while (pen.z.length < 6) pen.z.push(5);   // 6번째 = 도장 크기
 while (pen.z.length < 7) pen.z.push(4);   // 7번째 = 부분 지우개 크기
 while (pen.z.length < 10) pen.z.push([3, 4, 4][pen.z.length - 7]);   // 8~10번째 = 모노라인·크레용·수채화
 const box = $('pages');
-// 입력 방식 — 'auto': 펜(애플펜슬·S펜 등)이 한 번이라도 보이면 펜만 필기, 그 전엔 손가락도 필기(펜 없는 안드로이드 태블릿용)
-//            'pen': 펜과 마우스만 필기, 손가락은 스크롤·확대 / 'finger': 한 손가락은 필기, 두 손가락은 스크롤·확대
-let inputMode = ['auto', 'pen', 'finger'].includes(ls.get('inputMode')) ? ls.get('inputMode') : 'auto';
-if (ls.get('sawPen') == null) ls.set('sawPen', ls.get('pen') != null);   // 이미 쓰던 기기(펜 설정이 저장돼 있음)는 펜 사용자로 봄
-let sawPen = !!ls.get('sawPen');   // 획 그릴 때마다 localStorage를 읽지 않도록 메모리에 둠
-const penOnlyNow = () => inputMode === 'pen' || (inputMode === 'auto' && sawPen);
-function applyInputMode() { const p = penOnlyNow(); box.classList.toggle('pen', p); box.classList.toggle('finger', !p); }
+// iPad 전용: 애플펜슬(과 마우스)만 필기, 손가락은 스크롤·확대·칸 누르기
 let scale = 1, dpr = 1, erasing = false, live = null, livePage = -1, lastT = 0, liveRaf = 0;
 const sheets = () => box.querySelectorAll('.sheet');
 
@@ -846,7 +807,6 @@ function buildSheets() {
   box.innerHTML = pages.map((_, i) => `<div class="sheet" data-i="${i}"><canvas class="base"></canvas><canvas class="live"></canvas></div>`
     + `<div class="pfoot"><span class="pno">${i+1} / ${pages.length}</span><button class="pbtn" data-pp="${i}" aria-label="${i+1}쪽 종이 양식 바꾸기">${paperBtn(papers[i])}</button>`
     + `<span class="grow"></span><button class="dup" data-i="${i}">복제</button><button class="clr" data-i="${i}">이 쪽 비우기</button></div>`).join('');
-  applyInputMode();
   box.style.opacity = ready ? 1 : .5;
   sizeSheets();
   $('delPage').hidden = pages.length < 2;
@@ -897,21 +857,7 @@ function tiltStep(e) {
 }
 const pressOf = e => Math.min(100, Math.round((e.pointerType === 'pen' ? e.pressure : .5) * 100)) + 128 * tiltStep(e);
 const pt = (e, i) => { const r = sheets()[i].getBoundingClientRect(); return [r1((e.clientX - r.left) / scale), r1((e.clientY - r.top) / scale), pressOf(e)]; };
-const touchPts = new Set();   // 지금 화면에 닿아 있는 손가락(터치 포인터)
-let liveTouch = false, tempErase = null;
-const ok = e => e.pointerType !== 'touch' || (!penOnlyNow() && touchPts.size <= 1 && !palm.touchBlock && !palmLike(e, performance.now()));
-// 손가락으로 쓰던 중 두 번째 손가락(스크롤·확대 시작)이나 손바닥이 닿으면 하던 동작을 멈춤
-// 쓰던 획·올가미는 버리고, 지우개·선택 옮기기는 거기까지만 반영. 이 터치 묶음의 톡(되돌리기)은 무효
-function cancelLive(tapStart) {   // tapStart: 막 닿은 손가락이라 두·세 손가락 톡의 시작일 수 있음
-  clearTimeout(holdTimer); holdAt = null;
-  if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
-  if (live === 'erase') drawEraserRing(livePage);
-  else if (live === 'sel') lassoUp();
-  else if (live === 'lasso') lassoPath = null;
-  const lc = liveOf(livePage); lc?.clearRect(0, 0, lc.canvas.width, lc.canvas.height);
-  live = null; liveTouch = false;
-  if (!tapStart) { palm.cancelAt = performance.now(); if (palm.gest) palm.gest.palm = true; }   // 실제로 쓰던 획을 끊은 경우만 톡(되돌리기) 무효
-}
+const ok = e => e.pointerType !== 'touch';   // 손가락은 필기하지 않음
 // 지우개: erasing = 'stroke'(닿은 획 통째로) | 'area'(닿은 부분만, 획을 잘라냄)
 const eraseR = () => 4 + pen.z[6] * 3;                          // 부분 지우개 반지름 (종이 단위)
 let eraseRaf = 0, eraseDirty = false;
@@ -962,14 +908,12 @@ function drawLive() {                                          // 쓰는 중인 
 }
 box.addEventListener('pointerdown', e => {
   const sh = e.target.closest('.sheet'); if (!sh || !ok(e)) return;
-  if (e.pointerType === 'mouse' && e.button !== 0) return;   // PC: 오른쪽·가운데 버튼으로는 쓰지 않음
+  if (e.pointerType === 'mouse' && e.button !== 0) return;   // 트랙패드·마우스 오른쪽 클릭으로는 쓰지 않음
   e.preventDefault(); if (!ready) return;
-  // S펜 옆 버튼을 누른 채 쓰거나(버튼 2) 지우개 끝(버튼 5)으로 쓰면 그 획 동안만 획 지우개
-  if (e.pointerType === 'pen' && tempErase === null && (e.button === 2 || e.button === 5 || (e.buttons & 34)) && !lassoOn && stampSel < 0) { tempErase = erasing; erasing = 'stroke'; }
   try { sh.setPointerCapture(e.pointerId); } catch {}
   const i = +sh.dataset.i, p = pt(e, i); livePage = i; lastT = e.timeStamp;
   if (selMenu.dataset.kind !== 'sel') selMenu.remove();          // 붙여넣기·선택하기 말풍선은 다음 필기에 닫힘
-  downInfo = {t: e.timeStamp, i, p}; liveTouch = e.pointerType === 'touch';
+  downInfo = {t: e.timeStamp, i, p};
   if (lassoOn) { lassoDown(i, p); return; }
   if (erasing) { pushUndo(i); live = 'erase'; eraseAt(i, p); if (erasing === 'area') drawEraserRing(i, p[0], p[1]); return; }
   if (stampSel >= 0) {
@@ -1001,7 +945,6 @@ box.addEventListener('pointermove', e => {
 });
 function endStroke(e) {
   clearTimeout(holdTimer); holdAt = null;
-  if (tempErase !== null && (!e || e.pointerType === 'pen')) { const back = tempErase; tempErase = null; if (live === 'erase') { drawEraserRing(livePage); live = null; } erasing = back; penUI(); return; }
   if (!live) return;
   // 플래너 링크·칸: 펜이나 마우스로 톡 누르면(움직이지 않고 짧게) 칸은 체크·선택, 링크는 그 플래너로 이동
   if (Array.isArray(live) && e?.type === 'pointerup' && downInfo && live.length <= 11 && e.timeStamp - downInfo.t < 350) {
@@ -1083,7 +1026,7 @@ function useCtl(i, c) {
    펜슬: 필기 / 손가락: 스크롤·확대·링크 누르기·두 손가락 톡(되돌리기)·세 손가락 톡(다시 실행) / 손바닥: 무시
    손바닥으로 보는 경우: ① 펜슬이 종이에 닿아 있거나 뗀 지 0.7초 안에 닿은 터치 ② 닿은 면이 넓은 터치(지름 38px 이상)
    ③ 펜슬로 쓴 지 1.5초 안에, 마지막 펜 위치 아래쪽·옆 넓은 범위에 내려앉은 터치(글씨 쓰는 손 날) ④ 한꺼번에 4개 이상 닿은 터치 */
-const palm = {penDown: false, penUp: -1e9, penAt: null, ids: new Set(), gest: null, touchBlock: false, cancelAt: -1e9};
+const palm = {penDown: false, penUp: -1e9, penAt: null, ids: new Set(), gest: null};
 const PALM_AFTER = 700, PALM_SIZE = 80, PALM_NEAR = 1500;   // 접촉 지름(px): iPad는 손가락도 지름 40~60으로 보고하므로 손바닥만 걸리게 넉넉히
 function palmLike(t, now) {
   if (palm.penDown || now - palm.penUp < PALM_AFTER) return true;
@@ -1096,27 +1039,14 @@ function palmLike(t, now) {
   return false;
 }
 box.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'pen') {
-    palm.penDown = true; palm.penAt = [e.clientX, e.clientY];
-    if (!sawPen) { sawPen = true; ls.set('sawPen', true); applyInputMode(); if (inputMode === 'auto') flashStat('펜이 감지되어 이제 손가락은 스크롤·확대에 씁니다'); }
-    return;
-  }
-  if (e.pointerType !== 'touch') return;
-  touchPts.add(e.pointerId);
-  if (touchPts.size >= 2) {
-    palm.touchBlock = true;
-    // 첫 손가락이 0.2초 안에, 거의 안 움직였으면 = 여러 손가락 톡·확대의 시작 → 획만 버리고 톡은 살림
-    const fresh = Array.isArray(live) && downInfo && e.timeStamp - downInfo.t < 200 && live.length <= 14;   // 점 4개 이하
-    if (liveTouch && live) cancelLive(fresh);
-  }
-  // 펜만 쓰는 방식일 때만 손가락 톡으로 링크 이동 (손가락 필기 방식에선 짧은 톡이 endStroke에서 링크로 처리됨)
-  fingerDown = !penOnlyNow() || palmLike(e, performance.now()) ? null : {x: e.clientX, y: e.clientY, t: e.timeStamp};
+  if (e.pointerType === 'pen') { palm.penDown = true; palm.penAt = [e.clientX, e.clientY]; return; }
+  if (e.pointerType === 'touch') fingerDown = palmLike(e, performance.now()) ? null : {x: e.clientX, y: e.clientY, t: e.timeStamp};
 }, true);
 const penLift = e => {
-  if (e.pointerType === 'touch') { touchPts.delete(e.pointerId); if (!touchPts.size) palm.touchBlock = false; }   // 손가락을 모두 떼면 다시 필기 가능
   if (e.pointerType === 'pen') { palm.penDown = false; palm.penUp = performance.now(); palm.penAt = [e.clientX, e.clientY]; }
 };
-box.addEventListener('pointerup', penLift, true); box.addEventListener('pointercancel', penLift, true);
+// 펜을 뗀 신호는 창 전체에서 받음: 누른 단추·종이가 다시 그려져 사라지면 상자까지 안 올라와 '펜 닿아 있음'이 남고 손가락 확대가 계속 막힘
+window.addEventListener('pointerup', penLift, true); window.addEventListener('pointercancel', penLift, true);
 box.addEventListener('pointermove', e => { if (e.pointerType === 'pen' && palm.penDown) palm.penAt = [e.clientX, e.clientY]; }, true);
 box.addEventListener('click', e => {
   if (!fingerDown || !ready) return; const f = fingerDown; fingerDown = null;
@@ -1137,22 +1067,21 @@ function onTouch(e) {
   const now = performance.now(), all = [...e.touches];
   if (e.type === 'touchstart') {
     for (const t of e.changedTouches) if (t.touchType !== 'stylus' && (palmLike(t, now) || all.length >= 4)) palm.ids.add(t.identifier);
-    if (palm.ids.size) { palm.touchBlock = true; if (liveTouch && live) cancelLive(); }   // 포인터 이벤트로는 접촉 면적을 모르는 기기 대비
     const fingers = all.filter(t => t.touchType !== 'stylus' && !palm.ids.has(t.identifier));
     if (!palm.gest) palm.gest = {t: now, n: 0, start: new Map(), moved: false, palm: false};
     for (const t of e.changedTouches) if (t.touchType !== 'stylus') palm.gest.start.set(t.identifier, [t.clientX, t.clientY]);
     palm.gest.n = Math.max(palm.gest.n, fingers.length); palm.gest.palm ||= palm.ids.size > 0;
   }
   if (e.type === 'touchmove' && palm.gest) for (const t of e.changedTouches) { const s = palm.gest.start.get(t.identifier); if (s && Math.hypot(t.clientX - s[0], t.clientY - s[1]) > 12) palm.gest.moved = true; }
-  // 손가락 필기 방식에선 종이의 touch-action(pinch-zoom)이 한 손가락 스크롤을 막고 두 손가락 스크롤·확대만 허용
+  // 펜슬·손바닥 터치만 막음 → 손가락은 브라우저가 스크롤·확대(가로·세로 이동 포함)
   const block = palm.penDown || all.some(t => t.touchType === 'stylus' || palm.ids.has(t.identifier));
   if (block && e.cancelable) e.preventDefault();
   if (e.type === 'touchend' || e.type === 'touchcancel') {
     for (const t of e.changedTouches) palm.ids.delete(t.identifier);
-    if (!all.length) { touchPts.clear(); palm.touchBlock = false; }   // 포인터 이벤트를 놓쳐도 손을 다 떼면 상태 초기화
+    if (palm.penDown && !all.some(t => t.touchType === 'stylus')) { palm.penDown = false; palm.penUp = now; }   // 펜슬이 화면에서 떨어졌으면 확실히 풀어 줌
     if (!all.length && palm.gest) {   // 모든 손가락을 뗌: 짧게 톡 친 손가락 수로 되돌리기·다시 실행
       const g = palm.gest; palm.gest = null;
-      if (e.type === 'touchend' && ink.fingerTap && !g.palm && palm.cancelAt < g.t && !g.moved && now - g.t < 350 && ready && !live) {
+      if (e.type === 'touchend' && ink.fingerTap && !g.palm && !g.moved && now - g.t < 350 && ready && !live) {
         if (g.n === 2) { undoRedo(undoStack, redoStack); flashStat('두 손가락 톡 · 되돌리기'); }
         else if (g.n === 3) { undoRedo(redoStack, undoStack); flashStat('세 손가락 톡 · 다시 실행'); }
       }
@@ -2182,7 +2111,7 @@ function drawTestPad() {
   if (Array.isArray(tpLive)) drawStroke(ctx, tpLive, tpK, f);
 }
 const tpPt = e => { const r = tp.getBoundingClientRect(), dp = tp.width / r.width; return [r1((e.clientX - r.left) * dp / tpK), r1((e.clientY - r.top) * dp / tpK), pressOf(e)]; };
-tp.addEventListener('pointerdown', e => { if (penOnlyNow() && e.pointerType === 'touch') return; e.preventDefault(); try { tp.setPointerCapture(e.pointerId); } catch {} tpLast = e.timeStamp; tpLive = [pen.c, pen.t * 16 + pen.z[zIdx(pen.t)], ...tpPt(e)]; drawTestPad(); });
+tp.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; e.preventDefault(); try { tp.setPointerCapture(e.pointerId); } catch {} tpLast = e.timeStamp; tpLive = [pen.c, pen.t * 16 + pen.z[zIdx(pen.t)], ...tpPt(e)]; drawTestPad(); });
 tp.addEventListener('pointermove', e => {
   if (!tpLive) return; e.preventDefault();
   const list = e.getCoalescedEvents?.() || [];
@@ -2191,7 +2120,7 @@ tp.addEventListener('pointermove', e => {
 });
 const tpEnd = () => { if (tpLive) { tpStrokes.push(tpLive); tpLive = null; drawTestPad(); } };
 tp.addEventListener('pointerup', tpEnd); tp.addEventListener('pointercancel', tpEnd);
-tp.addEventListener('touchstart', e => { if (!penOnlyNow() || [...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); }, {passive: false});
+tp.addEventListener('touchstart', e => { if ([...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); }, {passive: false});
 $('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
 
 /* ================= 떠 있는 필기 도구 상자 (가로 2줄 / 세로 1열 · 끌어 옮기기 · 크기 · 접기) ================= */
@@ -2304,16 +2233,9 @@ function openSettings() {
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
-  renderStylePicker(); renderInputMode(); renderFontPick();
+  renderStylePicker(); renderFontPick();
   if (!$('settings').open) $('settings').showModal();
 }
-function renderInputMode() {
-  document.querySelectorAll('#inputMode button').forEach(b => { const on = b.dataset.m === inputMode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  $('inputInfo').textContent = inputMode === 'auto' ? (sawPen ? '지금: 펜이 감지되어 펜만 필기, 손가락은 스크롤·확대' : '지금: 펜이 아직 없어 한 손가락 필기, 두 손가락 스크롤·확대 (펜을 쓰면 자동으로 바뀜)')
-    : inputMode === 'pen' ? '펜과 마우스만 필기, 손가락은 스크롤·확대·링크' : '한 손가락은 필기, 두 손가락은 스크롤·확대';
-}
-$('inputMode').addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; inputMode = b.dataset.m; ls.set('inputMode', inputMode); applyInputMode(); renderInputMode(); });
-box.addEventListener('contextmenu', e => { if (e.target.closest('.sheet')) e.preventDefault(); });   // 안드로이드 길게 누르기 메뉴가 필기를 끊지 않게
 $('openSet').onclick = openSettings;
 $('openSet2').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').close();
