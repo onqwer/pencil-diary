@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.10.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -127,7 +127,7 @@ async function listRemote() {
   do {
     const q = new URLSearchParams({spaces: 'appDataFolder', fields: 'nextPageToken,files(id,name,appProperties)', pageSize: '1000', ...(pt ? {pageToken: pt} : {})});
     const r = await api(DRIVE + '?' + q);
-    for (const f of r.files || []) if (/^note-\d{4}-\d{2}-\d{2}\.json$|^roadmap\.json$/.test(f.name)) out.set(f.name, {id: f.id, u: +(f.appProperties?.u || 0)});
+    for (const f of r.files || []) if (/^note-(\d{4}-\d{2}-\d{2}|w\d{4}-\d{2}-\d{2}|[mh]\d{4}-\d{2}|todo)\.json$|^roadmap\.json$/.test(f.name)) out.set(f.name, {id: f.id, u: +(f.appProperties?.u || 0)});
     pt = r.nextPageToken || '';
   } while (pt);
   return out;
@@ -161,7 +161,8 @@ async function syncAll() {
     await syncRoad(remote);
     for (const [name, r] of remote) {
       if (!name.startsWith('note-')) continue;
-      const d = name.slice(5, 15), l = lmap.get(d);
+      const d = name.slice(5, -5), l = lmap.get(d);
+      if (!validKey(d)) continue;
       if (l && r.u <= l.u) continue;
       if (d === cur && dirty) continue;
       const c = await api(`${DRIVE}/${r.id}?alt=media`);
@@ -225,6 +226,32 @@ async function loadEvents() {
 let view = new Date(); view.setDate(1);
 let index = {}, cur = null;
 const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
+/* 노트 종류(키): 날짜 YYYY-MM-DD(그날 노트, 첫 쪽 데일리 플래너) · 주간 wYYYY-MM-DD(월요일) · 월간 mYYYY-MM · 습관 hYYYY-MM · 할 일 todo */
+const kindOf = k => /^\d{4}-\d{2}-\d{2}$/.test(k) ? 'day' : /^w\d{4}-\d{2}-\d{2}$/.test(k) ? 'week' : /^m\d{4}-\d{2}$/.test(k) ? 'month' : /^h\d{4}-\d{2}$/.test(k) ? 'habit' : k === 'todo' ? 'todo' : null;
+const dateOf = k => { const t = kindOf(k); return t === 'day' ? parse(k) : t === 'week' ? parse(k.slice(1)) : t === 'month' || t === 'habit' ? parse(k.slice(1) + '-01') : new Date(); };
+const validKey = k => !!kindOf(k) && !isNaN(dateOf(k));
+const mondayOf = d => { const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
+const weekKey = d => 'w' + ymd(mondayOf(d));
+const monthPlanKey = d => 'm' + monthKey(d);
+const habitKey = d => 'h' + monthKey(d);
+const isoWeekNum = t => { const a = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = a.getUTCDay() || 7; a.setUTCDate(a.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(a.getUTCFullYear(), 0, 1)); return Math.ceil(((a - y0) / 864e5 + 1) / 7); };
+const PLAN_PAPER = {day: 'daily', week: 'weekly', month: 'monthly', habit: 'habit', todo: 'todo'};
+function keyLabel(k) {
+  const t = kindOf(k), dt = dateOf(k);
+  if (t === 'day') return `${dt.getMonth()+1}월 ${dt.getDate()}일 ${'일월화수목금토'[dt.getDay()]}요일`;
+  if (t === 'week') { const e = new Date(dt); e.setDate(dt.getDate() + 6); return `주간 플래너 · ${dt.getMonth()+1}월 ${dt.getDate()}일 – ${e.getMonth() !== dt.getMonth() ? e.getMonth()+1 + '월 ' : ''}${e.getDate()}일`; }
+  if (t === 'month') return `${dt.getFullYear()}년 ${dt.getMonth()+1}월 월간 계획`;
+  if (t === 'habit') return `${dt.getFullYear()}년 ${dt.getMonth()+1}월 습관 트래커`;
+  return '할 일';
+}
+// 그 기간 안에서 오늘이 있으면 오늘, 없으면 기간의 첫날
+function focusDay(k) {
+  const t = kindOf(k), dt = dateOf(k), now = new Date(); now.setHours(0, 0, 0, 0);
+  if (t === 'day') return dt;
+  if (t === 'week') { const e = new Date(dt); e.setDate(dt.getDate() + 6); return now >= dt && now <= e ? now : dt; }
+  if (t === 'month' || t === 'habit') return monthKey(now) === monthKey(dt) ? now : dt;
+  return now;
+}
 function renderCal() {
   if (viewMode !== 'month') { if (viewMode === 'week' && !cur) renderWeek(); return; }
   $('mLabel').textContent = `${view.getFullYear()}년 ${view.getMonth()+1}월`;
@@ -234,7 +261,7 @@ function renderCal() {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const k = ymd(d), evs = byDay[k] || [], inMonth = d.getMonth() === view.getMonth(), ix = inMonth ? index[k] : null;
     const cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 ? 'sun' : '', k === t ? 'today' : ''].join(' ');
-    h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${ix ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>`
+    h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>`
       + evs.slice(0, 3).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')
       + (evs.length > 3 ? `<div class="more">+${evs.length - 3}개</div>` : '')
       + (ix && ix.p ? `<div class="prev">${esc(ix.p)}</div>` : '') + '</div>';
@@ -251,7 +278,7 @@ async function loadIndex() {
   renderCal();
 }
 function monthChanged() { renderCal(); loadIndex(); loadEvents(); }
-$('grid').addEventListener('click', e => { const c = e.target.closest('.cell'); if (c) openNote(c.dataset.d); });
+$('grid').addEventListener('click', e => { const w = e.target.closest('.wk'); if (w) { e.stopPropagation(); openNote(w.dataset.w); return; } const c = e.target.closest('.cell'); if (c) openNote(c.dataset.d); });
 $('grid').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('.cell'); if (c) openNote(c.dataset.d); } });
 $('prev').onclick = () => { view.setMonth(view.getMonth() - 1); monthChanged(); };
 $('next').onclick = () => { view.setMonth(view.getMonth() + 1); monthChanged(); };
@@ -264,7 +291,7 @@ async function loadNoteIntoView(d, fromSync) {
   const n = await idb.get('notes', d).catch(() => null);
   if (cur !== d) return;
   pages = n?.pages?.length ? n.pages.map(p => p.slice()) : [[]];
-  papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : (n ? 'lined' : defPaper()));   // 예전 노트는 줄 노트
+  papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : n ? 'lined' : i === 0 ? paperVal(PLAN_PAPER[kindOf(d)], pcolor(defPaper())) : defPaper());   // 예전 노트는 줄 노트, 새 노트 첫 쪽은 플래너
   $('memo').value = n?.t || '';
   if (!fromSync) { undoStack = []; redoStack = []; }
   ready = true; $('memo').disabled = false;
@@ -276,19 +303,19 @@ async function openNote(d) {
   if (cur && cur !== d) await flush();
   cur = d; ready = false;
   if (location.hash !== '#d-' + d) location.hash = 'd-' + d;
-  const dt = parse(d);
-  $('dLabel').textContent = `${dt.getMonth()+1}월 ${dt.getDate()}일 ${'일월화수목금토'[dt.getDay()]}요일`;
+  const dt = dateOf(d);
+  $('dLabel').textContent = keyLabel(d); document.body.dataset.kind = kindOf(d);
   $('cal').hidden = true; $('note').hidden = false; window.scrollTo(0, 0);
   pages = [[]]; papers = [defPaper()]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
-  if (d.slice(0, 7) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
-  renderDayEv(); buildSheets(); requestAnimationFrame(palApply);
+  if (kindOf(d) !== 'todo' && monthKey(dt) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
+  renderDayEv(); renderPlanNav(); buildSheets(); requestAnimationFrame(palApply);
   await loadNoteIntoView(d);
 }
 async function closeNote() {
   selClear();
   await flush();
   if (calPending().size) calRun();
-  cur = null; $('note').hidden = true; $('cal').hidden = false;
+  cur = null; delete document.body.dataset.kind; $('note').hidden = true; $('cal').hidden = false;
   if (/^#d-/.test(location.hash)) location.hash = 'cal';
   loadIndex(); refreshView();
 }
@@ -326,9 +353,39 @@ let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').hidden = false; });
 window.addEventListener('appinstalled', () => { installEvt = null; $('installBtn').hidden = true; });
 $('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('installBtn').hidden = true; };
+/* ================= 플래너 이동 막대 (노트 화면) · 달력 메뉴 ================= */
+function renderPlanNav() {
+  const k = cur, t = kindOf(k), f = focusDay(k), wk0 = mondayOf(f);
+  const items = [['month', monthPlanKey(f), `${f.getMonth()+1}월 월간`], ['week', weekKey(f), `W${isoWeekNum(wk0)} 주간`], ['day', ymd(f), `${f.getMonth()+1}/${f.getDate()} 데일리`], ['habit', habitKey(f), `${f.getMonth()+1}월 습관`], ['todo', 'todo', '할 일']];
+  $('pnav').innerHTML = (t !== 'todo' ? `<button class="pstep" data-step="-1" aria-label="이전">‹</button>` : '')
+    + items.map(([kk, key, label]) => `<button class="pchip${kk === t ? ' on' : ''}" data-key="${key}">${label}</button>`).join('')
+    + (t !== 'todo' ? `<button class="pstep" data-step="1" aria-label="다음">›</button>` : '')
+    + `<span class="phint">날짜·주·달을 손가락이나 펜으로 톡 누르면 이동</span>`;
+}
+function stepKey(k, n) {
+  const t = kindOf(k), dt = dateOf(k);
+  if (t === 'day') { const d = new Date(dt); d.setDate(d.getDate() + n); return ymd(d); }
+  if (t === 'week') { const d = new Date(dt); d.setDate(d.getDate() + 7 * n); return weekKey(d); }
+  const d = new Date(dt.getFullYear(), dt.getMonth() + n, 1); return t === 'month' ? monthPlanKey(d) : habitKey(d);
+}
+$('pnav').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !cur) return;
+  if (b.dataset.key) { if (b.dataset.key !== cur) openNote(b.dataset.key); }
+  else if (b.dataset.step) openNote(stepKey(cur, +b.dataset.step));
+});
+// 달력 화면 위쪽 플래너 메뉴: 보고 있는 달·주 기준으로 엶
+$('planSeg').addEventListener('click', e => {
+  const b = e.target.closest('button[data-plan]'); if (!b) return;
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  let base = now;
+  if (viewMode === 'month' && monthKey(view) !== monthKey(now)) base = new Date(view);
+  if (viewMode === 'week') { const e2 = new Date(wk); e2.setDate(wk.getDate() + 6); base = now >= wk && now <= e2 ? now : new Date(wk); }
+  const p = b.dataset.plan;
+  openNote(p === 'month' ? monthPlanKey(base) : p === 'week' ? weekKey(base) : p === 'day' ? ymd(base) : p === 'habit' ? habitKey(base) : 'todo');
+});
 function route() {
-  const m = location.hash.match(/^#d-(\d{4}-\d{2}-\d{2})$/);
-  if (m && !isNaN(parse(m[1]))) { if (m[1] !== cur) openNote(m[1]); }
+  const m = location.hash.match(/^#d-(.+)$/);
+  if (m && validKey(m[1])) { if (m[1] !== cur) openNote(m[1]); }
   else if (cur) closeNote();
 }
 window.addEventListener('hashchange', route);
@@ -536,14 +593,15 @@ const sheets = () => box.querySelectorAll('.sheet');
 
 /* 종이 양식·색 — 값은 '양식' 또는 '양식:색' (예: 'grid:ivory') */
 const PAPERS = {lined: '줄 노트', grid: '모눈', dot: '점', blank: '무지', cornell: '코넬 노트', daily: '데일리 플래너', weekly: '주간 플래너', monthly: '월간 계획', todo: '할 일', study: '스터디 플래너', diary: '일기장', gratitude: '감사 일기', habit: '습관 트래커', meeting: '회의록'};
-const PAPER_GROUPS = [['기본 노트', ['lined', 'grid', 'dot', 'blank', 'cornell']], ['플래너', ['daily', 'weekly', 'monthly', 'todo', 'study']], ['기록', ['diary', 'gratitude', 'habit', 'meeting']]];
+const PAPER_GROUPS = [['기본 노트', ['lined', 'grid', 'dot', 'blank', 'cornell']], ['기록', ['diary', 'gratitude', 'study', 'meeting']]];
+const CAL_PLANS = new Set(['daily', 'weekly', 'monthly', 'todo', 'habit']);   // 달력 메뉴의 플래너 (종이 양식 목록에는 없음)
 const PLANNERS = new Set(['daily', 'weekly', 'monthly', 'todo', 'study', 'diary', 'gratitude', 'habit', 'meeting']);
 const PAPER_COLORS = {white: ['흰색', null], ivory: ['아이보리', '#fbf6e9'], yellow: ['연노랑', '#fff8d6'], sky: ['연하늘', '#eaf3fc'], mint: ['연민트', '#eaf7f0'], pink: ['연분홍', '#fdeef0'], gray: ['연회색', '#f1f2f4'], dark: ['검정', '#1e2126']};
 const ptype = v => { const t = String(v || '').split(':')[0]; return PAPERS[t] ? t : 'lined'; };
 const pcolor = v => { const c = String(v || '').split(':')[1]; return PAPER_COLORS[c] ? c : 'white'; };
 const paperVal = (t, c) => c === 'white' ? t : `${t}:${c}`;
 // 새 노트·새 쪽은 마지막으로 고른 양식과 색을 그대로 씀
-const defPaper = () => { const v = ls.get('paper'); return v ? paperVal(ptype(v), pcolor(v)) : 'lined'; };
+const defPaper = () => { const v = ls.get('paper'); return v ? paperVal(CAL_PLANS.has(ptype(v)) ? 'lined' : ptype(v), pcolor(v)) : 'lined'; };
 const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 function paperLook(v, forExport) {
   const c = pcolor(v);
@@ -638,7 +696,9 @@ function paperThumb(cv, v) {
 }
 function renderPaperDlg() {
   const v = papers[paperTarget] || defPaper(), t = ptype(v), c = pcolor(v);
-  $('pdTarget').textContent = `${paperTarget + 1}쪽 · 지금: ${PAPERS[t]} · ${PAPER_COLORS[c][0]}`;
+  const plan = CAL_PLANS.has(t);
+  $('pdTarget').textContent = `${paperTarget + 1}쪽 · 지금: ${PAPERS[t]} · ${PAPER_COLORS[c][0]}` + (plan ? ' — 달력 플래너 쪽이라 종이 색과 포인트 색만 바꿀 수 있습니다' : '');
+  $('pdGroups').hidden = plan;
   $('pdGroups').innerHTML = PAPER_GROUPS.map(([g, list]) => `<h3>${g}</h3><div class="pgrid">` + list.map(p =>
     `<button class="ptile${p === t ? ' on' : ''}" data-ptype="${p}" aria-pressed="${p === t}"><canvas></canvas><span>${PAPERS[p]}</span></button>`).join('') + '</div>').join('');
   $('pdThemes').innerHTML = Object.entries(PTHEMES).map(([key, [name, col]]) =>
@@ -658,7 +718,8 @@ $('pdColors').addEventListener('click', e => { const b = e.target.closest('[data
 $('pdThemes').addEventListener('click', e => { const b = e.target.closest('[data-ptheme]'); if (!b) return; ptheme = b.dataset.ptheme; ls.set('ptheme', ptheme); if (cur) sizeSheets(); renderPaperDlg(); });
 // 양식 글꼴(세리프)이 늦게 받아지면 다시 그림
 document.fonts?.load && Promise.all(['700 40px "Playfair Display"', 'italic 400 30px "Playfair Display"', '700 40px "Nanum Myeongjo"'].map(f => document.fonts.load(f, f.includes('Nanum') ? '가나다' : 'Ab1'))).then(() => { if (cur) sizeSheets(); }).catch(() => {});
-$('pdAll').onclick = () => { if (!ready) return; const v = papers[paperTarget]; papers = papers.map(() => v); ls.set('paper', v); buildSheets(); changed(); renderPaperDlg(); };
+$('pdAll').onclick = () => { if (!ready) return; const v = papers[paperTarget], vt = ptype(v), vc = pcolor(v);
+  papers = papers.map(p => CAL_PLANS.has(ptype(p)) || CAL_PLANS.has(vt) ? paperVal(ptype(p), vc) : v); ls.set('paper', v); buildSheets(); changed(); renderPaperDlg(); };
 $('pdClose').onclick = () => $('paperDlg').close();
 
 function buildSheets() {
@@ -684,11 +745,12 @@ function sizeSheets() {
 new ResizeObserver(() => { if (cur) sizeSheets(); }).observe(box);
 const baseOf = i => sheets()[i]?.querySelector('canvas.base')?.getContext('2d');
 const liveOf = i => sheets()[i]?.querySelector('canvas.live')?.getContext('2d');
+let linkSink = null, pageLinks = [];               // 플래너 쪽의 링크 영역 (그릴 때 함께 기록)
 function redrawPage(i) {
   const ctx = baseOf(i); if (!ctx || !pages[i]) return;
   const k = scale * dpr, look = paperLook(papers[i]);
   ctx.fillStyle = look.bg; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  drawPaper(ctx, ptype(papers[i]), k, look.rule, look.margin, cur, look.ink0);
+  linkSink = []; drawPaper(ctx, ptype(papers[i]), k, look.rule, look.margin, cur, look.ink0); pageLinks[i] = linkSink; linkSink = null;
   drawAll(ctx, pages[i], k, c => colorCss(c, look));
 }
 function renderPng(strokes, paper, d) {
@@ -755,6 +817,7 @@ box.addEventListener('pointerdown', e => {
   try { sh.setPointerCapture(e.pointerId); } catch {}
   const i = +sh.dataset.i, p = pt(e, i); livePage = i; lastT = e.timeStamp;
   if (selMenu.dataset.kind !== 'sel') selMenu.remove();          // 붙여넣기·선택하기 말풍선은 다음 필기에 닫힘
+  downInfo = {t: e.timeStamp, i, p};
   if (lassoOn) { lassoDown(i, p); return; }
   if (erasing) { pushUndo(i); live = 'erase'; eraseAt(i, p); if (erasing === 'area') drawEraserRing(i, p[0], p[1]); return; }
   if (stampSel >= 0) {
@@ -784,9 +847,14 @@ box.addEventListener('pointermove', e => {
   }
   if (Array.isArray(live)) liveRaf ||= requestAnimationFrame(drawLive);
 });
-function endStroke() {
+function endStroke(e) {
   clearTimeout(holdTimer); holdAt = null;
   if (!live) return;
+  // 플래너 링크: 날짜·주·달 위를 펜이나 마우스로 톡 누르면(움직이지 않고 짧게) 그 플래너로 이동
+  if (Array.isArray(live) && e?.type === 'pointerup' && downInfo && live.length <= 11 && e.timeStamp - downInfo.t < 350) {
+    const L = linkAt(livePage, downInfo.p);
+    if (L) { if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; } const lc = liveOf(livePage); lc?.clearRect(0, 0, lc.canvas.width, lc.canvas.height); live = null; openNote(L.to); return; }
+  }
   if (live === 'lasso' || live === 'sel') { lassoUp(); live = null; return; }
   if (live === 'erase') drawEraserRing(livePage);
   if (live !== 'erase') {
@@ -809,6 +877,21 @@ function endStroke() {
   live = null;
 }
 box.addEventListener('pointerup', endStroke);
+let downInfo = null, fingerDown = null;
+const linkAt = (i, [x, y]) => (pageLinks[i] || []).find(l => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1 && validKey(l.to));
+// 손가락으로 톡 누르면 링크 이동 (손가락은 필기하지 않음)
+box.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') fingerDown = {x: e.clientX, y: e.clientY, t: e.timeStamp}; }, true);
+box.addEventListener('click', e => {
+  if (!fingerDown || !ready) return; const f = fingerDown; fingerDown = null;
+  if (e.timeStamp - f.t > 600 || Math.hypot(e.clientX - f.x, e.clientY - f.y) > 10) return;
+  const sh = e.target.closest('.sheet'); if (!sh) return;
+  const L = linkAt(+sh.dataset.i, pt(e, +sh.dataset.i)); if (L) openNote(L.to);
+});
+// 마우스: 링크 위에서는 손가락 모양 커서
+box.addEventListener('pointermove', e => {
+  if (live || e.pointerType !== 'mouse') return; const sh = e.target.closest('.sheet'); if (!sh) return;
+  sh.style.cursor = linkAt(+sh.dataset.i, pt(e, +sh.dataset.i)) ? 'pointer' : '';
+});
 box.addEventListener('pointercancel', endStroke);
 // 펜만 인식: 손가락은 화면 스크롤, 펜슬(stylus)만 필기
 const stopStylus = e => { if ((!penOnly || [...e.touches].some(t => t.touchType === 'stylus')) && e.target.closest('.sheet')) e.preventDefault(); };
@@ -1254,7 +1337,9 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     ctx.restore();
   };
   const drop = (x, y, r = 8) => { ctx.beginPath(); ctx.moveTo(x * k, (y - r * 1.5) * k); ctx.quadraticCurveTo((x + r) * k, (y - r * .2) * k, (x + r) * k, (y + r * .3) * k); ctx.arc(x * k, (y + r * .3) * k, r * k, 0, Math.PI); ctx.quadraticCurveTo((x - r) * k, (y - r * .2) * k, x * k, (y - r * 1.5) * k); ctx.strokeStyle = soft; ctx.lineWidth = lw * 1.1; ctx.stroke(); };
-  const dt = d ? parse(d) : new Date(), Y = dt.getFullYear(), M = dt.getMonth() + 1, D = dt.getDate(), dw = DOW[dt.getDay()];
+  const dt = d ? dateOf(d) : new Date(), Y = dt.getFullYear(), M = dt.getMonth() + 1, D = dt.getDate(), dw = DOW[dt.getDay()];
+  const link = (x0, y0, x1, y1, to) => { if (linkSink) linkSink.push({x0, y0, x1, y1, to}); };
+  const tdy = new Date(), todayInMonth = tdy.getFullYear() === Y && tdy.getMonth() + 1 === M ? tdy.getDate() : -1;
   const dateStr = `${Y}. ${M}. ${D} (${dw})`;
   const isoWeek = t => { const a = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = a.getUTCDay() || 7; a.setUTCDate(a.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(a.getUTCFullYear(), 0, 1)); return Math.ceil(((a - y0) / 864e5 + 1) / 7); };
   // 미니 달력: 그 달, 강조할 날(범위)과 오늘 동그라미
@@ -1265,14 +1350,16 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
       const p = off + n - 1, cx = x + (p % 7) * cw + cw / 2, cy = y + 24 + Math.floor(p / 7) * rh;
       if (n >= from && n <= to) rbox(cx - cw / 2 + 1, cy - rh + 6, cw - 2, rh - 2, 4, null, tint);
       if (n === mark) circle(cx, cy - 4, rh * .44, null, accent);
+      link(cx - cw / 2, cy - rh + 6, cx + cw / 2, cy + 6, ymd(new Date(Y, M - 1, n)));
       text(String(n), cx, cy, 11, {align: 'center', alpha: n === mark ? 1 : .65, bold: n === mark, color: n === mark ? (dark ? '#111' : '#fff') : p % 7 === 0 ? sunC : txt});
     }
   };
   // 날짜 머리말: 큰 숫자 + 이탤릭 월 이름 + 보조 글
   const headDate = (num, month, sub) => {
     const w = text(num, 36, 142, 96, {serif: true, bold: true, alpha: .9});
-    text(month, 36 + w + 18, 100, 34, {serif: true, italic: true, alpha: .85});
-    text(sub, 36 + w + 20, 136, 15, {alpha: .5, track: 1});
+    const mw = text(month, 36 + w + 18, 100, 34, {serif: true, italic: true, alpha: .85});
+    const sw = text(sub, 36 + w + 20, 136, 15, {alpha: .5, track: 1});
+    return {x: 36 + w + 18, mw, sw};
   };
   // 글 머리말: 작은 영문 머리표 + 세리프 제목 + 오른쪽 날짜
   const head = (kicker, title, right) => {
@@ -1284,7 +1371,8 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   ctx.save();
 
   if (type === 'daily') {
-    headDate(String(D).padStart(2, '0'), MONTHS_EN[M - 1], `${Y} · ${dw}요일 · WEEK ${isoWeek(dt)}`);
+    const hd = headDate(String(D).padStart(2, '0'), MONTHS_EN[M - 1], `${Y} · ${dw}요일 · WEEK ${isoWeek(dt)}`);
+    link(30, 40, hd.x + hd.mw + 8, 108, monthPlanKey(dt)); link(hd.x, 116, hd.x + hd.sw + 10, 146, weekKey(dt));   // 월 → 월간, WEEK → 주간
     miniCal(706, 52, 36, 21, 0, -1, D);
     wave(196);
     // 날씨 · 기분 · 물
@@ -1321,6 +1409,7 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     vl(36 + w1 + 16, 72, 116, lw * 1.5, inkLine);
     text(String(isoWeek(mon)).padStart(2, '0'), 36 + w1 + 32, 110, 46, {serif: true, alpha: .7});
     text(`${MONTHS_EN[mon.getMonth()]} ${mon.getDate()} – ${MONTHS_EN[sun.getMonth()]} ${sun.getDate()}, ${sun.getFullYear()}`, 38, 148, 19, {serif: true, italic: true, alpha: .6});
+    link(30, 60, 600, 160, monthPlanKey(dt));
     const hi = mon.getMonth() === dt.getMonth() ? [mon.getDate(), mon.getDate() + 6] : [1, sun.getDate()];
     miniCal(706, 52, 36, 21, hi[0], hi[1], -1);
     wave(196);
@@ -1342,6 +1431,7 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
       const wd = day.getDay(), col = wd === 0 ? sunC : wd === 6 ? satC : txt;
       const nw = text(String(day.getDate()).padStart(2, '0'), x, yy + 36, 32, {serif: true, bold: true, color: col, alpha: .9});
       text(`${DOW[wd]}요일`, x + nw + 10, yy + 34, 13, {bold: true, color: col, alpha: .65, track: 2});
+      link(x, yy, x + cw2, yy + 50, ymd(day));
       hl(yy + 50, x, x + cw2, lw * 1.2, inkLine);
       for (let ly = yy + 90; ly < yy + ch; ly += 40) hl(ly, x, x + cw2);
     }
@@ -1351,6 +1441,13 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     headDate(String(M).padStart(2, '0'), MONTHS_EN[M - 1], `${Y} · 월간 계획`);
     wave(196);
     const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate(), off = first.getDay(), weeks = Math.ceil((off + days) / 7);
+    // 주간 플래너로 가는 주 번호
+    text('WEEKLY', W - 40, 78, 11, {bold: true, align: 'right', color: accent, alpha: 1, track: 3});
+    for (let r = 0; r < weeks; r++) {
+      const mon = new Date(Y, M - 1, 1 - off + r * 7 + 1), x = W - 40 - (weeks - r) * 62, y = 98;
+      rbox(x, y, 54, 36, 18, soft); text(`W${isoWeek(mon)}`, x + 27, y + 24, 14, {bold: true, align: 'center', alpha: .75});
+      link(x - 2, y - 4, x + 56, y + 40, 'w' + ymd(mon));
+    }
     const gx = 40, gy = 250, cw = (W - 80) / 7, gh = 790, rh = gh / weeks;
     rbox(gx, gy - 34, W - 80, 34, [8, 8, 0, 0], null, tint);
     for (let c = 0; c < 7; c++) text(`${DOW[c]}`, gx + c * cw + cw / 2, gy - 11, 13, {bold: true, align: 'center', track: 2, color: c === 0 ? sunC : c === 6 ? satC : accent, alpha: 1});
@@ -1360,8 +1457,9 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     hl(gy, gx, W - 40);
     for (let n = 1; n <= days; n++) {
       const p = off + n - 1, x = gx + (p % 7) * cw, y = gy + Math.floor(p / 7) * rh, wd = p % 7;
-      if (n === D) circle(x + 22, y + 22, 15, null, accent);
-      text(String(n), x + 22, y + 28, 15, {bold: true, align: 'center', color: n === D ? (dark ? '#111' : '#fff') : wd === 0 ? sunC : wd === 6 ? satC : txt, alpha: n === D ? 1 : .75});
+      if (n === todayInMonth) circle(x + 22, y + 22, 15, null, accent);
+      text(String(n), x + 22, y + 28, 15, {bold: true, align: 'center', color: n === todayInMonth ? (dark ? '#111' : '#fff') : wd === 0 ? sunC : wd === 6 ? satC : txt, alpha: n === todayInMonth ? 1 : .75});
+      link(x + 2, y + 2, x + 46, y + 44, ymd(new Date(Y, M - 1, n)));   // 날짜 숫자를 누르면 그날로
     }
     let y = panel(40, 1066, 450, 294, '이번 달 목표');
     for (let n = 0; n < 5; n++) { const yy = y + 42 + n * 46; check(58, yy); hl(yy + 6, 90, 470); }
@@ -1424,6 +1522,7 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
       if (wd === 0 || wd === 6) rbox(x, y, cw, 46 + rows * rh, 0, null, tint);
       text(String(n), x + cw / 2, y + 20, 11, {align: 'center', alpha: .7, bold: true, color: wd === 0 ? sunC : txt});
       text(DOW[wd], x + cw / 2, y + 37, 9, {align: 'center', alpha: .45, color: wd === 0 ? sunC : txt});
+      link(x, y, x + cw, y + 46, ymd(new Date(Y, M - 1, n)));
     }
     hl(y + 46, 40, W - 40); vl(gx, y, y + 46 + rows * rh);
     for (let r = 0; r < rows; r++) { const yy = y + 46 + r * rh; if (r) hl(yy, 40, W - 40); for (let n = 0; n < days; n++) circle(gx + n * cw + cw / 2, yy + rh / 2, Math.min(7.5, cw * .32), soft, null, lw); }
@@ -1563,7 +1662,7 @@ async function runSearch() {
   const hit = s => { const i = s.toLowerCase().indexOf(q), a = Math.max(0, i - 24); const part = s.slice(a, i + q.length + 50); const j = part.toLowerCase().indexOf(q);
     return (a ? '…' : '') + esc(part.slice(0, j)) + '<mark>' + esc(part.slice(j, j + q.length)) + '</mark>' + esc(part.slice(j + q.length)); };
   const evHits = []; for (const [d, evs] of Object.entries(byDay)) for (const e of evs) if (e.title.toLowerCase().includes(q)) evHits.push({d, e});
-  out.innerHTML = notes.map(n => { const dt = parse(n.d); return `<li><button data-d="${n.d}"><b>${dt.getFullYear()}.${dt.getMonth()+1}.${dt.getDate()} (${DOW[dt.getDay()]})</b><span>${hit(n.t.replace(/\n/g, ' '))}</span></button></li>`; }).join('')
+  out.innerHTML = notes.map(n => { const dt = dateOf(n.d); return `<li><button data-d="${n.d}"><b>${kindOf(n.d) === 'day' ? `${dt.getFullYear()}.${dt.getMonth()+1}.${dt.getDate()} (${DOW[dt.getDay()]})` : esc(keyLabel(n.d))}</b><span>${hit(n.t.replace(/\n/g, ' '))}</span></button></li>`; }).join('')
     + roads.map(it => `<li><button data-road="${esc(it.id)}"><b>로드맵 · ${esc(it.start)} ~ ${esc(it.end)}</b><span>${hit(it.title + (it.note ? ' — ' + it.note : ''))}</span></button></li>`).join('')
     + evHits.slice(0, 30).map(({d, e}) => `<li><button data-d="${d}"><b>일정 · ${d}</b><span>${hit(e.title)}</span></button></li>`).join('')
     || '<li class="empty">찾는 내용이 없습니다</li>';
@@ -1773,8 +1872,8 @@ async function doFlush() {
   try {
     await idb.put('notes', n);
     if (cur === d && !dirty) $('saveStat').textContent = wasConnected() ? '저장됨 · 백업 대기' : '저장됨 · 이 기기';
-    if (d.slice(0, 7) === monthKey(view)) { if (n.i || n.p) index[d] = {p: n.p, i: n.i}; else delete index[d]; }
-    syncSoon(); calQueue(d); renderCalStat();
+    if (kindOf(d) === 'day' && d.slice(0, 7) === monthKey(view)) { if (n.i || n.p) index[d] = {p: n.p, i: n.i}; else delete index[d]; }
+    syncSoon(); if (kindOf(d) === 'day') calQueue(d); renderCalStat();
   } catch (e) {
     dirty = true; $('saveStat').textContent = '저장 실패 — 다시 시도합니다'; saveTimer = setTimeout(flush, 3000);
   }
@@ -1826,7 +1925,7 @@ $('importFile').onchange = async e => {
     if (!Array.isArray(data.notes)) throw new Error('형식 오류');
     let n = 0;
     for (const x of data.notes) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(x.d) || !Array.isArray(x.pages)) continue;
+      if (!validKey(String(x.d)) || !Array.isArray(x.pages)) continue;
       const l = await idb.get('notes', x.d);
       if (l && l.u >= (+x.u || 0)) continue;
       await idb.put('notes', summarize({d: x.d, pages: x.pages, ps: Array.isArray(x.ps) ? x.ps : [], t: String(x.t || ''), u: +x.u || Date.now(), synced: false, fid: l?.fid})); n++;
