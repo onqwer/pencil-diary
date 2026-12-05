@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.11.1';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -581,7 +581,7 @@ const sizeOf = s => s[1] ? (s[1] & 15) : (s[0] === 3 ? 5 : 3);
 function penStyle(t, z, pr) {
   const p = pr / 100, b = z * 1.1;
   if (t === 1) return [b * (0.2 + 1.6 * p), 1];             // 만년필: 압력에 민감
-  if (t === 2) return [b * (0.5 + 0.5 * p), 0.3 + 0.55 * p]; // 연필: 압력에 따라 진하기
+  if (t === 2) return [b * (0.6 + 0.5 * p), 0.6 + 0.4 * p];  // 연필: 압력에 따라 진하기 (결 질감은 drawStroke의 그레인)
   if (t === 3) return [b * 2, 1];                           // 마커: 일정한 굵기
   if (t === 4) return [b * 5, 0.35];                        // 형광펜: 반투명
   return [b * (0.5 + 0.6 * p), 1];                          // 볼펜
@@ -648,6 +648,31 @@ function strokeGeom(s) {
   if (pw) { const q = p.slice(); for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let j = Math.max(0, i - pw); j <= Math.min(n - 1, i + pw); j++) { a += q[j]; c++; } p[i] = a / c; } }
   return {n, x, y, p};
 }
+/* 연필 질감: 실제 연필(PencilKit·Procreate 연필류)처럼 흑연이 종이 결의 튀어나온 곳에만 묻는 효과.
+   획을 임시 캔버스에 채운 뒤 종이 결 무늬(잡음 타일)로 군데군데 지워 내고 옮겨 그림.
+   결 무늬는 쪽 좌표에 고정 → 다시 그려도, 겹쳐 칠해도 같은 자리에 같은 결. 세게 누를수록 결이 메워짐 */
+let grainCv = null, grainPat = null, scratchCv = null, scratchCtx = null;
+function grainTile() {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), im = g.createImageData(N, N);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const grid = s => { const m = N / s, a = Array.from({length: m * m}, rnd); return (x, y) => {   // 이어지는(타일링) 값 잡음
+    const gx = x / s, gy = y / s, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const v = (i, j) => a[((j % m) * m) + (i % m)];
+    return (v(x0, y0) * (1 - sx) + v(x0 + 1, y0) * sx) * (1 - sy) + (v(x0, y0 + 1) * (1 - sx) + v(x0 + 1, y0 + 1) * sx) * sy; }; };
+  const fine = grid(2), mid = grid(8), coarse = grid(32);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const v = 0.45 * rnd() + 0.35 * fine(x, y) + 0.13 * mid(x, y) + 0.07 * coarse(x, y);   // 고운 결 위주, 큰 얼룩은 약하게
+    const al = Math.max(0, Math.min(1, (v - 0.47) * 3.2));   // 결의 골(흑연이 안 묻는 곳)
+    im.data[(y * N + x) * 4 + 3] = al * 255;
+  }
+  g.putImageData(im, 0, 0); return c;
+}
+function pencilLayer(w, h) {
+  if (!scratchCv) { scratchCv = document.createElement('canvas'); scratchCtx = scratchCv.getContext('2d'); grainCv = grainTile(); grainPat = scratchCtx.createPattern(grainCv, 'repeat'); }
+  if (scratchCv.width < w || scratchCv.height < h) { scratchCv.width = Math.max(scratchCv.width, Math.ceil(w)); scratchCv.height = Math.max(scratchCv.height, Math.ceil(h)); grainPat = scratchCtx.createPattern(grainCv, 'repeat'); }
+  return scratchCtx;
+}
 function drawStroke(ctx, s, k, inkf) {
   const t = typeOf(s), z = sizeOf(s);
   if (t === 5) { drawStamp(ctx, s[4], s[2] * k, s[3] * k, stampRadius(z) * k, inkf(s[0])); return; }
@@ -660,26 +685,48 @@ function drawStroke(ctx, s, k, inkf) {
     if (ink.taper && t !== 4 && n > 8) { const e = Math.min(i, n - 1 - i); if (e < 6) rr *= 0.35 + 0.65 * e / 6; }
     r[i] = rr * k; aSum += a;
   }
-  ctx.save(); ctx.fillStyle = inkf(s[0]); ctx.globalAlpha = aSum / n;
-  ctx.beginPath();
-  if (n === 1) { ctx.arc(x[0] * k, y[0] * k, r[0], 0, 7); ctx.fill(); ctx.restore(); return; }
-  const L = [], R = [], ang = [];
+  let out = null, bx = 0, by = 0, bw = 0, bh = 0, pAvg = 0;
+  if (t === 2) {                                               // 연필은 임시 캔버스에 그린 뒤 결 무늬를 입혀 옮김
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, rm = 0;
+    for (let i = 0; i < n; i++) { x0 = Math.min(x0, x[i]); y0 = Math.min(y0, y[i]); x1 = Math.max(x1, x[i]); y1 = Math.max(y1, y[i]); rm = Math.max(rm, r[i]); pAvg += p[i]; }
+    pAvg /= n * 100;
+    bx = Math.floor(x0 * k - rm - 2); by = Math.floor(y0 * k - rm - 2); bw = Math.ceil((x1 - x0) * k + rm * 2 + 4); bh = Math.ceil((y1 - y0) * k + rm * 2 + 4);
+    out = ctx; ctx = pencilLayer(bw, bh);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, bw, bh); ctx.setTransform(1, 0, 0, 1, -bx, -by);
+  }
+  const finish = () => {
+    if (!out) return;
+    ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = Math.max(0.25, 0.95 - 0.6 * pAvg);
+    const gs = Math.max(1, k * 0.9); grainPat.setTransform(new DOMMatrix([gs, 0, 0, gs, 0, 0]));
+    ctx.fillStyle = grainPat; ctx.fillRect(bx, by, bw, bh); ctx.restore();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    out.save(); out.globalAlpha = aSum / n; out.drawImage(scratchCv, 0, 0, bw, bh, bx, by, bw, bh); out.restore();
+  };
+  ctx.save(); ctx.fillStyle = inkf(s[0]); ctx.globalAlpha = out ? 1 : aSum / n;
+  if (n === 1) { ctx.beginPath(); ctx.arc(x[0] * k, y[0] * k, r[0], 0, 7); ctx.fill(); ctx.restore(); finish(); return; }
+  const nrm = [];
   let nx = 0, ny = -1;
   for (let i = 0; i < n; i++) {
     const dx = x[Math.min(i + 1, n - 1)] - x[Math.max(i - 1, 0)], dy = y[Math.min(i + 1, n - 1)] - y[Math.max(i - 1, 0)], len = Math.hypot(dx, dy);
     if (len > 1e-6) { nx = -dy / len; ny = dx / len; }
-    const cx = x[i] * k, cy = y[i] * k;
-    L.push([cx + nx * r[i], cy + ny * r[i]]); R.push([cx - nx * r[i], cy - ny * r[i]]); ang.push(Math.atan2(ny, nx));
+    nrm.push([nx, ny]);
   }
   const flat = t === 4;                                        // 형광펜은 끝이 납작
-  ctx.moveTo(L[0][0], L[0][1]);
-  for (let i = 1; i < n - 1; i++) ctx.quadraticCurveTo(L[i][0], L[i][1], (L[i][0] + L[i+1][0]) / 2, (L[i][1] + L[i+1][1]) / 2);
-  ctx.lineTo(L[n-1][0], L[n-1][1]);
-  if (flat) ctx.lineTo(R[n-1][0], R[n-1][1]); else ctx.arc(x[n-1] * k, y[n-1] * k, r[n-1], ang[n-1], ang[n-1] - Math.PI, true);
-  for (let i = n - 2; i > 0; i--) ctx.quadraticCurveTo(R[i][0], R[i][1], (R[i][0] + R[i-1][0]) / 2, (R[i][1] + R[i-1][1]) / 2);
-  ctx.lineTo(R[0][0], R[0][1]);
-  if (!flat) ctx.arc(x[0] * k, y[0] * k, r[0], ang[0] + Math.PI, ang[0], true);
-  ctx.closePath(); ctx.fill('nonzero'); ctx.restore();
+  const outline = m => {                                       // 굵기 배율 m의 외곽선을 채움
+    const L = [], R = [], ang = [];
+    for (let i = 0; i < n; i++) { const [ux, uy] = nrm[i], cx = x[i] * k, cy = y[i] * k, rr = r[i] * m; L.push([cx + ux * rr, cy + uy * rr]); R.push([cx - ux * rr, cy - uy * rr]); ang.push(Math.atan2(uy, ux)); }
+    ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+    for (let i = 1; i < n - 1; i++) ctx.quadraticCurveTo(L[i][0], L[i][1], (L[i][0] + L[i+1][0]) / 2, (L[i][1] + L[i+1][1]) / 2);
+    ctx.lineTo(L[n-1][0], L[n-1][1]);
+    if (flat) ctx.lineTo(R[n-1][0], R[n-1][1]); else ctx.arc(x[n-1] * k, y[n-1] * k, r[n-1] * m, ang[n-1], ang[n-1] - Math.PI, true);
+    for (let i = n - 2; i > 0; i--) ctx.quadraticCurveTo(R[i][0], R[i][1], (R[i][0] + R[i-1][0]) / 2, (R[i][1] + R[i-1][1]) / 2);
+    ctx.lineTo(R[0][0], R[0][1]);
+    if (!flat) ctx.arc(x[0] * k, y[0] * k, r[0] * m, ang[0] + Math.PI, ang[0], true);
+    ctx.closePath(); ctx.fill('nonzero');
+  };
+  if (out) for (const [m, al] of [[1, .42], [.86, .3], [.7, .28], [.52, .3]]) { ctx.globalAlpha = al; outline(m); }   // 연필: 가운데서 가장자리로 갈수록 서서히 옅게
+  else outline(1);
+  ctx.restore(); finish();
 }
 const inkFor = i => { const look = paperLook(papers[i]); return c => colorCss(c, look); };
 function drawAll(ctx, strokes, k, ink) {
