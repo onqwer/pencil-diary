@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.11.1';
+const APP_VERSION = '1.12.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -341,7 +341,7 @@ document.addEventListener('keydown', e => {
     if (!mod && !e.altKey && k === 'l') { e.preventDefault(); $('lasso').click(); return; }
     if (e.key === 'Escape' || (e.altKey && e.key === 'ArrowLeft')) { e.preventDefault(); closeNote(); return; }
     if (!mod && !e.altKey && k === 'e') { e.preventDefault(); $('eraser').click(); return; }
-    if (!mod && !e.altKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); $('types').querySelector(`button[data-t="${+e.key - 1}"]`)?.click(); return; }
+    if (!mod && !e.altKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); $('types').querySelectorAll('button[data-t]')[+e.key - 1]?.click(); return; }
     if (!mod && (e.key === '[' || e.key === ']')) { e.preventDefault(); $(e.key === ']' ? 'sizeInc' : 'sizeDec').click(); return; }
     return;
   }
@@ -576,11 +576,17 @@ const W = 1000, H = 1400;                     // 종이 한 장의 논리 크기
 const COLORS = [null, '#2347d6', '#d63a3a', '#f5d90a', '#1f8a4c'];
 // 획 형식: [색, 펜정보(종류*16+두께), x,y,압력, x,y,압력, ...]
 //  색: 0~4 기본 팔레트, 16 이상은 사용자 색(16 + RGB 정수)   펜정보 0은 예전 획(볼펜 3, 노랑이면 형광펜 5)
+// 펜 종류: 0 볼펜(펜) 1 만년필 2 연필 3 마커 4 형광펜 5 도장 6 모노라인 7 크레용 8 수채화
+// 압력 칸 = 압력(0~100) + 128 × 기울기 단계(0 세움 ~ 7 거의 눕힘) — 펜슬을 눕혀 칠하는 연필 음영용
 const typeOf = s => s[1] ? s[1] >> 4 : (s[0] === 3 ? 4 : 0);
+const zIdx = t => t >= 6 ? t + 1 : t;                     // pen.z 칸: 0~4 펜, 5 도장, 6 부분 지우개, 7~9 모노라인·크레용·수채화
 const sizeOf = s => s[1] ? (s[1] & 15) : (s[0] === 3 ? 5 : 3);
 function penStyle(t, z, pr) {
   const p = pr / 100, b = z * 1.1;
-  if (t === 1) return [b * (0.2 + 1.6 * p), 1];             // 만년필: 압력에 민감
+  if (t === 1) return [b * (0.3 + 1.3 * p), 1];             // 만년필: 압력 + 펜촉 방향(drawStroke)
+  if (t === 6) return [b * 0.9, 1];                         // 모노라인: 압력과 상관없이 같은 굵기
+  if (t === 7) return [b * (1.5 + 0.7 * p), 0.92];          // 크레용: 굵고 왁스 결
+  if (t === 8) return [b * (3 + 1.6 * p), 0.5 + 0.2 * p];   // 수채화: 넓고 투명하게 번짐
   if (t === 2) return [b * (0.6 + 0.5 * p), 0.6 + 0.4 * p];  // 연필: 압력에 따라 진하기 (결 질감은 drawStroke의 그레인)
   if (t === 3) return [b * 2, 1];                           // 마커: 일정한 굵기
   if (t === 4) return [b * 5, 0.35];                        // 형광펜: 반투명
@@ -590,6 +596,7 @@ let pen = {t: 0, c: 0, z: [3, 3, 2, 4, 4]};
 { const sv = ls.get('pen'); if (sv && Array.isArray(sv.z)) pen = sv; }
 while (pen.z.length < 6) pen.z.push(5);   // 6번째 = 도장 크기
 while (pen.z.length < 7) pen.z.push(4);   // 7번째 = 부분 지우개 크기
+while (pen.z.length < 10) pen.z.push([3, 4, 4][pen.z.length - 7]);   // 8~10번째 = 모노라인·크레용·수채화
 const box = $('pages');
 const penOnly = true;   // 손가락은 스크롤, 펜슬(과 마우스)만 필기
 let scale = 1, dpr = 1, erasing = false, live = null, livePage = -1, lastT = 0, liveRaf = 0;
@@ -631,7 +638,8 @@ function drawPaper(ctx, type, k, rule, margin, d, txt) {
 /* 획 그리기: 점들을 부드럽게 다듬은 뒤, 압력에 따른 굵기로 외곽선을 만들어 한 번에 채움 → 마디·겹침 얼룩 없음 */
 function strokeGeom(s) {
   const n = (s.length - 2) / 3, x = new Float64Array(n), y = new Float64Array(n), p = new Float64Array(n);
-  for (let i = 0; i < n; i++) { x[i] = s[2 + i*3]; y[i] = s[3 + i*3]; p[i] = s[4 + i*3]; }
+  const tl = new Float64Array(n);
+  for (let i = 0; i < n; i++) { x[i] = s[2 + i*3]; y[i] = s[3 + i*3]; const v = s[4 + i*3]; p[i] = v % 128; tl[i] = Math.floor(v / 128) / 7; }
   const passes = n >= 3 ? ink.smooth : 0;
   for (let pass = 0; pass < passes; pass++) {                 // 위치 다듬기 (양끝 고정, 꺾이는 모서리는 그대로)
     let px = x[0], py = y[0];
@@ -646,47 +654,53 @@ function strokeGeom(s) {
   }
   const pw = n >= 3 ? Math.min(2, ink.smooth) : 0;            // 압력 다듬기
   if (pw) { const q = p.slice(); for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let j = Math.max(0, i - pw); j <= Math.min(n - 1, i + pw); j++) { a += q[j]; c++; } p[i] = a / c; } }
-  return {n, x, y, p};
+  return {n, x, y, p, tl};
 }
 /* 연필 질감: 실제 연필(PencilKit·Procreate 연필류)처럼 흑연이 종이 결의 튀어나온 곳에만 묻는 효과.
    획을 임시 캔버스에 채운 뒤 종이 결 무늬(잡음 타일)로 군데군데 지워 내고 옮겨 그림.
    결 무늬는 쪽 좌표에 고정 → 다시 그려도, 겹쳐 칠해도 같은 자리에 같은 결. 세게 누를수록 결이 메워짐 */
-let grainCv = null, grainPat = null, scratchCv = null, scratchCtx = null;
-function grainTile() {
+let grainCv = null, grainPat = null, coarseCv = null, coarsePat = null, scratchCv = null, scratchCtx = null;
+function grainTile(coarseMode) {
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d'), im = g.createImageData(N, N);
-  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let seed = coarseMode ? 13 : 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const grid = s => { const m = N / s, a = Array.from({length: m * m}, rnd); return (x, y) => {   // 이어지는(타일링) 값 잡음
     const gx = x / s, gy = y / s, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
     const v = (i, j) => a[((j % m) * m) + (i % m)];
     return (v(x0, y0) * (1 - sx) + v(x0 + 1, y0) * sx) * (1 - sy) + (v(x0, y0 + 1) * (1 - sx) + v(x0 + 1, y0 + 1) * sx) * sy; }; };
   const fine = grid(2), mid = grid(8), coarse = grid(32);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const v = 0.45 * rnd() + 0.35 * fine(x, y) + 0.13 * mid(x, y) + 0.07 * coarse(x, y);   // 고운 결 위주, 큰 얼룩은 약하게
+    const v = coarseMode ? 0.2 * rnd() + 0.3 * fine(x, y) + 0.3 * mid(x, y) + 0.2 * coarse(x, y)   // 굵은 결: 덩어리 위주
+      : 0.45 * rnd() + 0.35 * fine(x, y) + 0.13 * mid(x, y) + 0.07 * coarse(x, y);                  // 고운 결 위주, 큰 얼룩은 약하게
     const al = Math.max(0, Math.min(1, (v - 0.47) * 3.2));   // 결의 골(흑연이 안 묻는 곳)
     im.data[(y * N + x) * 4 + 3] = al * 255;
   }
   g.putImageData(im, 0, 0); return c;
 }
 function pencilLayer(w, h) {
-  if (!scratchCv) { scratchCv = document.createElement('canvas'); scratchCtx = scratchCv.getContext('2d'); grainCv = grainTile(); grainPat = scratchCtx.createPattern(grainCv, 'repeat'); }
-  if (scratchCv.width < w || scratchCv.height < h) { scratchCv.width = Math.max(scratchCv.width, Math.ceil(w)); scratchCv.height = Math.max(scratchCv.height, Math.ceil(h)); grainPat = scratchCtx.createPattern(grainCv, 'repeat'); }
+  const pats = () => { grainPat = scratchCtx.createPattern(grainCv, 'repeat'); coarsePat = scratchCtx.createPattern(coarseCv, 'repeat'); };
+  if (!scratchCv) { scratchCv = document.createElement('canvas'); scratchCtx = scratchCv.getContext('2d'); grainCv = grainTile(false); coarseCv = grainTile(true); pats(); }
+  if (scratchCv.width < w || scratchCv.height < h) { scratchCv.width = Math.max(scratchCv.width, Math.ceil(w)); scratchCv.height = Math.max(scratchCv.height, Math.ceil(h)); pats(); }
   return scratchCtx;
 }
 function drawStroke(ctx, s, k, inkf) {
   const t = typeOf(s), z = sizeOf(s);
   if (t === 5) { drawStamp(ctx, s[4], s[2] * k, s[3] * k, stampRadius(z) * k, inkf(s[0])); return; }
-  const g = strokeGeom(s), {n, x, y, p} = g;
+  const g = strokeGeom(s), {n, x, y, p, tl} = g;
   if (!n) return;
-  const r = new Float64Array(n), gma = PRESS_G[ink.press] || 1, floor = z * 1.1 * 0.2 * ink.minW; let aSum = 0;
+  const r = new Float64Array(n), gma = PRESS_G[ink.press] || 1, floor = z * 1.1 * 0.2 * ink.minW; let aSum = 0, tSum = 0;
+  const NIB = -Math.PI / 4;                                    // 만년필 펜촉 각도(오른손 45°): 이 방향과 직각으로 그을 때 가장 굵음
   for (let i = 0; i < n; i++) {
-    const pp = 100 * Math.pow(Math.max(0, Math.min(1, p[i] / 100)), gma), [w, a] = penStyle(t, z, pp);
-    let rr = Math.max(0.6, w, t === 4 ? 0 : floor) / 2;
-    if (ink.taper && t !== 4 && n > 8) { const e = Math.min(i, n - 1 - i); if (e < 6) rr *= 0.35 + 0.65 * e / 6; }
-    r[i] = rr * k; aSum += a;
+    const pp = 100 * Math.pow(Math.max(0, Math.min(1, p[i] / 100)), gma);
+    let [w, a] = penStyle(t, z, pp);
+    if (t === 1 && n > 1) { const j0 = Math.max(0, i - 2), j1 = Math.min(n - 1, i + 2), d = Math.atan2(y[j1] - y[j0], x[j1] - x[j0]); w *= 0.35 + 0.9 * Math.abs(Math.sin(d - NIB)); }
+    if (t === 2 && tl[i]) { w *= 1 + 3.2 * tl[i]; a *= 1 - 0.45 * tl[i]; }   // 연필을 눕히면 넓고 옅게 (음영 칠하기)
+    let rr = Math.max(0.6, w, t === 4 || t === 6 ? 0 : floor) / 2;
+    if (ink.taper && t !== 4 && t !== 6 && n > 8) { const e = Math.min(i, n - 1 - i); if (e < 6) rr *= 0.35 + 0.65 * e / 6; }
+    r[i] = rr * k; aSum += a; tSum += tl[i];
   }
   let out = null, bx = 0, by = 0, bw = 0, bh = 0, pAvg = 0;
-  if (t === 2) {                                               // 연필은 임시 캔버스에 그린 뒤 결 무늬를 입혀 옮김
+  if (t === 2 || t === 7 || t === 8) {                         // 연필·크레용·수채화는 임시 캔버스에 그린 뒤 결 무늬를 입혀 옮김
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, rm = 0;
     for (let i = 0; i < n; i++) { x0 = Math.min(x0, x[i]); y0 = Math.min(y0, y[i]); x1 = Math.max(x1, x[i]); y1 = Math.max(y1, y[i]); rm = Math.max(rm, r[i]); pAvg += p[i]; }
     pAvg /= n * 100;
@@ -696,9 +710,13 @@ function drawStroke(ctx, s, k, inkf) {
   }
   const finish = () => {
     if (!out) return;
-    ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = Math.max(0.25, 0.95 - 0.6 * pAvg);
-    const gs = Math.max(1, k * 0.9); grainPat.setTransform(new DOMMatrix([gs, 0, 0, gs, 0, 0]));
-    ctx.fillStyle = grainPat; ctx.fillRect(bx, by, bw, bh); ctx.restore();
+    const tAvg = tSum / n;
+    const [pat, sc, al] = t === 7 ? [coarsePat, 1.1, 0.8 - 0.35 * pAvg]                  // 크레용: 굵은 왁스 결
+      : t === 8 ? [coarsePat, 2.4, 0.4]                                                     // 수채화: 안료가 뭉친 얼룩
+      : [grainPat, 0.9, Math.min(0.95, 0.95 - 0.6 * pAvg + 0.3 * tAvg)];                    // 연필: 고운 흑연 결 (눕히면 결이 더 드러남)
+    ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = Math.max(0.25, al);
+    const gs = Math.max(1, k * sc); pat.setTransform(new DOMMatrix([gs, 0, 0, gs, 0, 0]));
+    ctx.fillStyle = pat; ctx.fillRect(bx, by, bw, bh); ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     out.save(); out.globalAlpha = aSum / n; out.drawImage(scratchCv, 0, 0, bw, bh, bx, by, bw, bh); out.restore();
   };
@@ -724,7 +742,13 @@ function drawStroke(ctx, s, k, inkf) {
     if (!flat) ctx.arc(x[0] * k, y[0] * k, r[0] * m, ang[0] + Math.PI, ang[0], true);
     ctx.closePath(); ctx.fill('nonzero');
   };
-  if (out) for (const [m, al] of [[1, .42], [.86, .3], [.7, .28], [.52, .3]]) { ctx.globalAlpha = al; outline(m); }   // 연필: 가운데서 가장자리로 갈수록 서서히 옅게
+  if (t === 2) for (const [m, al] of [[1, .42], [.86, .3], [.7, .28], [.52, .3]]) { ctx.globalAlpha = al; outline(m); }   // 연필: 가운데서 가장자리로 갈수록 서서히 옅게
+  else if (t === 7) { ctx.globalAlpha = .7; outline(1); ctx.globalAlpha = .6; outline(.75); }                        // 크레용: 거의 불투명한 왁스
+  else if (t === 8) {                                                                                                  // 수채화: 옅은 물감 + 마르며 진해진 가장자리
+    ctx.globalAlpha = .62; outline(1);                                                           // 물감 전체
+    ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = .42; outline(.78);       // 가운데를 덜어 가장자리가 진하게 남음
+    ctx.globalCompositeOperation = 'source-over';
+  }
   else outline(1);
   ctx.restore(); finish();
 }
@@ -813,7 +837,19 @@ function renderPng(strokes, paper, d) {
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 const r1 = v => Math.round(v * 10) / 10;                     // 좌표는 소수 첫째 자리까지 (정수 반올림 계단 제거)
-const pt = (e, i) => { const r = sheets()[i].getBoundingClientRect(); return [r1((e.clientX - r.left) / scale), r1((e.clientY - r.top) / scale), Math.round((e.pointerType === 'pen' ? e.pressure : .5) * 100)]; };
+// 펜슬 기울기 → 0(세움)~7(거의 눕힘). altitudeAngle이 없으면 tiltX/tiltY로 계산, 마우스·손가락은 0
+function tiltStep(e) {
+  if (e.pointerType !== 'pen') return 0;
+  let alt = e.altitudeAngle;
+  if (typeof alt !== 'number' || !isFinite(alt)) {
+    const tx = Math.tan((e.tiltX || 0) * Math.PI / 180), ty = Math.tan((e.tiltY || 0) * Math.PI / 180);
+    alt = tx || ty ? Math.atan(1 / Math.hypot(tx, ty)) : Math.PI / 2;
+  }
+  const deg = alt * 180 / Math.PI;                       // 90° = 똑바로 세움
+  return Math.round(Math.max(0, Math.min(1, (55 - deg) / 40)) * 7);   // 55°보다 눕히면 음영 시작, 15° 이하면 최대
+}
+const pressOf = e => Math.min(100, Math.round((e.pointerType === 'pen' ? e.pressure : .5) * 100)) + 128 * tiltStep(e);
+const pt = (e, i) => { const r = sheets()[i].getBoundingClientRect(); return [r1((e.clientX - r.left) / scale), r1((e.clientY - r.top) / scale), pressOf(e)]; };
 const ok = e => !penOnly || e.pointerType !== 'touch';
 // 지우개: erasing = 'stroke'(닿은 획 통째로) | 'area'(닿은 부분만, 획을 잘라냄)
 const eraseR = () => 4 + pen.z[6] * 3;                          // 부분 지우개 반지름 (종이 단위)
@@ -877,7 +913,7 @@ box.addEventListener('pointerdown', e => {
     const bc = baseOf(i); if (bc) drawStroke(bc, st, scale * dpr, inkFor(i));
     changed(); return;
   }
-  live = [pen.c, pen.t * 16 + pen.z[pen.t], ...p];
+  live = [pen.c, pen.t * 16 + pen.z[zIdx(pen.t)], ...p];
   snapped = false; pendingCircle = null; armHold(p);
   liveRaf ||= requestAnimationFrame(drawLive);
 });
@@ -1021,7 +1057,7 @@ function penUI(full = true) {
   if (sel && selMenu.isConnected && selMenu.dataset.kind === 'sel') showMenu('sel');
   if (full) document.querySelectorAll('#swatchList .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
   $('eraser').classList.toggle('on', erasing === 'stroke'); $('eraserArea').classList.toggle('on', erasing === 'area');
-  const zi = erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t, z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
+  const zi = erasing === 'area' ? 6 : stampSel >= 0 ? 5 : zIdx(pen.t), z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
   const [w, a] = erasing === 'area' ? [eraseR() * 2 * 0.8, .35] : stampSel >= 0 ? [stampRadius(z) * 0.9, 1] : penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
   if (stampSel >= 0 && !$('stampBar').hidden) renderStampBar();
   $('pMini').style.background = erasing ? 'repeating-linear-gradient(45deg,#ccc 0 3px,#fff 3px 6px)' : swatchBg(pen.c);
@@ -1030,7 +1066,7 @@ function penUI(full = true) {
   ls.set('pen', pen);
 }
 $('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; lassoOn = false; selClear(); flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
-$('size').addEventListener('input', e => { pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : pen.t] = +e.target.value; penUI(); });
+$('size').addEventListener('input', e => { pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : zIdx(pen.t)] = +e.target.value; penUI(); });
 function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; lassoOn = false; selClear(); flyClose(); } penUI(); }
 $('eraser').onclick = () => setEraser('stroke');
 $('eraserArea').onclick = () => setEraser('area');
@@ -1850,8 +1886,8 @@ function drawTestPad() {
   for (const s of tpStrokes) drawStroke(ctx, s, tpK, f);
   if (Array.isArray(tpLive)) drawStroke(ctx, tpLive, tpK, f);
 }
-const tpPt = e => { const r = tp.getBoundingClientRect(), dp = tp.width / r.width; return [r1((e.clientX - r.left) * dp / tpK), r1((e.clientY - r.top) * dp / tpK), Math.round((e.pointerType === 'pen' ? e.pressure : .5) * 100)]; };
-tp.addEventListener('pointerdown', e => { if (penOnly && e.pointerType === 'touch') return; e.preventDefault(); try { tp.setPointerCapture(e.pointerId); } catch {} tpLast = e.timeStamp; tpLive = [pen.c, Math.min(pen.t, 4) * 16 + pen.z[Math.min(pen.t, 4)], ...tpPt(e)]; drawTestPad(); });
+const tpPt = e => { const r = tp.getBoundingClientRect(), dp = tp.width / r.width; return [r1((e.clientX - r.left) * dp / tpK), r1((e.clientY - r.top) * dp / tpK), pressOf(e)]; };
+tp.addEventListener('pointerdown', e => { if (penOnly && e.pointerType === 'touch') return; e.preventDefault(); try { tp.setPointerCapture(e.pointerId); } catch {} tpLast = e.timeStamp; tpLive = [pen.c, pen.t * 16 + pen.z[zIdx(pen.t)], ...tpPt(e)]; drawTestPad(); });
 tp.addEventListener('pointermove', e => {
   if (!tpLive) return; e.preventDefault();
   const list = e.getCoalescedEvents?.() || [];
