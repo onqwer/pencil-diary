@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.17.1';
+const APP_VERSION = '1.17.2';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1039,17 +1039,19 @@ function useCtl(i, c) {
 // 손가락으로 톡 누르면 링크 이동 (손가락은 필기하지 않음)
 /* ===== 손가락 · 펜슬 · 손바닥 구분 =====
    펜슬: 필기 / 손가락: 스크롤·확대·링크 누르기·두 손가락 톡(되돌리기)·세 손가락 톡(다시 실행) / 손바닥: 무시
-   손바닥으로 보는 경우: ① 펜슬이 종이에 닿아 있거나 뗀 지 0.7초 안에 닿은 터치 ② 닿은 면이 넓은 터치(지름 38px 이상)
-   ③ 펜슬로 쓴 지 1.5초 안에, 마지막 펜 위치 아래쪽·옆 넓은 범위에 내려앉은 터치(글씨 쓰는 손 날) ④ 한꺼번에 4개 이상 닿은 터치 */
+   손바닥으로 보는 경우: ① 펜슬이 종이에 닿아 있거나 뗀 지 0.2초 안에 닿은 터치 ② 닿은 면이 넓은 터치(지름 80px 이상)
+   ③ 펜슬을 뗀 지 0.6초 안에, 마지막 펜 위치 바로 아래·옆에 내려앉은 터치(글씨 쓰는 손 날) ④ 한꺼번에 4개 이상 닿은 터치
+   (예전엔 0.7초·1.5초·넓은 범위라 펜으로 긋고 바로 손가락을 쓰면 확대·누르기가 통째로 무시돼 멈춘 것처럼 보였음.
+    iPad는 펜슬을 쓰는 동안 손바닥을 스스로도 걸러 주므로 짧게 둠) */
 const palm = {penDown: false, penUp: -1e9, penAt: null, ids: new Set(), gest: null};
-const PALM_AFTER = 700, PALM_SIZE = 80, PALM_NEAR = 1500;   // 접촉 지름(px): iPad는 손가락도 지름 40~60으로 보고하므로 손바닥만 걸리게 넉넉히
+const PALM_AFTER = 200, PALM_SIZE = 80, PALM_NEAR = 600;   // 접촉 지름(px): iPad는 손가락도 지름 40~60으로 보고하므로 손바닥만 걸리게 넉넉히
 function palmLike(t, now) {
   if (palm.penDown || now - palm.penUp < PALM_AFTER) return true;
   const rx = t.radiusX ?? t.webkitRadiusX, ry = t.radiusY ?? t.webkitRadiusY, w = rx != null ? rx * 2 : t.width || 0, h = ry != null ? ry * 2 : t.height || 0;
   if (Math.max(w, h) >= PALM_SIZE) return true;
   if (palm.penAt && now - palm.penUp < PALM_NEAR) {
     const dx = t.clientX - palm.penAt[0], dy = t.clientY - palm.penAt[1];
-    if (dy > -40 && dy < 420 && Math.abs(dx) < 360) return true;   // 펜 끝 아래·옆 = 손 날이 놓이는 자리
+    if (dy > -20 && dy < 260 && Math.abs(dx) < 220) return true;   // 펜 끝 바로 아래·옆 = 손 날이 놓이는 자리
   }
   return false;
 }
