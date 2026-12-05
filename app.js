@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -967,7 +967,29 @@ box.addEventListener('pointerup', endStroke);
 let downInfo = null, fingerDown = null;
 const linkAt = (i, [x, y]) => (pageLinks[i] || []).find(l => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1 && validKey(l.to));
 // 손가락으로 톡 누르면 링크 이동 (손가락은 필기하지 않음)
-box.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') fingerDown = {x: e.clientX, y: e.clientY, t: e.timeStamp}; }, true);
+/* ===== 손가락 · 펜슬 · 손바닥 구분 =====
+   펜슬: 필기 / 손가락: 스크롤·확대·링크 누르기·두 손가락 톡(되돌리기)·세 손가락 톡(다시 실행) / 손바닥: 무시
+   손바닥으로 보는 경우: ① 펜슬이 종이에 닿아 있거나 뗀 지 0.7초 안에 닿은 터치 ② 닿은 면이 넓은 터치(지름 38px 이상)
+   ③ 펜슬로 쓴 지 1.5초 안에, 마지막 펜 위치 아래쪽·옆 넓은 범위에 내려앉은 터치(글씨 쓰는 손 날) ④ 한꺼번에 4개 이상 닿은 터치 */
+const palm = {penDown: false, penUp: -1e9, penAt: null, ids: new Set(), gest: null};
+const PALM_AFTER = 700, PALM_SIZE = 38, PALM_NEAR = 1500;
+function palmLike(t, now) {
+  if (palm.penDown || now - palm.penUp < PALM_AFTER) return true;
+  const rx = t.radiusX ?? t.webkitRadiusX, ry = t.radiusY ?? t.webkitRadiusY, w = rx != null ? rx * 2 : t.width || 0, h = ry != null ? ry * 2 : t.height || 0;
+  if (Math.max(w, h) >= PALM_SIZE) return true;
+  if (palm.penAt && now - palm.penUp < PALM_NEAR) {
+    const dx = t.clientX - palm.penAt[0], dy = t.clientY - palm.penAt[1];
+    if (dy > -40 && dy < 420 && Math.abs(dx) < 360) return true;   // 펜 끝 아래·옆 = 손 날이 놓이는 자리
+  }
+  return false;
+}
+box.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'pen') { palm.penDown = true; palm.penAt = [e.clientX, e.clientY]; return; }
+  if (e.pointerType === 'touch') fingerDown = palmLike(e, performance.now()) ? null : {x: e.clientX, y: e.clientY, t: e.timeStamp};
+}, true);
+const penLift = e => { if (e.pointerType === 'pen') { palm.penDown = false; palm.penUp = performance.now(); palm.penAt = [e.clientX, e.clientY]; } };
+box.addEventListener('pointerup', penLift, true); box.addEventListener('pointercancel', penLift, true);
+box.addEventListener('pointermove', e => { if (e.pointerType === 'pen' && palm.penDown) palm.penAt = [e.clientX, e.clientY]; }, true);
 box.addEventListener('click', e => {
   if (!fingerDown || !ready) return; const f = fingerDown; fingerDown = null;
   if (e.timeStamp - f.t > 600 || Math.hypot(e.clientX - f.x, e.clientY - f.y) > 10) return;
@@ -980,10 +1002,33 @@ box.addEventListener('pointermove', e => {
   sh.style.cursor = linkAt(+sh.dataset.i, pt(e, +sh.dataset.i)) ? 'pointer' : '';
 });
 box.addEventListener('pointercancel', endStroke);
-// 펜만 인식: 손가락은 화면 스크롤, 펜슬(stylus)만 필기
-const stopStylus = e => { if ((!penOnly || [...e.touches].some(t => t.touchType === 'stylus')) && e.target.closest('.sheet')) e.preventDefault(); };
-box.addEventListener('touchstart', stopStylus, {passive: false});
-box.addEventListener('touchmove', stopStylus, {passive: false});
+// 터치 이벤트: 펜슬 터치와 손바닥 터치는 스크롤·확대를 막고, 손가락만 화면을 움직임
+function onTouch(e) {
+  if (!e.target.closest('.sheet')) return;
+  const now = performance.now(), all = [...e.touches];
+  if (e.type === 'touchstart') {
+    for (const t of e.changedTouches) if (t.touchType !== 'stylus' && (palmLike(t, now) || all.length >= 4)) palm.ids.add(t.identifier);
+    const fingers = all.filter(t => t.touchType !== 'stylus' && !palm.ids.has(t.identifier));
+    if (!palm.gest) palm.gest = {t: now, n: 0, start: new Map(), moved: false, palm: false};
+    for (const t of e.changedTouches) if (t.touchType !== 'stylus') palm.gest.start.set(t.identifier, [t.clientX, t.clientY]);
+    palm.gest.n = Math.max(palm.gest.n, fingers.length); palm.gest.palm ||= palm.ids.size > 0;
+  }
+  if (e.type === 'touchmove' && palm.gest) for (const t of e.changedTouches) { const s = palm.gest.start.get(t.identifier); if (s && Math.hypot(t.clientX - s[0], t.clientY - s[1]) > 12) palm.gest.moved = true; }
+  const block = !penOnly || all.some(t => t.touchType === 'stylus' || palm.ids.has(t.identifier));
+  if (block && e.cancelable) e.preventDefault();
+  if (e.type === 'touchend' || e.type === 'touchcancel') {
+    for (const t of e.changedTouches) palm.ids.delete(t.identifier);
+    if (!all.length && palm.gest) {   // 모든 손가락을 뗌: 짧게 톡 친 손가락 수로 되돌리기·다시 실행
+      const g = palm.gest; palm.gest = null;
+      if (e.type === 'touchend' && ink.fingerTap && !g.palm && !g.moved && now - g.t < 350 && ready && !live) {
+        if (g.n === 2) { undoRedo(undoStack, redoStack); flashStat('두 손가락 톡 · 되돌리기'); }
+        else if (g.n === 3) { undoRedo(redoStack, undoStack); flashStat('세 손가락 톡 · 다시 실행'); }
+      }
+    }
+  }
+}
+function flashStat(msg) { const s = $('saveStat'); if (s) { s.textContent = msg; clearTimeout(flashStat.t); flashStat.t = setTimeout(() => { if (s.textContent === msg) s.textContent = ''; }, 1500); } }
+for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) box.addEventListener(ev, onTouch, {passive: false});
 box.addEventListener('change', e => {
   const s = e.target.closest('select[data-pt],select[data-pc]'); if (!s || !ready) return;
   const i = +(s.dataset.pt ?? s.dataset.pc);
@@ -1854,12 +1899,12 @@ async function uploadJson(name, obj, u, fid) {
 
 /* ================= 필기 설정 ================= */
 // smooth: 떨림 보정 0~3 · corner: 모서리 살리기 · press: 압력 감도(둔하게/보통/민감하게) · taper: 획 끝 가늘게 · minW: 최소 굵기 배율
-const INK_DEF = {smooth: 1, corner: true, press: 'normal', taper: false, minW: 1, shape: true, scribble: true};
+const INK_DEF = {smooth: 1, corner: true, press: 'normal', taper: false, minW: 1, shape: true, scribble: true, fingerTap: true};
 let ink = {...INK_DEF, ...(ls.get('ink') || {})};
 const PRESS_G = {soft: 0.6, normal: 1, strong: 1.7};
 function inkUI() {
   $('inkSmooth').value = ink.smooth; $('inkSmoothV').textContent = ['끄기', '약하게', '보통', '강하게'][ink.smooth];
-  $('inkCorner').checked = ink.corner; $('inkTaper').checked = ink.taper; $('inkShape').checked = ink.shape; $('inkScribble').checked = ink.scribble;
+  $('inkCorner').checked = ink.corner; $('inkTaper').checked = ink.taper; $('inkShape').checked = ink.shape; $('inkScribble').checked = ink.scribble; $('inkFinger').checked = ink.fingerTap;
   document.querySelectorAll('#inkPress button').forEach(b => b.classList.toggle('on', b.dataset.p === ink.press));
   $('inkMin').value = ink.minW; $('inkMinV').textContent = ink.minW.toFixed(1) + '배';
 }
@@ -1873,6 +1918,7 @@ $('inkCorner').onchange = e => { ink.corner = e.target.checked; inkChanged(); };
 $('inkTaper').onchange = e => { ink.taper = e.target.checked; inkChanged(); };
 $('inkShape').onchange = e => { ink.shape = e.target.checked; inkChanged(); };
 $('inkScribble').onchange = e => { ink.scribble = e.target.checked; inkChanged(); };
+$('inkFinger').onchange = e => { ink.fingerTap = e.target.checked; inkChanged(); };
 $('inkPress').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (!b) return; ink.press = b.dataset.p; inkChanged(); });
 
 // 시험 패드: 설정을 바꾸면 여기 쓴 글씨가 바로 다시 그려짐
