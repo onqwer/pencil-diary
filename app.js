@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.17.3';
+const APP_VERSION = '1.18.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -351,7 +351,7 @@ async function openNote(d) {
   if (location.hash !== '#d-' + d) location.hash = 'd-' + d;
   const dt = dateOf(d);
   $('dLabel').textContent = keyLabel(d); document.body.dataset.kind = kindOf(d);
-  $('cal').hidden = true; $('note').hidden = false; window.scrollTo(0, 0);
+  $('cal').hidden = true; $('note').hidden = false; window.scrollTo(0, 0); resetNativeZoom();
   pages = [[]]; papers = [defPaper()]; wstate = [{}]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
   if (kindOf(d) !== 'todo' && monthKey(dt) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
   renderDayEv(); renderPlanNav(); buildSheets(); requestAnimationFrame(palApply);
@@ -582,6 +582,7 @@ async function syncImages(d, pgs, old, ps, ws = []) {
 
 /* ================= 필기 ================= */
 const W = 1000, H = 1400;                     // 종이 한 장의 논리 크기
+const ZCAP = 2600;                             // 확대 때 캔버스 가로 픽셀 상한
 const COLORS = [null, '#2347d6', '#d63a3a', '#f5d90a', '#1f8a4c'];
 // 획 형식: [색, 펜정보(종류*16+두께), x,y,압력, x,y,압력, ...]
 //  색: 0~4 기본 팔레트, 16 이상은 사용자 색(16 + RGB 정수)   펜정보 0은 예전 획(볼펜 3, 노랑이면 형광펜 5)
@@ -818,7 +819,7 @@ function buildSheets() {
 }
 function sizeSheets() {
   const w = box.clientWidth; if (!w) return; boxW = w;
-  scale = w / W; dpr = Math.min(window.devicePixelRatio || 1, 2);
+  scale = w / W; dpr = Math.min(window.devicePixelRatio || 1, 2, ZCAP / w);   // 크게 확대해도 캔버스가 너무 커지지 않게 (iPad 메모리)
   sheets().forEach((s, i) => {
     s.style.height = (H * scale) + 'px';
     for (const c of s.querySelectorAll('canvas')) { c.width = Math.round(w * dpr); c.height = Math.round(H * scale * dpr); }
@@ -1116,6 +1117,54 @@ function flashStat(msg) { const s = $('saveStat'); if (s) { s.textContent = msg;
 // touchmove는 passive: iPad가 손가락 확대·스크롤 때마다 앱의 작업이 끝나길 기다리지 않음 (펜슬·손바닥은 touchstart에서 막으면 그 터치 전체가 막힘)
 for (const ev of ['touchstart', 'touchend', 'touchcancel']) box.addEventListener(ev, onTouch, {passive: false});
 box.addEventListener('touchmove', onTouch, {passive: true});
+/* ===== 앱 확대: 두 손가락 벌리기·오므리기 =====
+   iPad 사파리 자체 확대는 확대한 채 몇 초씩 멈추는 문제가 있어 노트 화면에선 끄고(touch-action pan-x pan-y) 앱이 직접 처리.
+   움직이는 동안은 transform으로 가볍게 늘려 보이고, 손을 떼면 그 배율로 종이 폭을 바꿔 선명하게 다시 그림 */
+const pscroll = $('pscroll'), ZMAX = 3;
+let zoom = 1, pinch = null;
+const baseW = () => Math.min(pscroll.clientWidth || box.clientWidth, 1000);
+function applyZoom() {
+  if (zoom < 1.03) { zoom = 1; box.style.width = ''; box.style.maxWidth = ''; }
+  else { box.style.maxWidth = 'none'; box.style.width = Math.round(baseW() * zoom) + 'px'; }
+  if (cur && box.clientWidth !== boxW) sizeSheets();
+}
+new ResizeObserver(() => { if (cur && zoom > 1) applyZoom(); }).observe(pscroll);   // 화면 회전 등으로 기준 폭이 바뀌면 배율 유지
+const fingersOf = e => [...e.touches].filter(t => t.touchType !== 'stylus' && !palm.ids.has(t.identifier));
+const midDist = f => ({x: (f[0].clientX + f[1].clientX) / 2, y: (f[0].clientY + f[1].clientY) / 2, d: Math.hypot(f[0].clientX - f[1].clientX, f[0].clientY - f[1].clientY)});
+function pinchStart(e) {
+  const f = fingersOf(e); if (f.length !== 2 || palm.penDown || live) return;
+  const m = midDist(f); if (m.d < 8) return;
+  const ss = sheets(); if (!ss.length) return;
+  let i = 0; for (let k = 0; k < ss.length; k++) if (m.y >= ss[k].getBoundingClientRect().top) i = k;
+  const r = ss[i].getBoundingClientRect(), b = box.getBoundingClientRect();
+  pinch = {m0: m, m, z0: zoom, s: 1, i, px: (m.x - r.left) / scale, py: (m.y - r.top) / scale};   // 손가락 사이 지점의 종이 좌표
+  box.style.transformOrigin = `${m.x - b.left}px ${m.y - b.top}px`; box.style.willChange = 'transform';
+  diag(`앱 확대 시작 ${Math.round(zoom * 100)}%`);
+}
+function pinchMove(e) {
+  const f = fingersOf(e); if (f.length < 2) return;
+  const m = midDist(f); pinch.m = m;
+  pinch.s = Math.min(ZMAX, Math.max(1, pinch.z0 * m.d / pinch.m0.d)) / pinch.z0;
+  box.style.transform = `translate(${m.x - pinch.m0.x}px, ${m.y - pinch.m0.y}px) scale(${pinch.s})`;
+}
+function pinchEnd() {
+  const p = pinch; pinch = null; if (!p) return;
+  box.style.transform = ''; box.style.transformOrigin = ''; box.style.willChange = '';
+  zoom = p.z0 * p.s; applyZoom();
+  const sh = sheets()[p.i];
+  if (sh) { const r = sh.getBoundingClientRect(); pscroll.scrollLeft += r.left + p.px * scale - p.m.x; window.scrollBy(0, r.top + p.py * scale - p.m.y); }   // 손가락 사이에 있던 지점이 그대로 손가락 사이에
+  diag(`앱 확대 끝 ${Math.round(zoom * 100)}%`);
+  if (Math.abs(p.s - 1) > 0.03) flashStat(zoom === 1 ? '원래 크기' : `확대 ${Math.round(zoom * 100)}%`);
+}
+box.addEventListener('touchstart', e => { if (!e.target.closest('.sheet')) return; if (!pinch) pinchStart(e); if (pinch && e.cancelable) e.preventDefault(); }, {passive: false});
+box.addEventListener('touchmove', e => { if (!pinch) return; if (e.cancelable) e.preventDefault(); pinchMove(e); }, {passive: false});
+for (const ev of ['touchend', 'touchcancel']) box.addEventListener(ev, e => { if (pinch && fingersOf(e).length < 2) pinchEnd(); });
+document.addEventListener('gesturestart', e => { if (cur) e.preventDefault(); }, {passive: false});   // 사파리 자체 확대 막기
+// 예전에 사파리로 확대해 둔 상태면 노트를 열 때 원래 크기로 (그 상태에선 끈 확대로 되돌릴 수 없으므로)
+function resetNativeZoom() {
+  if (!window.visualViewport || visualViewport.scale < 1.01) return;
+  const vp = $('vp'), c = vp.content; vp.content = c + ', maximum-scale=1'; setTimeout(() => { vp.content = c; }, 400);
+}
 for (const ev of ['gesturestart', 'gestureend']) document.addEventListener(ev, e => diag(`확대 ${ev === 'gesturestart' ? '시작' : '끝'} 지연${lagOf(e)}ms 배율${(e.scale || 1).toFixed(2)}`), {passive: true});
 window.visualViewport?.addEventListener('resize', () => diag(`화면 배율 ${visualViewport.scale.toFixed(2)}`));
 box.addEventListener('change', e => {
