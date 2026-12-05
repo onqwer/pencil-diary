@@ -13,17 +13,17 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Nanum+Pen+Script&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Nanum+Myeongjo:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Nanum+Pen+Script&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Nanum+Myeongjo:wght@400;700&family=Gowun+Dodum&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 조용한 개인 노트, 종이 위에 쓰는 느낌
    IDEA: 스프링 노트 앞장의 월간 달력과 줄 노트
    PICTURE: 달력 격자 자체, 날짜를 누르면 줄 노트에 펜슬로 씀
    COLOUR and TYPE: 흰 종이 + 짙은 잉크, 파란 잉크 하나, 일정은 연한 파랑 띠 / 손글씨체 제목 + Plex Sans KR
    LAYOUT: 달력 전체 화면, 노트는 왼쪽 일정·메모 칸 + 오른쪽 큰 필기 종이, 좁으면 쌓기 */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mut:light-dark(#6c717a,#9aa0a8);--line:light-dark(#e3e6ea,#2b3036);--rule:light-dark(#dfe7f3,#24303d);--blue:light-dark(#2347d6,#7d98ff);--ev:light-dark(#e6ecff,#1f2a4d);--evi:light-dark(#1b2f8a,#c9d5ff);--sun:light-dark(#c8333a,#ff8a8f);--margin:light-dark(#f0b8b8,#5a2e33)}
+:root{color-scheme:light dark;--uf:"IBM Plex Sans KR";--tf:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",var(--uf);--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mut:light-dark(#6c717a,#9aa0a8);--line:light-dark(#e3e6ea,#2b3036);--rule:light-dark(#dfe7f3,#24303d);--blue:light-dark(#2347d6,#7d98ff);--ev:light-dark(#e6ecff,#1f2a4d);--evi:light-dark(#1b2f8a,#c9d5ff);--sun:light-dark(#c8333a,#ff8a8f);--margin:light-dark(#f0b8b8,#5a2e33)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--uf),system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,input,textarea{font:inherit;color:inherit}
 button{min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--paper);cursor:pointer}
 button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
@@ -40,7 +40,7 @@ button:disabled{opacity:.5}
 .bar2{margin-top:-4px}
 .bar2 .chip span{max-width:min(30ch,40vw)}
 @media(max-width:700px){#cal>.bar:first-child{flex-wrap:wrap}#cal>.bar:first-child .grow{display:none}}
-.title{font:700 clamp(22px,3.1vw,30px)/1.15 "Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","IBM Plex Sans KR",system-ui,sans-serif;letter-spacing:-0.02em;margin:0 8px 0 0}
+.title{font:700 clamp(22px,3.1vw,30px)/1.15 var(--tf),system-ui,sans-serif;letter-spacing:-0.02em;margin:0 8px 0 0}
 .grow{flex:1}
 .chip{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;background:none;border:0;min-height:44px;padding:0 6px}
 .chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(46ch,60vw)}
@@ -116,7 +116,7 @@ html{overscroll-behavior-y:none}
 .save{font-size:13px;color:var(--mut)}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);padding:20px;width:min(520px,calc(100vw - 32px))}
 dialog::backdrop{background:#0006}
-dialog h2{margin:0 0 4px;font:700 24px/1.2 "Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","IBM Plex Sans KR",system-ui,sans-serif}
+dialog h2{margin:0 0 4px;font:700 24px/1.2 var(--tf),system-ui,sans-serif}
 dialog section{border-top:1px solid var(--line);padding:14px 0 4px;display:grid;gap:8px}
 dialog p{margin:0;font-size:14px;color:var(--mut)}
 dialog .row{display:flex;gap:8px;flex-wrap:wrap}
@@ -264,7 +264,7 @@ dialog section strong{font-size:15px}
 .title .tn{font:400 clamp(40px,5vw,54px)/.85 "Playfair Display",Georgia,serif;font-feature-settings:"lnum";color:var(--acc);letter-spacing:-.02em}
 .title .ts{display:flex;flex-direction:column;gap:4px}
 .title .te{font:italic 400 clamp(19px,2.3vw,25px)/1 "Playfair Display",Georgia,serif;color:var(--ink);letter-spacing:0}
-.title .tk{font:600 11px/1.2 "IBM Plex Sans KR",sans-serif;letter-spacing:.18em;color:var(--mut);white-space:nowrap}
+.title .tk{font:600 11px/1.2 var(--uf),sans-serif;letter-spacing:.18em;color:var(--mut);white-space:nowrap}
 /* 월 */
 #monthView{margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
 .dow{background:var(--acc-t);border-bottom:1px solid var(--acc-l)}
@@ -276,7 +276,7 @@ dialog section strong{font-size:15px}
 .cell:hover{background:var(--acc-t)}
 .cell.out{opacity:1;background:light-dark(#fafbfc,#15181b)}
 .cell.out .n span,.cell.out .ev{opacity:.4}
-.cell .n{font:500 14px/1 "IBM Plex Sans KR",sans-serif;font-variant-numeric:tabular-nums;min-height:26px;gap:4px}
+.cell .n{font:500 14px/1 var(--uf),sans-serif;font-variant-numeric:tabular-nums;min-height:26px;gap:4px}
 .cell .n span{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:999px;padding:0 4px;margin-left:-4px}
 .cell.sat .n span{color:var(--acc)}
 .cell.today{background:var(--acc-t)}
@@ -319,7 +319,7 @@ dialog section strong{font-size:15px}
 .rh{height:58px;border-bottom:1px solid var(--acc-l);background:var(--acc-t)}
 .rtitles .rh{display:flex;align-items:flex-end;padding:0 14px 8px;font-size:11px;font-weight:600;letter-spacing:.2em;color:var(--acc)}
 .rq{display:grid;grid-template-columns:repeat(4,1fr);height:26px;border-bottom:1px solid var(--line)}
-.rq span{font:700 10.5px/26px "IBM Plex Sans KR",sans-serif;letter-spacing:.2em;color:var(--acc);padding-left:8px;border-left:1px solid var(--acc-l)}
+.rq span{font:700 10.5px/26px var(--uf),sans-serif;letter-spacing:.2em;color:var(--acc);padding-left:8px;border-left:1px solid var(--acc-l)}
 .rq span:first-child,.rmonths span:first-child{border-left:0}
 .rmonths{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));height:31px;font-size:11px;letter-spacing:.12em;color:var(--mut)}
 .rmonths span{padding:9px 0 0 8px;border-left:1px solid var(--line);overflow:hidden}
@@ -347,7 +347,7 @@ dialog section strong{font-size:15px}
 @media(max-width:600px){.title .tn{font-size:36px}.title .te{font-size:17px}.dow div{letter-spacing:.1em;padding:8px 4px}.road{grid-template-columns:96px minmax(0,1fr)}.rt{padding:0 8px}.rmonths span{padding-left:3px;letter-spacing:0}}
 /* ===== 달력 디자인 고르기 ===== */
 .cstyles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:8px}
-.cstyles button{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);text-align:left}
+.cstyles button{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left}
 .cstyles button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
 .cstyles b{font-size:13px}.cstyles small{font-size:11px;color:var(--mut);line-height:1.3}
 .pv{height:62px;border-radius:7px;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:14px 1fr 1fr;font-size:9px}
@@ -360,8 +360,8 @@ dialog section strong{font-size:15px}
 
 /* --- 미니멀: 테두리·색 띠 없이 가는 선과 여백 --- */
 body[data-cal=minimal] #monthView,body[data-cal=minimal] .week,body[data-cal=minimal] .road{border:0;border-radius:0;background:none}
-body[data-cal=minimal] .title .tn{font:700 clamp(34px,4.4vw,46px)/.9 "IBM Plex Sans KR",sans-serif;letter-spacing:-.04em;color:var(--ink)}
-body[data-cal=minimal] .title .te{font:600 15px/1 "IBM Plex Sans KR",sans-serif;letter-spacing:.02em;color:var(--acc)}
+body[data-cal=minimal] .title .tn{font:700 clamp(34px,4.4vw,46px)/.9 var(--uf),sans-serif;letter-spacing:-.04em;color:var(--ink)}
+body[data-cal=minimal] .title .te{font:600 15px/1 var(--uf),sans-serif;letter-spacing:.02em;color:var(--acc)}
 body[data-cal=minimal] .dow{background:none;border-bottom:1px solid var(--ink)}
 body[data-cal=minimal] .dow div{letter-spacing:.08em;color:var(--mut);font-weight:500}
 body[data-cal=minimal] .cell{border-right:0;padding-top:8px}
@@ -370,12 +370,12 @@ body[data-cal=minimal] .cell.today{background:none}
 body[data-cal=minimal] .cell.today .n span{background:none;color:var(--acc);border-radius:0;box-shadow:inset 0 -2px var(--acc)}
 body[data-cal=minimal] .ev{background:none;border-left:0;padding:0 0 0 12px;position:relative}
 body[data-cal=minimal] .ev::before{content:"";position:absolute;left:2px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--acc)}
-body[data-cal=minimal] .cell .prev{font:400 12px/1.3 "IBM Plex Sans KR",sans-serif;color:var(--mut)}
+body[data-cal=minimal] .cell .prev{font:400 12px/1.3 var(--uf),sans-serif;color:var(--mut)}
 body[data-cal=minimal] .cell .wk{border:0;color:var(--mut)}
 body[data-cal=minimal] .weekroad{background:none;padding:0}
 body[data-cal=minimal] .wday{border-right:0;background:none!important}
 body[data-cal=minimal] .wh{border-bottom:1px solid var(--ink);padding-left:4px}
-body[data-cal=minimal] .wh .wn{font:700 30px/1 "IBM Plex Sans KR",sans-serif;letter-spacing:-.04em}
+body[data-cal=minimal] .wh .wn{font:700 30px/1 var(--uf),sans-serif;letter-spacing:-.04em}
 body[data-cal=minimal] .wday.today .wh{background:none;border-bottom:2px solid var(--acc)}
 body[data-cal=minimal] .wb{background:none;padding-left:4px}
 body[data-cal=minimal] .wm{line-height:1.6;margin:0}
@@ -429,8 +429,8 @@ body[data-cal=paper] .rempty{background:var(--pp);font-family:"Nanum Pen Script"
 /* --- 모던 카드: 칸마다 둥근 카드, 진한 색 머리, 굵은 숫자 --- */
 body[data-cal=modern] #cal{background:light-dark(#eef1f5,#0d0f12);margin:-14px -16px -16px;padding:14px 16px 16px}
 body[data-cal=modern] #monthView,body[data-cal=modern] .week,body[data-cal=modern] .road{border:0;background:none;border-radius:0;overflow:visible}
-body[data-cal=modern] .title .tn{font:800 clamp(36px,4.6vw,48px)/.9 "IBM Plex Sans KR",sans-serif;letter-spacing:-.05em;color:var(--acc)}
-body[data-cal=modern] .title .te{font:700 16px/1 "IBM Plex Sans KR",sans-serif;text-transform:uppercase;letter-spacing:.14em}
+body[data-cal=modern] .title .tn{font:800 clamp(36px,4.6vw,48px)/.9 var(--uf),sans-serif;letter-spacing:-.05em;color:var(--acc)}
+body[data-cal=modern] .title .te{font:700 16px/1 var(--uf),sans-serif;text-transform:uppercase;letter-spacing:.14em}
 body[data-cal=modern] .dow{background:var(--acc);border:0;border-radius:12px;margin-bottom:6px}
 body[data-cal=modern] .dow div,body[data-cal=modern] .dow div:first-child{color:light-dark(#fff,#111)}
 body[data-cal=modern] .grid{gap:5px}
@@ -442,12 +442,12 @@ body[data-cal=modern] .cell.today .n span{background:none;color:inherit}
 body[data-cal=modern] .cell.today .ev{background:color-mix(in srgb,var(--paper) 22%,transparent);color:inherit;border-left-color:currentColor}
 body[data-cal=modern] .cell.today .prev,body[data-cal=modern] .cell.today .ink,body[data-cal=modern] .cell.today .wk{color:inherit;border-color:currentColor}
 body[data-cal=modern] .ev{border-left:0;border-radius:999px;padding:1px 8px;background:var(--acc-m);font-weight:600}
-body[data-cal=modern] .cell .prev{font:500 11.5px/1.3 "IBM Plex Sans KR",sans-serif;color:var(--mut)}
+body[data-cal=modern] .cell .prev{font:500 11.5px/1.3 var(--uf),sans-serif;color:var(--mut)}
 body[data-cal=modern] .weekroad{background:var(--paper)}
 body[data-cal=modern] .week{gap:6px}
 body[data-cal=modern] .wday,body[data-cal=modern] .wday:last-child{border:0;border-radius:14px;background:var(--paper)!important;overflow:hidden;box-shadow:0 1px 2px #0000000d}
 body[data-cal=modern] .wh{border:0}
-body[data-cal=modern] .wh .wn{font:800 30px/1 "IBM Plex Sans KR",sans-serif;letter-spacing:-.04em}
+body[data-cal=modern] .wh .wn{font:800 30px/1 var(--uf),sans-serif;letter-spacing:-.04em}
 body[data-cal=modern] .wday.today .wh{background:var(--acc);border:0}
 body[data-cal=modern] .wday.today .wh *{color:light-dark(#fff,#111)!important}
 body[data-cal=modern] .wb{background:none}
@@ -466,6 +466,27 @@ body[data-cal=modern] .rtoday b{top:62px}
 body .rbar.ms{background:var(--c)!important;border-radius:3px!important}
 body[data-cal=minimal] .rbar{overflow:visible}
 body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--paper))}
+/* ===== 하루 요약 · 연간 보기 · 글꼴 ===== */
+.dsum{display:flex;align-items:center;gap:4px;font-size:11px;line-height:1;color:var(--mut);flex-wrap:wrap;min-height:14px}
+.dsum svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.dsum .mdot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px #0001}
+.dsum .dtodo{font-weight:600;font-variant-numeric:tabular-nums}.dsum .dtodo.all{color:var(--acc)}
+.dsum .dwa{font-variant-numeric:tabular-nums}
+.dsum.big{margin-top:4px}.dsum.big svg{width:17px;height:17px}
+.ytools{margin:12px 0 0}
+.yg{display:grid;grid-template-columns:26px repeat(12,minmax(0,1fr));gap:3px;margin-top:12px;font-size:11px;--yc:clamp(13px,2.3vh,24px)}
+.yg .yh{color:var(--acc);font-weight:600;text-align:center;letter-spacing:.08em;padding-bottom:2px}.yg .yh small{font-size:inherit}
+.yg .yl{color:var(--mut);text-align:right;padding-right:4px;line-height:var(--yc);font-variant-numeric:tabular-nums}
+@media (max-width:520px){.yg .yh small{display:none}.yg .yh{letter-spacing:0}.seg.plan{overflow-x:auto;scrollbar-width:none}.seg.plan button{white-space:nowrap;flex:none}}
+.yc{height:var(--yc);border-radius:4px;background:light-dark(#eef1f5,#20242a);cursor:pointer}
+.yc.x{visibility:hidden}.yc.today{box-shadow:0 0 0 2px var(--acc)}.yc:hover{filter:brightness(.92)}.yc:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.ylegend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--mut)}
+.ylegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}.ylegend b{color:var(--ink)}
+.fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+.fonts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left}
+.fonts button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
+.fonts b{font-size:15px}.fonts span{font-size:13px;color:var(--mut)}
+body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려져 x높이를 다른 글꼴에 맞춤 */
 </style>
 </head>
 <body>
@@ -476,15 +497,15 @@ body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--pa
       <button id="prev" aria-label="이전 달">‹</button>
       <button id="next" aria-label="다음 달">›</button>
       <button id="today">오늘</button>
-      <div class="seg" id="viewSeg" role="group" aria-label="보기"><button data-v="month">월</button><button data-v="week">주</button><button data-v="road">로드맵</button></div>
+      <div class="seg" id="viewSeg" role="group" aria-label="보기"><button data-v="month">월</button><button data-v="week">주</button><button data-v="road">로드맵</button><button data-v="year">연간</button></div>
       <span class="grow"></span>
-      <button id="openSearch" aria-label="메모 검색">검색</button>
       <button id="openSet" aria-label="설정">설정</button>
     </div>
     <div class="bar bar2">
       <div class="seg plan" id="planSeg" role="group" aria-label="플래너"><button data-plan="month">월간 계획</button><button data-plan="week">주간 플래너</button><button data-plan="day">데일리</button><button data-plan="habit">습관 트래커</button><button data-plan="todo">할 일</button></div>
       <span class="grow"></span>
       <button class="chip" id="gStat" title="구글 연결 설정"><i></i><span>구글 미연결</span></button>
+      <button id="openSearch" aria-label="메모 검색">검색</button>
     </div>
     <div id="monthView" class="mview">
       <div class="dow"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
@@ -493,6 +514,11 @@ body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--pa
     <div id="weekView" class="mview" hidden>
       <div class="weekroad" id="weekRoad"></div>
       <div class="week" id="weekGrid"></div>
+    </div>
+    <div id="yearView" class="mview" hidden>
+      <div class="tools ytools"><div class="seg" id="yearMode" role="group" aria-label="색으로 볼 것"><button data-ym="mood">기분</button><button data-ym="weather">날씨</button><button data-ym="ink">기록</button><button data-ym="water">물</button></div><span class="msg" id="yearInfo"></span></div>
+      <div class="yg" id="yearGrid"></div>
+      <div class="ylegend" id="yearLegend"></div>
     </div>
     <div id="roadView" class="mview" hidden>
       <div class="tools rtools"><button id="roadAdd">+ 로드맵 항목</button><span class="msg">막대를 누르면 고칠 수 있습니다 · 시작일과 종료일이 같으면 마일스톤(◆)</span></div>
@@ -581,6 +607,11 @@ body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--pa
     <p>월·주·로드맵 화면의 모양과 포인트 색을 고릅니다. 플래너 양식의 포인트 색도 함께 바뀝니다.</p>
     <div class="cstyles" id="calStyles" role="radiogroup" aria-label="달력 디자인"></div>
     <div class="row cacc" id="calAccents" role="radiogroup" aria-label="포인트 색"></div>
+  </section>
+  <section>
+    <strong>글꼴</strong>
+    <p>달력·메뉴와 플래너 서식 글씨에 함께 적용됩니다.</p>
+    <div class="fonts" id="fontPick" role="radiogroup" aria-label="글꼴"></div>
   </section>
   <section>
     <strong>구글 계정 (캘린더 · 드라이브 백업)</strong>

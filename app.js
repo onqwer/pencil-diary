@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.16.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -236,6 +236,39 @@ const monthPlanKey = d => 'm' + monthKey(d);
 const habitKey = d => 'h' + monthKey(d);
 const isoWeekNum = t => { const a = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = a.getUTCDay() || 7; a.setUTCDate(a.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(a.getUTCFullYear(), 0, 1)); return Math.ceil(((a - y0) / 864e5 + 1) / 7); };
 const PLAN_PAPER = {day: 'daily', week: 'weekly', month: 'monthly', habit: 'habit', todo: 'todo'};
+/* 하루 요약: 데일리·일기·감사 일기 서식에서 고른 날씨·기분·물, 데일리 할 일 진행 → 월·주·연간 보기에 표시 */
+const DAILY_TODO_Y = n => 586 + n * 47;                 // 데일리 '할 일' n번째 줄의 글씨 자리(밑줄은 +6)
+const MOOD_COL = ['#3f9e6e', '#8cc56b', '#e2b93b', '#ee8f55', '#d65f6b'], MD_NAME = ['아주 좋음', '좋음', '보통', '나쁨', '아주 나쁨'];
+const WX_COL = ['#e9a91c', '#8fa3b0', '#4f8fd0', '#7fb8c9', '#6fae84'], WX_NAME = ['맑음', '흐림', '비', '눈', '바람'];
+const WX_SVG = [
+  '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
+  '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>',
+  '<path d="M7 14h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-10 1A3 3 0 0 0 7 14z"/><path d="M9 17l-1 3M13 17l-1 3M17 17l-1 3"/>',
+  '<path d="M7 14h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-10 1A3 3 0 0 0 7 14z"/><path d="M9 18h.01M13 20h.01M17 18h.01" stroke-width="2.6"/>',
+  '<path d="M3 9h11a2.5 2.5 0 1 0-2.5-2.5M3 13h15a2.5 2.5 0 1 1-2.5 2.5M3 17h7"/>'];
+function daySum(n) {
+  if (!n) return null;
+  const ws = cleanWs(n.ws), ps = n.ps || [], o = {};
+  ws.forEach((w, i) => {
+    const t = ptype(ps[i]);
+    if (t === 'daily' || t === 'diary' || t === 'gratitude') for (const k of ['wx', 'md', 'wa']) if (w[k] && !o[k]) o[k] = w[k];
+    if (t === 'daily' && o.todo == null) {                // 할 일: 글씨가 있거나 체크된 줄 수 대비 완료 수
+      const rows = new Set();
+      for (const s of n.pages[i] || []) { const x = s[2], y = s[3]; if (x >= 86 && x <= 482) { const r = Math.floor((y - DAILY_TODO_Y(0) + 38) / 47); if (r >= 0 && r < 9) rows.add(r); } }
+      let done = 0; for (let r = 0; r < 9; r++) { if (w['c' + r]) rows.add(r); if (w['c' + r] === 1) done++; }
+      if (rows.size) o.todo = [done, rows.size];
+    }
+  });
+  return Object.keys(o).length ? o : null;
+}
+function sumHtml(o, big) {
+  if (!o) return '';
+  return `<div class="dsum${big ? ' big' : ''}">`
+    + (o.wx ? `<svg viewBox="0 0 24 24" style="color:${WX_COL[o.wx - 1]}" role="img" aria-label="날씨 ${WX_NAME[o.wx - 1]}">${WX_SVG[o.wx - 1]}</svg>` : '')
+    + (o.md ? `<i class="mdot" style="background:${MOOD_COL[o.md - 1]}" role="img" aria-label="기분 ${MD_NAME[o.md - 1]}" title="기분 ${MD_NAME[o.md - 1]}"></i>` : '')
+    + (o.todo ? `<span class="dtodo${o.todo[0] >= o.todo[1] ? ' all' : ''}" title="할 일 ${o.todo[1]}개 중 ${o.todo[0]}개 완료">✓${o.todo[0]}/${o.todo[1]}</span>` : '')
+    + (o.wa ? `<span class="dwa" title="물 ${o.wa * 250}ml">💧${o.wa}</span>` : '') + '</div>';
+}
 function keyLabel(k) {
   const t = kindOf(k), dt = dateOf(k);
   if (t === 'day') return `${dt.getMonth()+1}월 ${dt.getDate()}일 ${'일월화수목금토'[dt.getDay()]}요일`;
@@ -265,7 +298,7 @@ function renderCal() {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const k = ymd(d), evs = byDay[k] || [], inMonth = d.getMonth() === view.getMonth(), ix = inMonth ? index[k] : null;
     const cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : '', k === t ? 'today' : ''].join(' ');
-    h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너" aria-label="${isoWeekNum(d)}주차 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>`
+    h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너" aria-label="${isoWeekNum(d)}주차 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix && (ix.i || ix.p) ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>` + (ix?.s ? sumHtml(ix.s) : '')
       + evs.slice(0, 3).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')
       + (evs.length > 3 ? `<div class="more">+${evs.length - 3}개</div>` : '')
       + (ix && ix.p ? `<div class="prev">${esc(ix.p)}</div>` : '') + '</div>';
@@ -277,7 +310,7 @@ async function loadIndex() {
   try {
     const ns = await idb.range('notes', mk + '-01', mk + '-31');
     if (mk !== monthKey(view)) return;
-    index = {}; for (const n of ns) if (n.i || n.p) index[n.d] = {p: n.p, i: n.i};
+    index = {}; for (const n of ns) { const s = daySum(n); if (n.i || n.p || s) index[n.d] = {p: n.p, i: n.i, s}; }
   } catch { index = {}; }
   renderCal();
 }
@@ -1001,10 +1034,40 @@ function endStroke(e) {
 box.addEventListener('pointerup', endStroke);
 let downInfo = null, fingerDown = null;
 const linkAt = (i, [x, y]) => (pageLinks[i] || []).find(l => x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1 && validKey(l.to));
+// 미완료 할 일 넘기기(불렛저널 migration): 데일리 할 일 n번째 줄 글씨를 다음 날 데일리의 빈 줄로 복사하고, 이 줄엔 '>' 표시
+const rowStrokes = (strokes, n) => { const y0 = DAILY_TODO_Y(n) - 38, y1 = DAILY_TODO_Y(n) + 9; return strokes.filter(s => coverage(s, (x, y) => x >= 86 && x <= 482 && y >= y0 && y <= y1) >= 0.5); };
+let migrating = false;
+async function migrateRow(i, n) {
+  const d = cur;
+  if (migrating || kindOf(d) !== 'day' || ptype(papers[i]) !== 'daily') return;
+  if ((wstate[i] || {})['c' + n] === 2) { flashStat('이미 다음 날로 넘긴 할 일입니다'); return; }
+  const from = rowStrokes(pages[i], n);
+  if (!from.length) { flashStat('넘길 손글씨가 없습니다'); return; }
+  migrating = true;
+  try {
+    const to = addDays(d, 1), dt = parse(to), t = await idb.get('notes', to).catch(() => null);
+    if (cur !== d) return;
+    const blank = !t || (!(t.ps || []).length && (t.pages || []).every(p => !p.length));   // 아직 아무것도 안 쓴 빈 노트는 새 노트처럼 데일리로
+    const pg = blank ? [[]] : t.pages.map(p => p.slice()), ps = blank ? [paperVal('daily', pcolor(defPaper()))] : (t.ps || []).slice(), ws = blank ? [{}] : cleanWs(t.ws);
+    const pi = pg.findIndex((_, k) => ptype(ps[k]) === 'daily');
+    if (pi < 0) { flashStat(`${dt.getMonth() + 1}/${dt.getDate()} 노트에 데일리 서식이 없어 넘기지 못했습니다`); return; }
+    const w = ws[pi] || {};
+    let r = -1; for (let q = 0; q < 9; q++) if (!w['c' + q] && !rowStrokes(pg[pi], q).length) { r = q; break; }
+    if (r < 0) { flashStat(`${dt.getMonth() + 1}/${dt.getDate()} 할 일 칸이 꽉 찼습니다`); return; }
+    const dy = DAILY_TODO_Y(r) - DAILY_TODO_Y(n);
+    pg[pi].push(...from.map(s => tStroke(s, 1, 0, 0, 0, dy)));
+    while (ws.length < pg.length) ws.push({});
+    await idb.put('notes', summarize({d: to, pages: pg, ps, ws, t: t?.t || '', u: Date.now(), synced: false, fid: t?.fid}));
+    if (cur !== d) return;
+    pushUndo(i); wstate[i] = {...(wstate[i] || {}), ['c' + n]: 2}; redrawPage(i); changed(); syncSoon(1500);
+    flashStat(`${dt.getMonth() + 1}/${dt.getDate()} 할 일 ${r + 1}번째 줄로 넘겼습니다`);
+  } finally { migrating = false; }
+}
 const ctlAt = (i, [x, y]) => (pageCtls[i] || []).find(c => x >= c.x0 && x < c.x1 && y >= c.y0 && y < c.y1);   // 오른쪽·아래 경계는 제외 → 붙어 있는 칸이 겹치지 않음
 // 칸 누르기: chk 켜기/끄기 · one 하나 고르기(같은 걸 다시 누르면 해제) · cnt n번째까지 채우기(같은 칸 다시 누르면 하나 줄임) · row 한 줄 전체 채우기/비우기
 function useCtl(i, c) {
   if (!ready || !pages[i]) return;
+  if (c.kind === 'mig') { migrateRow(i, c.v); return; }
   pushUndo(i);
   const s = wstate[i] = {...(wstate[i] || {})}, put = (id, v) => { if (v) s[id] = v; else delete s[id]; };
   if (c.kind === 'chk') put(c.id, s[c.id] ? 0 : 1);
@@ -1474,7 +1537,7 @@ $('memo').addEventListener('input', changed);
 
 /* ================= 플래너 양식 (날짜 자동 인쇄) ================= */
 const DOW = '일월화수목금토', DOW_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * k}px "IBM Plex Sans KR", system-ui, sans-serif`; }
+function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * FS() * k}px ${PF()}`; }
 /* 플래너 양식 디자인 원칙 (굿노트 마켓 인기 플래너 참고)
    - 머리말: 큰 날짜 숫자 + 이탤릭 세리프 월 이름 + 작은 보조 글, 오른쪽 미니 달력, 아래 물결 구분선
    - 칸: 연한 색 띠에 제목을 넣은 둥근 상자, 아주 얇은 선, 작은 글씨는 자간을 넓혀 차분하게
@@ -1486,6 +1549,22 @@ function applyAccent() {   // 플래너 포인트 색을 달력·주·로드맵 
   document.documentElement.style.setProperty('--acc', `light-dark(${h}, rgb(${lite.join(',')}))`);
 }
 applyAccent();
+/* 글꼴: 앱 화면과 플래너 서식 글씨에 함께 적용 (영문 큰 숫자·제목은 Playfair 유지) */
+const FONTS = {plex: ['기본', '"IBM Plex Sans KR"', 1], gowun: ['고운돋움', '"Gowun Dodum"', 1], myeongjo: ['나눔명조', '"Nanum Myeongjo"', 1], batang: ['고운바탕', '"Gowun Batang"', 1], pen: ['나눔펜 손글씨', '"Nanum Pen Script"', 1.3]};
+let fontKey = FONTS[ls.get('font')] ? ls.get('font') : 'plex';
+const PF = () => `${FONTS[fontKey][1]}, "IBM Plex Sans KR", system-ui, sans-serif`, FS = () => FONTS[fontKey][2];
+function applyFont(redraw) {
+  const r = document.documentElement.style;
+  r.setProperty('--uf', `${FONTS[fontKey][1]}, "IBM Plex Sans KR"`);
+  if (fontKey === 'plex') r.removeProperty('--tf'); else r.setProperty('--tf', 'var(--uf)');
+  document.body.classList.toggle('fpen', fontKey === 'pen');
+  if (redraw) document.fonts?.load(`400 20px ${FONTS[fontKey][1]}`, '가나다').catch(() => {}).then(() => { if (cur) sizeSheets(); else refreshView(); });
+}
+applyFont(fontKey !== 'plex');
+function renderFontPick() {
+  $('fontPick').innerHTML = Object.entries(FONTS).map(([k, [name, fam]]) => `<button role="radio" aria-checked="${k === fontKey}" class="${k === fontKey ? 'on' : ''}" data-f="${k}" style="font-family:${fam.replace(/"/g, "'")}, 'IBM Plex Sans KR'"><b>${name}</b><span>오늘의 할 일 · 12월 4일</span></button>`).join('');
+}
+$('fontPick').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; fontKey = b.dataset.f; ls.set('font', fontKey); applyFont(true); renderFontPick(); });
 /* 달력 디자인: 고른 스타일을 body[data-cal]로 — 실제 모양은 index.html의 body[data-cal=…] CSS */
 const CAL_STYLES = {classic: ['클래식', '세리프 숫자 · 색 띠 머리'], minimal: ['미니멀', '가는 선 · 여백 · 점 일정'], paper: ['종이 노트', '크림 종이 · 손글씨 · 점선'], modern: ['모던 카드', '둥근 카드 · 굵은 숫자']};
 let calStyle = CAL_STYLES[ls.get('calStyle')] ? ls.get('calStyle') : 'classic';
@@ -1510,7 +1589,7 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   const hl = (y, x0, x1, w = lw, c = soft, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x0 * k, y * k); ctx.lineTo(x1 * k, y * k); ctx.stroke(); ctx.setLineDash([]); };
   const vl = (x, y0, y1, w = lw, c = soft, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); ctx.setLineDash([]); };
   const text = (s, x, y, px, o = {}) => {
-    ctx.font = o.serif ? `${o.italic ? 'italic ' : ''}${o.bold ? 700 : 400} ${px * k}px ${SERIF}` : `${o.bold ? 600 : 400} ${px * k}px "IBM Plex Sans KR", system-ui, sans-serif`;
+    ctx.font = o.serif ? `${o.italic ? 'italic ' : ''}${o.bold ? 700 : 400} ${px * k}px ${SERIF}` : `${o.bold ? 600 : 400} ${px * FS() * k}px ${PF()}`;
     ctx.fillStyle = o.color || txt; ctx.globalAlpha = o.alpha ?? .8; ctx.textAlign = o.align || 'left';
     if ('letterSpacing' in ctx) ctx.letterSpacing = (o.track || 0) * k + 'px';
     ctx.fillText(s, x * k, y * k); const w = ctx.measureText(s).width / k;
@@ -1534,9 +1613,10 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     rbox(x, top, s, s, 5, on ? accent : inkLine, on ? acc(dark ? .2 : .12) : null, lw * 1.1);
     if (!id) return;
     ctl(id, x - 12, top - 10, x + s + 12, top + s + 10);
-    if (on) { tick(x, top, s); if (strike) strikeLine(...strike); }
+    if (on === 2) { ctx.save(); ctx.strokeStyle = accent; ctx.lineWidth = Math.max(1.5, 2.2 * k); ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo((x + s * .32) * k, (top + s * .22) * k); ctx.lineTo((x + s * .72) * k, (top + s * .5) * k); ctx.lineTo((x + s * .32) * k, (top + s * .78) * k); ctx.stroke(); ctx.restore(); }   // 넘김 '>'
+    else if (on) { tick(x, top, s); if (strike) strikeLine(...strike); }
   };
-  const doneCount = re => Object.keys(st).filter(id => re.test(id) && st[id]).length;
+  const doneCount = re => Object.keys(st).filter(id => re.test(id) && st[id] === 1).length;   // 넘긴 할 일(2)은 완료로 세지 않음
   const doneLabel = re => { const n = doneCount(re); return n ? `${n}개 완료` : ''; };
   const hm = min => `${Math.floor(min / 60) ? Math.floor(min / 60) + '시간 ' : ''}${min % 60 ? min % 60 + '분' : ''}`.trim();
   // 시간표 칸 채우기: rows×6칸(10분), 시각 숫자를 누르면 그 시간 6칸 전체
@@ -1638,7 +1718,10 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
       ctl('p' + n, 40, yy - 26, 90, yy + 14); if (on) strikeLine(96, 456, yy - 8);
     }
     y = panel(40, 506, 440, 470, '할 일', doneLabel(/^c\d+$/));
-    for (let n = 0; n < 9; n++) { const yy = y + 44 + n * 47; check(58, yy, 20, 'c' + n, [94, 456, yy - 8]); hl(yy + 6, 90, 460); }
+    for (let n = 0; n < 9; n++) {
+      const yy = y + 44 + n * 47; check(58, yy, 20, 'c' + n, [94, 448, yy - 8]); hl(yy + 6, 90, 448);
+      if (d && kindOf(d) === 'day' && st['c' + n] !== 1) { text(st['c' + n] === 2 ? '›' : '→', 466, yy - 2, 15, {align: 'center', bold: true, color: accent, alpha: st['c' + n] === 2 ? .35 : .55}); ctl('mv' + n, 452, yy - 30, 482, yy + 12, 'mig', n); }   // 내일로 넘기기
+    }
     y = panel(40, 994, 440, 366, '메모');
     dots(62, y + 26, 460, 1342, 28);
     // 오른쪽: 타임 트래커 (06~23시, 10분 칸)
@@ -1786,7 +1869,9 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
       const yy = y + 46 + r * rh; if (r) hl(yy, 40, W - 40);
       let cnt = 0;
       for (let n = 0; n < days; n++) { const id = `h${r}_${n}`, on = st[id]; if (on) cnt++; circle(gx + n * cw + cw / 2, yy + rh / 2, Math.min(7.5, cw * .32), on ? accent : soft, on ? accent : null, lw); ctl(id, gx + n * cw, yy, gx + (n + 1) * cw, yy + rh); }
-      if (cnt) text(`${cnt}/${days}`, gx - 8, yy + rh - 8, 11, {align: 'right', bold: true, color: accent, alpha: 1});   // 이번 달 달성 횟수
+      let end = todayInMonth > 0 ? todayInMonth : days; if (!st[`h${r}_${end - 1}`]) end--;   // 오늘 아직 안 했으면 어제까지로 연속 계산
+      let streak = 0; while (end - 1 - streak >= 0 && st[`h${r}_${end - 1 - streak}`]) streak++;
+      if (cnt) text(`${cnt}/${days}${streak >= 2 ? ` · 연속 ${streak}일` : ''}`, gx - 8, yy + rh - 8, 11, {align: 'right', bold: true, color: accent, alpha: 1});   // 이번 달 달성 횟수 · 지금 이어지는 연속 일수
     }
     const by = y + 46 + rows * rh + 24;
     const cy = panel(40, by, W - 80, H - 40 - by, '이번 달 돌아보기');
@@ -1850,31 +1935,34 @@ $('stampBtn').onclick = () => { if (stampSel >= 0 && flyPanel === 'stamp') { sta
 $('stampBar').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; stampSel = +b.dataset.s; erasing = false; lassoOn = false; selClear(); renderStampBar(); penUI(); });
 
 /* ================= 주간 보기 ================= */
-let viewMode = ['month', 'week', 'road'].includes(ls.get('viewMode')) ? ls.get('viewMode') : 'month';
+let viewMode = ['month', 'week', 'road', 'year'].includes(ls.get('viewMode')) ? ls.get('viewMode') : 'month';
+let yearV = new Date().getFullYear(), yearMode = ['mood', 'weather', 'ink', 'water'].includes(ls.get('yearMode')) ? ls.get('yearMode') : 'mood';
 let wk = (() => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t; })();
 let roadYear = new Date().getFullYear();
 function setView(v) {
   viewMode = v; ls.set('viewMode', v);
   document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  $('monthView').hidden = v !== 'month'; $('weekView').hidden = v !== 'week'; $('roadView').hidden = v !== 'road';
+  $('monthView').hidden = v !== 'month'; $('weekView').hidden = v !== 'week'; $('roadView').hidden = v !== 'road'; $('yearView').hidden = v !== 'year';
   refreshView();
 }
 function refreshView() {
   if (viewMode === 'month') { renderCal(); }
   else if (viewMode === 'week') { const mid = new Date(wk); mid.setDate(wk.getDate() + 3); if (monthKey(mid) !== monthKey(view)) { view = new Date(mid.getFullYear(), mid.getMonth(), 1); loadIndex(); loadEvents(); } renderWeek(); }
+  else if (viewMode === 'year') renderYear();
   else renderRoad();
 }
 $('viewSeg').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setView(b.dataset.v); });
 function shiftView(dir) {
   if (viewMode === 'month') { view.setMonth(view.getMonth() + dir); monthChanged(); }
   else if (viewMode === 'week') { wk.setDate(wk.getDate() + 7 * dir); refreshView(); }
+  else if (viewMode === 'year') { yearV += dir; renderYear(); }
   else { roadYear += dir; renderRoad(); }
 }
 $('prev').onclick = () => shiftView(-1);
 $('next').onclick = () => shiftView(1);
 $('today').onclick = () => {
   const t = new Date(); t.setHours(0, 0, 0, 0);
-  view = new Date(t.getFullYear(), t.getMonth(), 1); wk = new Date(t); wk.setDate(t.getDate() - ((t.getDay() + 6) % 7)); roadYear = t.getFullYear();
+  view = new Date(t.getFullYear(), t.getMonth(), 1); wk = new Date(t); wk.setDate(t.getDate() - ((t.getDay() + 6) % 7)); roadYear = t.getFullYear(); yearV = t.getFullYear();
   if (viewMode === 'month') monthChanged(); else refreshView();
 };
 let weekReq = 0;
@@ -1892,7 +1980,7 @@ async function renderWeek() {
   $('weekGrid').innerHTML = days.map(d => {
     const k = ymd(d), n = nmap.get(k), evs = byDay[k] || [], lines = (n?.t || '').trim().split('\n').filter(Boolean).slice(0, 4);
     return `<div class="wday${k === today ? ' today' : ''}${d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : ''}" tabindex="0" data-d="${k}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일">
-      <div class="wh"><span class="wd">${DOW_EN[d.getDay()]} · ${DOW[d.getDay()]}</span><b class="wn">${d.getDate()}</b><span class="wmo">${d.getMonth()+1}월${k === today ? ' · 오늘' : ''}</span></div>
+      <div class="wh"><span class="wd">${DOW_EN[d.getDay()]} · ${DOW[d.getDay()]}</span><b class="wn">${d.getDate()}</b><span class="wmo">${d.getMonth()+1}월${k === today ? ' · 오늘' : ''}</span>${sumHtml(daySum(n), true)}</div>
       <div class="wb">${evs.slice(0, 5).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')}${evs.length > 5 ? `<div class="more">+${evs.length - 5}개</div>` : ''}
       ${lines.map(l => `<div class="wm">${esc(l)}</div>`).join('')}
       ${n?.i ? '<canvas class="wthumb"></canvas>' : ''}</div>
@@ -1911,6 +1999,42 @@ async function renderWeek() {
 }
 $('weekGrid').addEventListener('click', e => { const c = e.target.closest('.wday'); if (c) openNote(c.dataset.d); });
 $('weekGrid').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('.wday'); if (c) openNote(c.dataset.d); } });
+
+/* ================= 연간 보기 (Year in Pixels: 하루 = 한 칸, 기분·날씨·기록·물로 색칠) ================= */
+let yearReq = 0;
+async function renderYear() {
+  const my = ++yearReq, y = yearV;
+  const ns = await idb.range('notes', `${y}-01-01`, `${y}-12-31`).catch(() => []);
+  if (my !== yearReq || viewMode !== 'year') return;
+  const m = new Map(ns.map(n => [n.d, n])), today = ymd(new Date());
+  let rec = 0; const tally = [0, 0, 0, 0, 0];
+  const cellOf = k => {
+    const n = m.get(k), s = daySum(n), strokes = n ? n.pages.reduce((a, p) => a + p.length, 0) : 0;
+    let bg = '', lab = '';
+    if (yearMode === 'mood' && s?.md) { bg = MOOD_COL[s.md - 1]; lab = '기분 ' + MD_NAME[s.md - 1]; tally[s.md - 1]++; }
+    else if (yearMode === 'weather' && s?.wx) { bg = WX_COL[s.wx - 1]; lab = '날씨 ' + WX_NAME[s.wx - 1]; tally[s.wx - 1]++; }
+    else if (yearMode === 'water' && s?.wa) { bg = `color-mix(in srgb, #4f8fd0 ${Math.round(20 + 80 * Math.min(1, s.wa / 8))}%, transparent)`; lab = `물 ${s.wa * 250}ml`; tally[Math.min(4, Math.floor((s.wa - 1) / 2))]++; }
+    else if (yearMode === 'ink' && n && (n.i || n.p)) { const lv = strokes > 60 ? 4 : strokes > 20 ? 3 : strokes > 5 ? 2 : 1; bg = `color-mix(in srgb, var(--acc) ${[0, 30, 55, 78, 100][lv]}%, transparent)`; lab = `기록 있음 (획 ${strokes}개${n.p ? ', 글 메모' : ''})`; tally[lv - 1]++; }
+    if (bg) rec++;
+    return `<div class="yc${k === today ? ' today' : ''}" role="button" tabindex="0" data-d="${k}" style="${bg ? 'background:' + bg : ''}" aria-label="${+k.slice(5, 7)}월 ${+k.slice(8)}일${lab ? ', ' + lab : ''}" title="${+k.slice(5, 7)}월 ${+k.slice(8)}일${lab ? ' · ' + lab : ''}"></div>`;
+  };
+  let h = '<span></span>' + Array.from({length: 12}, (_, i) => `<span class="yh">${i + 1}<small>월</small></span>`).join('');
+  for (let dd = 1; dd <= 31; dd++) {
+    h += `<span class="yl">${dd}</span>`;
+    for (let mo = 0; mo < 12; mo++) h += dd <= new Date(y, mo + 1, 0).getDate() ? cellOf(`${y}-${pad(mo + 1)}-${pad(dd)}`) : '<div class="yc x" aria-hidden="true"></div>';
+  }
+  $('yearGrid').innerHTML = h;
+  const leg = yearMode === 'mood' ? MD_NAME.map((t, i) => [MOOD_COL[i], t]) : yearMode === 'weather' ? WX_NAME.map((t, i) => [WX_COL[i], t])
+    : yearMode === 'water' ? ['1~2칸', '3~4칸', '5~6칸', '7~8칸'].map((t, i) => [`color-mix(in srgb, #4f8fd0 ${[30, 50, 75, 100][i]}%, transparent)`, t])
+    : ['조금', '보통', '많이', '아주 많이'].map((t, i) => [`color-mix(in srgb, var(--acc) ${[30, 55, 78, 100][i]}%, transparent)`, t]);
+  $('yearLegend').innerHTML = leg.map(([c, t], i) => `<span><i style="background:${c}"></i>${t}${tally[i] ? ` <b>${tally[i]}</b>` : ''}</span>`).join('');
+  $('yearInfo').textContent = rec ? `${rec}일 기록` : (yearMode === 'ink' ? '아직 기록이 없습니다' : '데일리·일기 서식에서 날씨·기분·물을 고르면 여기에 칠해집니다');
+  document.querySelectorAll('#yearMode button').forEach(b => b.classList.toggle('on', b.dataset.ym === yearMode));
+  setTitle(y, 'Year in Pixels', `${y} · ${({mood: '기분', weather: '날씨', ink: '기록', water: '물'})[yearMode]}`, `${y}년 연간 보기`);
+}
+$('yearGrid').addEventListener('click', e => { const c = e.target.closest('.yc[data-d]'); if (c) openNote(c.dataset.d); });
+$('yearGrid').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('.yc[data-d]'); if (c) openNote(c.dataset.d); } });
+$('yearMode').addEventListener('click', e => { const b = e.target.closest('button[data-ym]'); if (!b) return; yearMode = b.dataset.ym; ls.set('yearMode', yearMode); renderYear(); });
 
 /* ================= 메모 검색 ================= */
 let searchTimer = null;
@@ -2169,7 +2293,7 @@ function openSettings() {
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
-  renderStylePicker(); renderInputMode();
+  renderStylePicker(); renderInputMode(); renderFontPick();
   if (!$('settings').open) $('settings').showModal();
 }
 function renderInputMode() {
