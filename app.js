@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -252,16 +252,20 @@ function focusDay(k) {
   if (t === 'month' || t === 'habit') return monthKey(now) === monthKey(dt) ? now : dt;
   return now;
 }
+function setTitle(num, en, ko, aria) {   // 큰 세리프 숫자 + 기울인 영문 + 자간 넓은 작은 글씨
+  const t = $('mLabel'); t.classList.add('big'); t.setAttribute('aria-label', aria);
+  t.innerHTML = `<span class="tn" aria-hidden="true">${num}</span><span class="ts" aria-hidden="true"><span class="te">${en}</span><span class="tk">${ko}</span></span>`;
+}
 function renderCal() {
   if (viewMode !== 'month') { if (viewMode === 'week' && !cur) renderWeek(); return; }
-  $('mLabel').textContent = `${view.getFullYear()}년 ${view.getMonth()+1}월`;
+  setTitle(pad(view.getMonth()+1), MONTHS_EN[view.getMonth()], `${view.getFullYear()} · ${view.getMonth()+1}월`, `${view.getFullYear()}년 ${view.getMonth()+1}월`);
   const start = new Date(view); start.setDate(1 - view.getDay());
   const t = ymd(new Date()); let h = '';
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const k = ymd(d), evs = byDay[k] || [], inMonth = d.getMonth() === view.getMonth(), ix = inMonth ? index[k] : null;
-    const cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 ? 'sun' : '', k === t ? 'today' : ''].join(' ');
-    h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>`
+    const cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : '', k === t ? 'today' : ''].join(' ');
+    h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너" aria-label="${isoWeekNum(d)}주차 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>`
       + evs.slice(0, 3).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')
       + (evs.length > 3 ? `<div class="more">+${evs.length - 3}개</div>` : '')
       + (ix && ix.p ? `<div class="prev">${esc(ix.p)}</div>` : '') + '</div>';
@@ -715,7 +719,7 @@ function setPaper(i, v) {
 function openPaperDlg(i) { paperTarget = i; renderPaperDlg(); $('paperDlg').showModal(); }
 $('pdGroups').addEventListener('click', e => { const b = e.target.closest('[data-ptype]'); if (b && ready) setPaper(paperTarget, paperVal(b.dataset.ptype, pcolor(papers[paperTarget]))); });
 $('pdColors').addEventListener('click', e => { const b = e.target.closest('[data-pcolor]'); if (b && ready) setPaper(paperTarget, paperVal(ptype(papers[paperTarget]), b.dataset.pcolor)); });
-$('pdThemes').addEventListener('click', e => { const b = e.target.closest('[data-ptheme]'); if (!b) return; ptheme = b.dataset.ptheme; ls.set('ptheme', ptheme); if (cur) sizeSheets(); renderPaperDlg(); });
+$('pdThemes').addEventListener('click', e => { const b = e.target.closest('[data-ptheme]'); if (!b) return; ptheme = b.dataset.ptheme; ls.set('ptheme', ptheme); applyAccent(); if (cur) sizeSheets(); else refreshView(); renderPaperDlg(); });
 // 양식 글꼴(세리프)이 늦게 받아지면 다시 그림
 document.fonts?.load && Promise.all(['700 40px "Playfair Display"', 'italic 400 30px "Playfair Display"', '700 40px "Nanum Myeongjo"'].map(f => document.fonts.load(f, f.includes('Nanum') ? '가나다' : 'Ab1'))).then(() => { if (cur) sizeSheets(); }).catch(() => {});
 $('pdAll').onclick = () => { if (!ready) return; const v = papers[paperTarget], vt = ptype(v), vc = pcolor(v);
@@ -1273,7 +1277,7 @@ $('lasso').onclick = () => setLasso(!lassoOn);
 $('memo').addEventListener('input', changed);
 
 /* ================= 플래너 양식 (날짜 자동 인쇄) ================= */
-const DOW = '일월화수목금토';
+const DOW = '일월화수목금토', DOW_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * k}px "IBM Plex Sans KR", system-ui, sans-serif`; }
 /* 플래너 양식 디자인 원칙 (굿노트 마켓 인기 플래너 참고)
    - 머리말: 큰 날짜 숫자 + 이탤릭 세리프 월 이름 + 작은 보조 글, 오른쪽 미니 달력, 아래 물결 구분선
@@ -1281,6 +1285,22 @@ function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * k}
    - 색: 포인트 색 하나(테마)와 그 옅은 색만 */
 const PTHEMES = {navy: ['네이비', '#3d4f73'], sage: ['세이지', '#5c7a63'], mocha: ['모카', '#8a6a55'], rose: ['로즈', '#a35d6c'], ink: ['먹색', '#44464b']};
 let ptheme = PTHEMES[ls.get('ptheme')] ? ls.get('ptheme') : 'navy';
+function applyAccent() {   // 플래너 포인트 색을 달력·주·로드맵 화면에도 씀 (다크는 밝게 섞음)
+  const h = PTHEMES[ptheme][1], n = parseInt(h.slice(1), 16), lite = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * .5));
+  document.documentElement.style.setProperty('--acc', `light-dark(${h}, rgb(${lite.join(',')}))`);
+}
+applyAccent();
+/* 달력 디자인: 고른 스타일을 body[data-cal]로 — 실제 모양은 index.html의 body[data-cal=…] CSS */
+const CAL_STYLES = {classic: ['클래식', '세리프 숫자 · 색 띠 머리'], minimal: ['미니멀', '가는 선 · 여백 · 점 일정'], paper: ['종이 노트', '크림 종이 · 손글씨 · 점선'], modern: ['모던 카드', '둥근 카드 · 굵은 숫자']};
+let calStyle = CAL_STYLES[ls.get('calStyle')] ? ls.get('calStyle') : 'classic';
+document.body.dataset.cal = calStyle;
+function renderStylePicker() {
+  const pv = s => `<div class="pv pv-${s}" aria-hidden="true">${['일', '월', '화', '수'].map(x => `<i>${x}</i>`).join('')}${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<i${n === 6 ? ' class="t"' : ''}>${n === 6 ? '' : n}</i>`).join('')}</div>`;
+  $('calStyles').innerHTML = Object.entries(CAL_STYLES).map(([k, [name, desc]]) => `<button role="radio" aria-checked="${k === calStyle}" class="${k === calStyle ? 'on' : ''}" data-cs="${k}">${pv(k)}<b>${name}</b><small>${desc}</small></button>`).join('');
+  $('calAccents').innerHTML = Object.entries(PTHEMES).map(([k, [name, col]]) => `<button role="radio" aria-checked="${k === ptheme}" class="${k === ptheme ? 'on' : ''}" data-pt="${k}" title="${name}" aria-label="포인트 색 ${name}"><b style="background:${col}"></b></button>`).join('');
+}
+$('calStyles').addEventListener('click', e => { const b = e.target.closest('[data-cs]'); if (!b) return; calStyle = b.dataset.cs; ls.set('calStyle', calStyle); document.body.dataset.cal = calStyle; renderStylePicker(); refreshView(); });
+$('calAccents').addEventListener('click', e => { const b = e.target.closest('[data-pt]'); if (!b) return; ptheme = b.dataset.pt; ls.set('ptheme', ptheme); applyAccent(); renderStylePicker(); if (cur) sizeSheets(); else refreshView(); });
 const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   const lw = Math.max(1, k), dark = txt !== '#16181c';
@@ -1619,26 +1639,27 @@ let weekReq = 0;
 async function renderWeek() {
   const my = ++weekReq, days = Array.from({length: 7}, (_, i) => { const d = new Date(wk); d.setDate(wk.getDate() + i); return d; });
   const end = days[6];
-  $('mLabel').textContent = `${wk.getMonth()+1}월 ${wk.getDate()}일 – ${end.getMonth() !== wk.getMonth() ? end.getMonth()+1 + '월 ' : ''}${end.getDate()}일`;
+  const range = `${wk.getMonth()+1}월 ${wk.getDate()}일 – ${end.getMonth() !== wk.getMonth() ? end.getMonth()+1 + '월 ' : ''}${end.getDate()}일`;
+  setTitle(pad(isoWeekNum(wk)), 'Week', `${end.getFullYear()} · ${range}`, `${end.getFullYear()}년 ${isoWeekNum(wk)}주차, ${range}`);
   const notes = await idb.range('notes', ymd(wk), ymd(end)).catch(() => []);
   if (my !== weekReq) return;
   const nmap = new Map(notes.map(n => [n.d, n])), today = ymd(new Date());
   const items = (await roadItems()).filter(it => it.start <= ymd(end) && it.end >= ymd(wk));
   if (my !== weekReq) return;
-  $('weekRoad').innerHTML = items.length ? '<span class="wrl">진행 중 로드맵</span>' + items.map(it => `<span class="wrc" style="--c:${esc(it.color)}">${esc(it.title)} · ${+it.prog || 0}%</span>`).join('') : '';
+  $('weekRoad').innerHTML = items.length ? '<span class="wrl">이번 주 로드맵</span>' + items.map(it => { const p = Math.min(100, +it.prog || 0); return `<span class="wrc" style="--c:${esc(it.color)}"><i></i>${esc(it.title)}<em><s style="width:${p}%"></s></em><b>${p}%</b></span>`; }).join('') : '';
   $('weekGrid').innerHTML = days.map(d => {
     const k = ymd(d), n = nmap.get(k), evs = byDay[k] || [], lines = (n?.t || '').trim().split('\n').filter(Boolean).slice(0, 4);
-    return `<div class="wday${k === today ? ' today' : ''}${d.getDay() === 0 ? ' sun' : ''}" tabindex="0" data-d="${k}">
-      <div class="wh"><b>${DOW[d.getDay()]}</b><span>${d.getMonth()+1}.${d.getDate()}</span></div>
-      ${evs.slice(0, 5).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')}${evs.length > 5 ? `<div class="more">+${evs.length - 5}개</div>` : ''}
+    return `<div class="wday${k === today ? ' today' : ''}${d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : ''}" tabindex="0" data-d="${k}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일">
+      <div class="wh"><span class="wd">${DOW_EN[d.getDay()]} · ${DOW[d.getDay()]}</span><b class="wn">${d.getDate()}</b><span class="wmo">${d.getMonth()+1}월${k === today ? ' · 오늘' : ''}</span></div>
+      <div class="wb">${evs.slice(0, 5).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')}${evs.length > 5 ? `<div class="more">+${evs.length - 5}개</div>` : ''}
       ${lines.map(l => `<div class="wm">${esc(l)}</div>`).join('')}
-      ${n?.i ? '<canvas class="wthumb"></canvas>' : ''}
+      ${n?.i ? '<canvas class="wthumb"></canvas>' : ''}</div>
     </div>`;
   }).join('');
   $('weekGrid').querySelectorAll('.wday').forEach(el => {
     const c = el.querySelector('canvas.wthumb'); if (!c) return;
     const n = nmap.get(el.dataset.d), pi = n.pages.findIndex(p => p.length); if (pi < 0) return;
-    const w = Math.min(el.clientWidth - 16, 220) || 120, k = w / W, dp = Math.min(window.devicePixelRatio || 1, 2), crop = 0.55;
+    const w = Math.min(el.querySelector('.wb').clientWidth - 20, 220) || 120, k = w / W, dp = Math.min(window.devicePixelRatio || 1, 2), crop = 0.55;
     c.width = w * dp; c.height = H * crop * k * dp; c.style.width = w + 'px'; c.style.height = (H * crop * k) + 'px';
     const ctx = c.getContext('2d'), paper = n.ps?.[pi] || 'lined', look = paperLook(paper);
     ctx.fillStyle = look.bg; ctx.fillRect(0, 0, c.width, c.height);
@@ -1684,17 +1705,22 @@ async function saveRoad(items) {
   await idb.put('kv', roadCache, 'roadmap'); syncSoon(1500);
 }
 async function renderRoad() {
-  $('mLabel').textContent = `${roadYear}년 로드맵`;
+  
   const y0 = new Date(roadYear, 0, 1), y1 = new Date(roadYear + 1, 0, 1), span = y1 - y0;
   const pos = s => Math.min(1, Math.max(0, (parse(s) - y0) / span));
   const items = (await roadItems()).filter(it => it.start < `${roadYear + 1}-01-01` && it.end >= `${roadYear}-01-01`).sort((a, b) => a.start.localeCompare(b.start));
-  const months = Array.from({length: 12}, (_, i) => `<span>${i + 1}월</span>`).join('');
-  const t = new Date(), tp = t.getFullYear() === roadYear ? (t - y0) / span : -1;
-  $('roadGrid').innerHTML = `<div class="rtitles"><div class="rh"></div>${items.map(it => `<button class="rt" data-id="${esc(it.id)}">${esc(it.title)}</button>`).join('')}</div>
-    <div class="rtracks"><div class="rh rmonths">${months}</div>
-    ${items.map(it => { const a = pos(it.start), b = Math.max(pos(addDays(it.end, 1)), a + 0.004), ms = it.start === it.end;
-      return `<div class="rtrack"><button class="rbar${ms ? ' ms' : ''}" data-id="${esc(it.id)}" style="left:${(a * 100).toFixed(2)}%;width:${((b - a) * 100).toFixed(2)}%;--c:${esc(it.color)}" title="${esc(it.title)} ${esc(it.start)} ~ ${esc(it.end)} · ${+it.prog || 0}%"><i style="width:${Math.min(100, +it.prog || 0)}%"></i><span>${ms ? '' : (+it.prog || 0) + '%'}</span></button></div>`; }).join('')}
-    ${tp >= 0 ? `<div class="rtoday" style="left:${(tp * 100).toFixed(2)}%"></div>` : ''}</div>`;
+  if (viewMode !== 'road') return;   // 기다리는 사이 다른 보기로 바뀌었으면 제목을 덮어쓰지 않음
+  const t = new Date(), thisYear = t.getFullYear() === roadYear, tp = thisYear ? (t - y0) / span : -1;
+  const done = items.filter(it => +it.prog >= 100).length;
+  setTitle(roadYear, 'Roadmap', items.length ? `항목 ${items.length}개 · 완료 ${done}개` : '한 해의 목표와 프로젝트', `${roadYear}년 로드맵`);
+  const md = s => `${+s.slice(5, 7)}.${+s.slice(8, 10)}`;
+  const quarters = [1, 2, 3, 4].map(q => `<span>Q${q}</span>`).join('');
+  const months = Array.from({length: 12}, (_, i) => `<span${thisYear && i === t.getMonth() ? ' class="on"' : ''}>${MONTHS_EN[i].slice(0, 3)}</span>`).join('');
+  $('roadGrid').innerHTML = `<div class="rtitles"><div class="rh"><span>항목</span></div>${items.map(it => `<button class="rt" data-id="${esc(it.id)}" style="--c:${esc(it.color)}"><i></i><span><b>${esc(it.title)}</b><small>${it.start === it.end ? '◆ ' + md(it.start) : md(it.start) + ' – ' + md(it.end)}</small></span></button>`).join('')}</div>
+    <div class="rtracks">${thisYear ? `<div class="rcur" style="left:${(t.getMonth() / 12 * 100).toFixed(3)}%"></div>` : ''}<div class="rh"><div class="rq">${quarters}</div><div class="rmonths">${months}</div></div>
+    ${items.map(it => { const a = pos(it.start), b = Math.max(pos(addDays(it.end, 1)), a + 0.004), ms = it.start === it.end, p = Math.min(100, +it.prog || 0);
+      return `<div class="rtrack"><button class="rbar${ms ? ' ms' : ''}${p >= 100 ? ' done' : ''}" data-id="${esc(it.id)}" style="left:${(a * 100).toFixed(2)}%;width:${((b - a) * 100).toFixed(2)}%;--c:${esc(it.color)}" title="${esc(it.title)} ${esc(it.start)} ~ ${esc(it.end)} · ${p}%" aria-label="${esc(it.title)} ${p}%"><i style="width:${p}%"></i><span>${ms ? '' : (b - a > 0.09 ? esc(it.title) + ' · ' : '') + p + '%'}</span></button></div>`; }).join('')}
+    ${tp >= 0 ? `<div class="rtoday" style="left:${(tp * 100).toFixed(2)}%"><b>오늘</b></div>` : ''}</div>`;
   $('roadEmpty').hidden = items.length > 0;
 }
 $('roadGrid').addEventListener('click', async e => { const b = e.target.closest('[data-id]'); if (!b) return; const it = (await roadItems()).find(x => x.id === b.dataset.id); if (it) editRoad(it); });
@@ -1900,6 +1926,7 @@ function openSettings() {
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
+  renderStylePicker();
   if (!$('settings').open) $('settings').showModal();
 }
 $('openSet').onclick = openSettings;

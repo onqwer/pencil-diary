@@ -243,6 +243,214 @@ dialog section strong{font-size:15px}
 @media(max-width:900px){.week{grid-template-columns:1fr}.wday{min-height:0}}
 @media(max-width:820px){.note{grid-template-columns:1fr}.side{order:2}}
 @media(max-width:600px){.title{font-size:24px}.grid{grid-auto-rows:minmax(72px,1fr)}.ev{font-size:11px;padding:0 4px}.prev{display:none}.cell{padding:4px}}
+/* ===== 달력 화면 다듬기 (Baseline UI 월간 · 종이 주간 플래너 · 간트 타임라인 참고) ===== */
+:root{--acc:light-dark(#3d4f73,#9ea7b9);--acc-t:color-mix(in srgb,var(--acc) 8%,transparent);--acc-m:color-mix(in srgb,var(--acc) 16%,transparent);--acc-l:color-mix(in srgb,var(--acc) 35%,transparent)}
+.title.big{display:flex;align-items:center;gap:12px;margin-right:12px}
+.title .tn{font:400 clamp(40px,5vw,54px)/.85 "Playfair Display",Georgia,serif;font-feature-settings:"lnum";color:var(--acc);letter-spacing:-.02em}
+.title .ts{display:flex;flex-direction:column;gap:4px}
+.title .te{font:italic 400 clamp(19px,2.3vw,25px)/1 "Playfair Display",Georgia,serif;color:var(--ink);letter-spacing:0}
+.title .tk{font:600 11px/1.2 "IBM Plex Sans KR",sans-serif;letter-spacing:.18em;color:var(--mut);white-space:nowrap}
+/* 월 */
+#monthView{margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+.dow{background:var(--acc-t);border-bottom:1px solid var(--acc-l)}
+.dow div{font-size:11px;font-weight:600;letter-spacing:.24em;color:var(--acc);padding:10px 10px 9px}
+.dow div:first-child{color:var(--sun)}
+.grid{border:0}
+.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 7px;gap:3px}
+.cell:nth-child(7n){border-right:0}.cell:nth-last-child(-n+7){border-bottom:0}
+.cell:hover{background:var(--acc-t)}
+.cell.out{opacity:1;background:light-dark(#fafbfc,#15181b)}
+.cell.out .n span,.cell.out .ev{opacity:.4}
+.cell .n{font:500 14px/1 "IBM Plex Sans KR",sans-serif;font-variant-numeric:tabular-nums;min-height:26px;gap:4px}
+.cell .n span{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:999px;padding:0 4px;margin-left:-4px}
+.cell.sat .n span{color:var(--acc)}
+.cell.today{background:var(--acc-t)}
+.cell.today .n span{background:var(--acc);color:var(--paper);padding:0 4px;font-weight:700}
+.cell .wk{min-height:18px;line-height:16px;padding:0 6px;font-size:10px;letter-spacing:.1em;background:none;border:1px solid var(--acc-l);color:var(--acc)}
+.cell .wk:hover{background:var(--acc-m);filter:none}
+.cell .ink{font-size:19px;color:var(--acc)}
+.ev{font-size:12px;line-height:1.4;background:color-mix(in srgb,var(--acc) 10%,var(--paper));color:var(--ink);border-left:3px solid var(--acc);border-radius:3px 6px 6px 3px;padding:1px 6px}
+.cell .prev{margin-top:auto;font:400 17px/1.05 "Nanum Pen Script",cursive;color:var(--acc)}
+/* 주 */
+.weekroad{margin-top:12px;padding:8px 12px;border-radius:12px;background:var(--acc-t);gap:8px}
+.wrl{font-size:11px;font-weight:600;letter-spacing:.18em;color:var(--acc)}
+.wrc{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:3px 10px 3px 8px}
+.wrc i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.wrc em{width:44px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--c) 18%,transparent);overflow:hidden;display:block}
+.wrc s{display:block;height:100%;background:var(--c)}
+.wrc b{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.week{gap:0;margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+.wday{border:0;border-right:1px solid var(--line);border-radius:0;padding:0;gap:0;min-height:380px}
+.wday:last-child{border-right:0}
+.wday:hover{background:var(--acc-t)}
+.wday.sat,.wday.sun{background:light-dark(#fbfbfc,#16191c)}
+.wh{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin:0;padding:12px 12px 10px;border-bottom:1px solid var(--acc-l)}
+.wh .wd{font-size:10.5px;font-weight:600;letter-spacing:.2em;color:var(--acc)}
+.wh .wn{font:400 34px/1 "Playfair Display",Georgia,serif;font-feature-settings:"lnum";color:var(--ink)}
+.wh .wmo{font-size:12px;color:var(--mut)}
+.wday.sun .wh .wd,.wday.sun .wh .wn{color:var(--sun)}
+.wday.today .wh{background:var(--acc-m);border-bottom:2px solid var(--acc)}
+.wday.today .wh .wn{color:var(--acc);font-weight:700}
+.wday.today .wh .wmo{color:var(--acc);font-weight:600}
+.wb{flex:1;display:flex;flex-direction:column;gap:4px;padding:8px 10px 10px;background-image:repeating-linear-gradient(to bottom,transparent 0 27px,var(--line) 27px 28px);background-position:0 8px}
+.wm{font-size:13px;line-height:28px;margin:-2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb .ev{line-height:20px}
+.wthumb{margin-top:auto;border-radius:6px;box-shadow:0 1px 4px #0002}
+/* 로드맵 */
+.rtools{margin:12px 0}
+.road{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper);grid-template-columns:minmax(120px,220px) minmax(0,1fr)}
+.road:not(:has(.rt)){display:none}
+.rtitles{border-right:1px solid var(--line)}
+.rh{height:58px;border-bottom:1px solid var(--acc-l);background:var(--acc-t)}
+.rtitles .rh{display:flex;align-items:flex-end;padding:0 14px 8px;font-size:11px;font-weight:600;letter-spacing:.2em;color:var(--acc)}
+.rq{display:grid;grid-template-columns:repeat(4,1fr);height:26px;border-bottom:1px solid var(--line)}
+.rq span{font:700 10.5px/26px "IBM Plex Sans KR",sans-serif;letter-spacing:.2em;color:var(--acc);padding-left:8px;border-left:1px solid var(--acc-l)}
+.rq span:first-child,.rmonths span:first-child{border-left:0}
+.rmonths{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));height:31px;font-size:11px;letter-spacing:.12em;color:var(--mut)}
+.rmonths span{padding:9px 0 0 8px;border-left:1px solid var(--line);overflow:hidden}
+.rmonths span.on{color:var(--acc);font-weight:700}
+.rt{display:flex;align-items:center;gap:10px;height:54px;min-height:54px;padding:0 14px;border-bottom:1px solid var(--line)}
+.rt:hover{background:var(--acc-t)}
+.rt i{flex:none;width:10px;height:10px;border-radius:3px;background:var(--c)}
+.rt>span{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.rt b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt small{font-size:11.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.rtracks{background:repeating-linear-gradient(to right,transparent 0 calc(100%/4),var(--acc-t) calc(100%/4) calc(100%/2)),repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+.rcur{position:absolute;top:0;bottom:0;width:calc(100%/12);background:var(--acc-m);pointer-events:none}
+.rtrack{height:54px}
+.rbar{top:13px;height:28px;min-height:28px;border-radius:999px;background:color-mix(in srgb,var(--c) 16%,var(--paper));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 40%,transparent);display:flex;align-items:center}
+.rbar i{border-radius:999px 0 0 999px;background:color-mix(in srgb,var(--c) 42%,var(--paper))}
+.rbar.done i{border-radius:999px}
+.rbar span{color:var(--ink);text-shadow:none;font-weight:600;font-size:12px;padding:0 10px;overflow:hidden;text-overflow:ellipsis}
+.rbar:hover{filter:brightness(.97)}
+.rbar.ms{width:18px!important;height:18px;min-height:18px;top:18px;margin-left:-9px;background:var(--c);box-shadow:0 0 0 3px var(--paper);transform:rotate(45deg);border-radius:3px}
+.rtoday{width:0;border-left:1.5px dashed var(--acc);background:none;z-index:1}
+.rtoday b{position:absolute;top:4px;left:0;transform:translateX(-50%);font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--paper);background:var(--acc);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.rempty{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;padding:48px 20px;border:1.5px dashed var(--acc-l);border-radius:14px;background:var(--acc-t);color:var(--mut);font-size:13px}
+.rempty b{font:italic 400 20px/1.3 "Playfair Display","Nanum Myeongjo",serif;color:var(--acc)}
+@media(max-width:900px){.wday{display:grid;grid-template-columns:96px minmax(0,1fr);min-height:96px;border-right:0;border-bottom:1px solid var(--line)}.wday:last-child{border-bottom:0}.wh{border-bottom:0;border-right:1px solid var(--acc-l)}.wday.today .wh{border-bottom:0;border-right:2px solid var(--acc)}}
+@media(max-width:600px){.title .tn{font-size:36px}.title .te{font-size:17px}.dow div{letter-spacing:.1em;padding:8px 4px}.road{grid-template-columns:96px minmax(0,1fr)}.rt{padding:0 8px}.rmonths span{padding-left:3px;letter-spacing:0}}
+/* ===== 달력 디자인 고르기 ===== */
+.cstyles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:8px}
+.cstyles button{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);text-align:left}
+.cstyles button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
+.cstyles b{font-size:13px}.cstyles small{font-size:11px;color:var(--mut);line-height:1.3}
+.pv{height:62px;border-radius:7px;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:14px 1fr 1fr;font-size:9px}
+.pv i{font-style:normal;padding:2px 3px}
+.pv-classic{border:1px solid var(--line);background:var(--paper)}.pv-classic i{border-right:1px solid var(--line);border-bottom:1px solid var(--line)}.pv-classic i:nth-child(-n+4){background:var(--acc-t);color:var(--acc);font-size:7px;letter-spacing:.15em}.pv-classic i.t{background:var(--acc-t)}.pv-classic i.t::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.pv-minimal{background:var(--paper)}.pv-minimal i{border-top:1px solid var(--line)}.pv-minimal i:nth-child(-n+4){border:0;color:var(--mut);font-size:7px}.pv-minimal i.t{color:var(--acc);font-weight:700;text-decoration:underline 2px}
+.pv-paper{background:light-dark(#f8f3e8,#1f1c17);font:15px/1 "Nanum Pen Script",cursive}.pv-paper i{border-right:1px dashed light-dark(#d9ceb6,#3d372d);border-bottom:1px dashed light-dark(#d9ceb6,#3d372d)}.pv-paper i:nth-child(-n+4){font-size:11px;color:var(--acc)}.pv-paper i.t{color:#c8333a}
+.pv-modern{gap:3px;padding:3px;background:light-dark(#eef1f5,#0d0f12)}.pv-modern i{background:var(--paper);border-radius:4px;font-weight:700}.pv-modern i:nth-child(-n+4){background:var(--acc);color:var(--paper);font-size:7px}.pv-modern i.t{background:var(--acc);color:var(--paper)}
+.cacc button{min-width:44px;padding:0;border-radius:999px;display:grid;place-items:center}.cacc button b{width:22px;height:22px;border-radius:50%}.cacc button.on{box-shadow:0 0 0 2px var(--acc)}
+
+/* --- 미니멀: 테두리·색 띠 없이 가는 선과 여백 --- */
+body[data-cal=minimal] #monthView,body[data-cal=minimal] .week,body[data-cal=minimal] .road{border:0;border-radius:0;background:none}
+body[data-cal=minimal] .title .tn{font:700 clamp(34px,4.4vw,46px)/.9 "IBM Plex Sans KR",sans-serif;letter-spacing:-.04em;color:var(--ink)}
+body[data-cal=minimal] .title .te{font:600 15px/1 "IBM Plex Sans KR",sans-serif;letter-spacing:.02em;color:var(--acc)}
+body[data-cal=minimal] .dow{background:none;border-bottom:1px solid var(--ink)}
+body[data-cal=minimal] .dow div{letter-spacing:.08em;color:var(--mut);font-weight:500}
+body[data-cal=minimal] .cell{border-right:0;padding-top:8px}
+body[data-cal=minimal] .cell.out{background:none}
+body[data-cal=minimal] .cell.today{background:none}
+body[data-cal=minimal] .cell.today .n span{background:none;color:var(--acc);border-radius:0;box-shadow:inset 0 -2px var(--acc)}
+body[data-cal=minimal] .ev{background:none;border-left:0;padding:0 0 0 12px;position:relative}
+body[data-cal=minimal] .ev::before{content:"";position:absolute;left:2px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--acc)}
+body[data-cal=minimal] .cell .prev{font:400 12px/1.3 "IBM Plex Sans KR",sans-serif;color:var(--mut)}
+body[data-cal=minimal] .cell .wk{border:0;color:var(--mut)}
+body[data-cal=minimal] .weekroad{background:none;padding:0}
+body[data-cal=minimal] .wday{border-right:0;background:none!important}
+body[data-cal=minimal] .wh{border-bottom:1px solid var(--ink);padding-left:4px}
+body[data-cal=minimal] .wh .wn{font:700 30px/1 "IBM Plex Sans KR",sans-serif;letter-spacing:-.04em}
+body[data-cal=minimal] .wday.today .wh{background:none;border-bottom:2px solid var(--acc)}
+body[data-cal=minimal] .wb{background:none;padding-left:4px}
+body[data-cal=minimal] .wm{line-height:1.6;margin:0}
+body[data-cal=minimal] .rh,body[data-cal=minimal] .rtitles .rh{background:none;border-bottom:1px solid var(--ink)}
+body[data-cal=minimal] .rtitles{border-right:0}
+body[data-cal=minimal] .rtracks{background:repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+body[data-cal=minimal] .rcur{background:var(--acc-t)}
+body[data-cal=minimal] .rbar{height:8px;min-height:8px;top:23px;box-shadow:none;background:color-mix(in srgb,var(--c) 20%,transparent)}
+body[data-cal=minimal] .rbar i{background:var(--c)}
+body[data-cal=minimal] .rbar span{position:absolute;bottom:10px;left:0;padding:0;font-weight:500;color:var(--mut);font-size:11px}
+body[data-cal=minimal] .rbar.ms{height:14px;min-height:14px;width:14px!important;top:20px;margin-left:-7px;background:var(--c)}
+body[data-cal=minimal] .rempty{background:none;border-style:solid;border-width:1px 0}
+
+/* --- 종이 노트: 크림색 종이, 손글씨 숫자, 점선 --- */
+body[data-cal=paper]{--pp:light-dark(#fbf7ee,#1d1a16);--pl:light-dark(#e2d8c2,#3b352b)}
+body[data-cal=paper] #cal{background:light-dark(#f3ecdd,#141210);margin:-14px -16px -16px;padding:14px 16px 16px}
+body[data-cal=paper] #monthView,body[data-cal=paper] .week,body[data-cal=paper] .road{background:var(--pp);border:0;border-radius:4px;box-shadow:0 1px 2px #0001,0 10px 28px -14px #0004}
+body[data-cal=paper] .title .tn{font:400 clamp(52px,6.4vw,68px)/.75 "Nanum Pen Script",cursive;color:var(--acc)}
+body[data-cal=paper] .title .te{font:400 26px/1 "Nanum Pen Script",cursive;color:var(--ink)}
+body[data-cal=paper] .dow{background:none;border-bottom:2px solid var(--acc-l)}
+body[data-cal=paper] .dow div{font:400 20px/1 "Nanum Pen Script",cursive;letter-spacing:0;padding:10px 10px 6px}
+body[data-cal=paper] .cell{background:none;border-color:var(--pl);border-style:dashed;border-width:0 1px 1px 0}
+body[data-cal=paper] .cell:nth-child(7n){border-right:0}
+body[data-cal=paper] .cell.out{background:none}
+body[data-cal=paper] .cell .n{font:400 24px/1 "Nanum Pen Script",cursive}
+body[data-cal=paper] .cell.today{background:none}
+body[data-cal=paper] .cell.today .n span{background:none;color:var(--sun);box-shadow:0 0 0 1.5px var(--sun);border-radius:47% 53% 45% 55%/55% 45% 55% 45%;transform:rotate(-4deg)}
+body[data-cal=paper] .ev{background:light-dark(#fff3b0,#4a4220);color:var(--ink);border-left:0;border-radius:2px;transform:rotate(-.6deg);box-shadow:0 1px 1px #0001}
+body[data-cal=paper] .cell .wk{border:0;font:400 15px/1 "Nanum Pen Script",cursive;letter-spacing:0}
+body[data-cal=paper] .weekroad{background:none;padding:0}
+body[data-cal=paper] .wrc{background:var(--pp);border-color:var(--pl)}
+body[data-cal=paper] .wday{background:none!important;border-color:var(--pl);border-right-style:dashed}
+body[data-cal=paper] .wh{border-bottom:2px solid var(--acc-l)}
+body[data-cal=paper] .wh .wd{font:400 18px/1 "Nanum Pen Script",cursive;letter-spacing:0}
+body[data-cal=paper] .wh .wn{font:400 46px/.8 "Nanum Pen Script",cursive}
+body[data-cal=paper] .wday.today .wh{background:none;border-bottom-color:var(--sun)}
+body[data-cal=paper] .wday.today .wh .wn{color:var(--sun)}
+body[data-cal=paper] .wb{background-image:repeating-linear-gradient(to bottom,transparent 0 27px,var(--pl) 27px 28px)}
+body[data-cal=paper] .wm{font:400 20px/28px "Nanum Pen Script",cursive}
+body[data-cal=paper] .rh,body[data-cal=paper] .rtitles .rh{background:none;border-bottom:2px solid var(--acc-l)}
+body[data-cal=paper] .rtitles{border-right:1px dashed var(--pl)}
+body[data-cal=paper] .rt{border-bottom:1px dashed var(--pl)}
+body[data-cal=paper] .rt b{font:400 21px/1 "Nanum Pen Script",cursive}
+body[data-cal=paper] .rtrack{border-bottom:1px dashed var(--pl)}
+body[data-cal=paper] .rtracks{background:repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--pl) calc(100%/12 - 1px) calc(100%/12))}
+body[data-cal=paper] .rbar{border-radius:3px;background:color-mix(in srgb,var(--c) 14%,transparent);box-shadow:none}
+body[data-cal=paper] .rbar i{border-radius:3px;background:color-mix(in srgb,var(--c) 38%,transparent)}
+body[data-cal=paper] .rbar span{font:400 18px/1 "Nanum Pen Script",cursive}
+body[data-cal=paper] .rempty{background:var(--pp);font-family:"Nanum Pen Script",cursive;font-size:20px}
+
+/* --- 모던 카드: 칸마다 둥근 카드, 진한 색 머리, 굵은 숫자 --- */
+body[data-cal=modern] #cal{background:light-dark(#eef1f5,#0d0f12);margin:-14px -16px -16px;padding:14px 16px 16px}
+body[data-cal=modern] #monthView,body[data-cal=modern] .week,body[data-cal=modern] .road{border:0;background:none;border-radius:0;overflow:visible}
+body[data-cal=modern] .title .tn{font:800 clamp(36px,4.6vw,48px)/.9 "IBM Plex Sans KR",sans-serif;letter-spacing:-.05em;color:var(--acc)}
+body[data-cal=modern] .title .te{font:700 16px/1 "IBM Plex Sans KR",sans-serif;text-transform:uppercase;letter-spacing:.14em}
+body[data-cal=modern] .dow{background:var(--acc);border:0;border-radius:12px;margin-bottom:6px}
+body[data-cal=modern] .dow div,body[data-cal=modern] .dow div:first-child{color:light-dark(#fff,#111)}
+body[data-cal=modern] .grid{gap:5px}
+body[data-cal=modern] .cell,body[data-cal=modern] .cell:nth-child(7n),body[data-cal=modern] .cell:nth-last-child(-n+7){border:0;border-radius:12px;box-shadow:0 1px 2px #0000000d}
+body[data-cal=modern] .cell.out{background:transparent;box-shadow:none}
+body[data-cal=modern] .cell .n{font-weight:800;font-size:16px}
+body[data-cal=modern] .cell.today{background:var(--acc);color:light-dark(#fff,#111)}
+body[data-cal=modern] .cell.today .n span{background:none;color:inherit}
+body[data-cal=modern] .cell.today .ev{background:color-mix(in srgb,var(--paper) 22%,transparent);color:inherit;border-left-color:currentColor}
+body[data-cal=modern] .cell.today .prev,body[data-cal=modern] .cell.today .ink,body[data-cal=modern] .cell.today .wk{color:inherit;border-color:currentColor}
+body[data-cal=modern] .ev{border-left:0;border-radius:999px;padding:1px 8px;background:var(--acc-m);font-weight:600}
+body[data-cal=modern] .cell .prev{font:500 11.5px/1.3 "IBM Plex Sans KR",sans-serif;color:var(--mut)}
+body[data-cal=modern] .weekroad{background:var(--paper)}
+body[data-cal=modern] .week{gap:6px}
+body[data-cal=modern] .wday,body[data-cal=modern] .wday:last-child{border:0;border-radius:14px;background:var(--paper)!important;overflow:hidden;box-shadow:0 1px 2px #0000000d}
+body[data-cal=modern] .wh{border:0}
+body[data-cal=modern] .wh .wn{font:800 30px/1 "IBM Plex Sans KR",sans-serif;letter-spacing:-.04em}
+body[data-cal=modern] .wday.today .wh{background:var(--acc);border:0}
+body[data-cal=modern] .wday.today .wh *{color:light-dark(#fff,#111)!important}
+body[data-cal=modern] .wb{background:none}
+body[data-cal=modern] .wm{line-height:1.5;margin:0;padding:6px 8px;border-radius:8px;background:light-dark(#f4f6fa,#1f2328)}
+body[data-cal=modern] .road{gap:0 6px}
+body[data-cal=modern] .rtitles,body[data-cal=modern] .rtracks{background:var(--paper);border-radius:14px;border:0;overflow:hidden}
+body[data-cal=modern] .rh,body[data-cal=modern] .rtitles .rh{background:var(--acc);border:0}
+body[data-cal=modern] .rtitles .rh,body[data-cal=modern] .rq span,body[data-cal=modern] .rmonths span,body[data-cal=modern] .rmonths span.on{color:light-dark(#fff,#111);border-color:color-mix(in srgb,var(--paper) 25%,transparent)}
+body[data-cal=modern] .rq{border-color:color-mix(in srgb,var(--paper) 25%,transparent)}
+body[data-cal=modern] .rtracks{background:var(--paper) repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+body[data-cal=modern] .rbar{border-radius:8px;box-shadow:none;background:color-mix(in srgb,var(--c) 22%,var(--paper))}
+body[data-cal=modern] .rbar i{border-radius:8px 0 0 8px;background:var(--c)}
+body[data-cal=modern] .rbar span{color:var(--ink)}
+body[data-cal=modern] .rtoday b{top:62px}
+@media(max-width:900px){body[data-cal=modern] .wday{display:grid}}
+body .rbar.ms{background:var(--c)!important;border-radius:3px!important}
+body[data-cal=minimal] .rbar{overflow:visible}
+body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--paper))}
 </style>
 </head>
 <body>
@@ -261,7 +469,7 @@ dialog section strong{font-size:15px}
       <button id="openSet" aria-label="설정">설정</button>
     </div>
     <div id="monthView" class="mview">
-      <div class="dow" style="margin-top:12px"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+      <div class="dow"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
       <div class="grid" id="grid"></div>
     </div>
     <div id="weekView" class="mview" hidden>
@@ -269,9 +477,9 @@ dialog section strong{font-size:15px}
       <div class="week" id="weekGrid"></div>
     </div>
     <div id="roadView" class="mview" hidden>
-      <div class="tools" style="margin:10px 0"><button id="roadAdd">+ 로드맵 항목</button><span class="msg">막대를 누르면 고칠 수 있습니다 · 시작일과 종료일이 같으면 마일스톤(◆)</span></div>
+      <div class="tools rtools"><button id="roadAdd">+ 로드맵 항목</button><span class="msg">막대를 누르면 고칠 수 있습니다 · 시작일과 종료일이 같으면 마일스톤(◆)</span></div>
       <div class="road" id="roadGrid"></div>
-      <p class="msg" id="roadEmpty" hidden>이 해에는 항목이 없습니다. "+ 로드맵 항목"으로 목표나 프로젝트를 추가하세요.</p>
+      <div class="rempty" id="roadEmpty" hidden><b>이 해에는 아직 항목이 없습니다</b><span>"+ 로드맵 항목"으로 목표나 프로젝트를 기간과 함께 추가하세요. 진행률을 넣으면 막대가 채워집니다.</span></div>
     </div>
   </section>
 
@@ -350,6 +558,12 @@ dialog section strong{font-size:15px}
 
 <dialog id="settings">
   <h2>설정</h2>
+  <section>
+    <strong>달력 디자인</strong>
+    <p>월·주·로드맵 화면의 모양과 포인트 색을 고릅니다. 플래너 양식의 포인트 색도 함께 바뀝니다.</p>
+    <div class="cstyles" id="calStyles" role="radiogroup" aria-label="달력 디자인"></div>
+    <div class="row cacc" id="calAccents" role="radiogroup" aria-label="포인트 색"></div>
+  </section>
   <section>
     <strong>구글 계정 (캘린더 · 드라이브 백업)</strong>
     <p id="gInfo">연결하면 구글캘린더 일정을 보고 추가할 수 있고, 필기가 내 구글드라이브의 앱 전용 공간에 백업됩니다.</p>
