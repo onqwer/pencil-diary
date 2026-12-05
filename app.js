@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.17.2';
+const APP_VERSION = '1.17.3';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -834,8 +834,12 @@ let linkSink = null, pageLinks = [];               // 플래너 쪽의 링크 �
 let ctlSink = null, pageCtls = [], planState = null; // 서식의 누를 수 있는 칸(체크·선택·채우기)과 그 상태
 // 성능 진단: 오래 걸린 작업·화면 멈춤을 기억해 설정 맨 아래에 보여 줌 (실기기에서 원인 확인용)
 const perfLog = [];
-function perfNote(what, ms) { if (ms < 80) return; perfLog.push(`${new Date().toLocaleTimeString('ko-KR')} ${what} ${Math.round(ms)}ms`); if (perfLog.length > 20) perfLog.shift(); }
-{ let last = performance.now(); const tick = now => { if (!document.hidden && now - last > 400 && now - shownAt > 1000) perfNote('화면 멈춤', now - last); last = now; requestAnimationFrame(tick); };
+/* 입력 진단(설정에서 켬): iPad에서 멈출 때 원인을 보이게 — 지연 = 이벤트가 일어난 뒤 앱이 처리하기까지 걸린 시간(크면 앱 계산이 막힘), 막음 = 앱이 손바닥·펜으로 보고 막은 터치 */
+let diagOn = !!ls.get('diag'); const diagLines = [];
+function diag(msg) { if (!diagOn) return; diagLines.push(`${(performance.now() / 1000).toFixed(1)} ${msg}`); if (diagLines.length > 16) diagLines.shift(); const el = $('diag'); el.hidden = false; el.textContent = diagLines.join('\n'); }
+const lagOf = e => Math.round(performance.now() - e.timeStamp);
+function perfNote(what, ms) { if (ms >= 30) diag(`작업 ${what} ${Math.round(ms)}ms`); if (ms < 80) return; perfLog.push(`${new Date().toLocaleTimeString('ko-KR')} ${what} ${Math.round(ms)}ms`); if (perfLog.length > 20) perfLog.shift(); }
+{ let last = performance.now(); const tick = now => { if (diagOn && !document.hidden && now - last > 150 && now - shownAt > 1000) diag(`화면 멈춤 ${Math.round(now - last)}ms`); if (!document.hidden && now - last > 400 && now - shownAt > 1000) perfNote('화면 멈춤', now - last); last = now; requestAnimationFrame(tick); };
   // 백그라운드에서 돌아온 직후는 멈춤으로 세지 않음
   let shownAt = 0; document.addEventListener('visibilitychange', () => { shownAt = performance.now(); }); requestAnimationFrame(tick); }
 function redrawPage(i) {
@@ -1058,9 +1062,10 @@ function palmLike(t, now) {
 box.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen') { palm.penDown = true; palm.penAt = [e.clientX, e.clientY]; return; }
   if (e.pointerType === 'touch') fingerDown = palmLike(e, performance.now()) ? null : {x: e.clientX, y: e.clientY, t: e.timeStamp};
+  if (diagOn && e.pointerType === 'touch') diag(`손가락 down 지연${lagOf(e)}ms ${fingerDown ? '' : '손바닥으로 봄(펜 뗀 지 ' + Math.round(performance.now() - palm.penUp) + 'ms, 지름 ' + Math.round(e.width) + ')'}`);
 }, true);
 const penLift = e => {
-  if (e.pointerType === 'pen') { palm.penDown = false; palm.penUp = performance.now(); palm.penAt = [e.clientX, e.clientY]; }
+  if (e.pointerType === 'pen') { palm.penDown = false; palm.penUp = performance.now(); palm.penAt = [e.clientX, e.clientY]; diag(`펜 ${e.type === 'pointerup' ? '뗌' : '취소'} 지연${lagOf(e)}ms`); }
 };
 // 펜을 뗀 신호는 창 전체에서 받음: 누른 단추·종이가 다시 그려져 사라지면 상자까지 안 올라와 '펜 닿아 있음'이 남고 손가락 확대가 계속 막힘
 window.addEventListener('pointerup', penLift, true); window.addEventListener('pointercancel', penLift, true);
@@ -1069,7 +1074,7 @@ box.addEventListener('click', e => {
   if (!fingerDown || !ready) return; const f = fingerDown; fingerDown = null;
   if (e.timeStamp - f.t > 600 || Math.hypot(e.clientX - f.x, e.clientY - f.y) > 10) return;
   const sh = e.target.closest('.sheet'); if (!sh) return;
-  const i = +sh.dataset.i, q = pt(e, i), C = ctlAt(i, q); if (C) { useCtl(i, C); return; }
+  const i = +sh.dataset.i, q = pt(e, i), C = ctlAt(i, q); diag(`손가락 톡 처리 지연${lagOf(e)}ms ${C ? '칸 ' + C.id : '빈 곳'}`); if (C) { useCtl(i, C); return; }
   const L = linkAt(i, q); if (L) openNote(L.to);
 });
 // 마우스: 링크 위에서는 손가락 모양 커서
@@ -1093,6 +1098,8 @@ function onTouch(e) {
   // 펜슬·손바닥 터치만 막음 → 손가락은 브라우저가 스크롤·확대(가로·세로 이동 포함)
   const block = palm.penDown || all.some(t => t.touchType === 'stylus' || palm.ids.has(t.identifier));
   if (block && e.cancelable && e.type !== 'touchmove') e.preventDefault();
+  if (diagOn && e.type !== 'touchmove') diag(`${e.type.slice(5)} 손가락${all.filter(t => t.touchType !== 'stylus').length} 펜${all.filter(t => t.touchType === 'stylus').length} 지연${lagOf(e)}ms${block ? ' 막음' + (palm.penDown ? '(펜닿음)' : palm.ids.size ? '(손바닥)' : '(펜터치)') : ''}`);
+  else if (diagOn && palm.gest && !palm.gest.logged && palm.gest.moved) { palm.gest.logged = true; diag(`move 시작 지연${lagOf(e)}ms`); }
   if (e.type === 'touchend' || e.type === 'touchcancel') {
     for (const t of e.changedTouches) palm.ids.delete(t.identifier);
     if (palm.penDown && !all.some(t => t.touchType === 'stylus')) { palm.penDown = false; palm.penUp = now; }   // 펜슬이 화면에서 떨어졌으면 확실히 풀어 줌
@@ -1109,6 +1116,8 @@ function flashStat(msg) { const s = $('saveStat'); if (s) { s.textContent = msg;
 // touchmove는 passive: iPad가 손가락 확대·스크롤 때마다 앱의 작업이 끝나길 기다리지 않음 (펜슬·손바닥은 touchstart에서 막으면 그 터치 전체가 막힘)
 for (const ev of ['touchstart', 'touchend', 'touchcancel']) box.addEventListener(ev, onTouch, {passive: false});
 box.addEventListener('touchmove', onTouch, {passive: true});
+for (const ev of ['gesturestart', 'gestureend']) document.addEventListener(ev, e => diag(`확대 ${ev === 'gesturestart' ? '시작' : '끝'} 지연${lagOf(e)}ms 배율${(e.scale || 1).toFixed(2)}`), {passive: true});
+window.visualViewport?.addEventListener('resize', () => diag(`화면 배율 ${visualViewport.scale.toFixed(2)}`));
 box.addEventListener('change', e => {
   const s = e.target.closest('select[data-pt],select[data-pc]'); if (!s || !ready) return;
   const i = +(s.dataset.pt ?? s.dataset.pc);
@@ -2256,6 +2265,9 @@ function openSettings() {
   renderStylePicker(); renderFontPick();
   if (!$('settings').open) $('settings').showModal();
 }
+const diagUI = () => { $('diagBtn').textContent = diagOn ? '입력 진단 끄기' : '입력 진단 켜기'; if (!diagOn) $('diag').hidden = true; };
+$('diagBtn').onclick = () => { diagOn = !diagOn; ls.set('diag', diagOn); diagLines.length = 0; diagUI(); diag('진단 켜짐 · 펜으로 긋고 손가락으로 확대·톡 해 보세요'); };
+diagUI();
 $('openSet').onclick = openSettings;
 $('openSet2').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').close();

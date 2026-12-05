@@ -146,6 +146,7 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
 .rtoday{position:absolute;top:0;bottom:0;width:2px;background:var(--sun);pointer-events:none}
 .stampbar{padding:4px 0}
 /* 떠 있는 필기 도구 상자 — 가로 2줄 / 세로 1열 */
+#diag{position:fixed;z-index:60;left:4px;bottom:4px;max-width:min(96vw,460px);font:11px/1.35 ui-monospace,Menlo,monospace;background:#000c;color:#9f9;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre;overflow:hidden}
 .palette{position:fixed;z-index:40;left:0;top:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 4px #0002;padding:4px;transform-origin:0 0;transform:scale(var(--ps,1));touch-action:none;user-select:none;-webkit-user-select:none}
 .palette svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .palette button{min-height:34px;min-width:34px;padding:0;border-radius:8px;border:0;background:none;display:grid;place-items:center}
@@ -620,7 +621,8 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
   <section>
     <strong>필기</strong>
     <p>떨림 보정, 모서리 살리기, 압력 감도, 최소 굵기를 조절하고 시험 패드에 써 볼 수 있습니다. 새 노트와 새 쪽은 마지막으로 고른 종이 양식과 색을 그대로 씁니다.</p>
-    <div class="row"><button id="inkSet">필기 설정</button></div>
+    <div class="row"><button id="inkSet">필기 설정</button><button id="diagBtn">입력 진단 켜기</button></div>
+    <p class="msg">입력 진단: 화면 왼쪽 아래에 터치·펜 처리 기록이 나옵니다. 멈출 때 화면을 캡처해 보내 주세요.</p>
   </section>
   <section>
     <strong>백업 파일</strong>
@@ -698,6 +700,7 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
 </dialog>
 
 <script src="config.js"></script>
+<div id="diag" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>
