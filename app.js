@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.16.1';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1082,7 +1082,7 @@ function useCtl(i, c) {
    손바닥으로 보는 경우: ① 펜슬이 종이에 닿아 있거나 뗀 지 0.7초 안에 닿은 터치 ② 닿은 면이 넓은 터치(지름 38px 이상)
    ③ 펜슬로 쓴 지 1.5초 안에, 마지막 펜 위치 아래쪽·옆 넓은 범위에 내려앉은 터치(글씨 쓰는 손 날) ④ 한꺼번에 4개 이상 닿은 터치 */
 const palm = {penDown: false, penUp: -1e9, penAt: null, ids: new Set(), gest: null, touchBlock: false, cancelAt: -1e9};
-const PALM_AFTER = 700, PALM_SIZE = 38, PALM_NEAR = 1500;
+const PALM_AFTER = 700, PALM_SIZE = 80, PALM_NEAR = 1500;   // 접촉 지름(px): iPad는 손가락도 지름 40~60으로 보고하므로 손바닥만 걸리게 넉넉히
 function palmLike(t, now) {
   if (palm.penDown || now - palm.penUp < PALM_AFTER) return true;
   const rx = t.radiusX ?? t.webkitRadiusX, ry = t.radiusY ?? t.webkitRadiusY, w = rx != null ? rx * 2 : t.width || 0, h = ry != null ? ry * 2 : t.height || 0;
@@ -2337,7 +2337,20 @@ $('importFile').onchange = async e => {
 };
 
 /* ================= 시작 ================= */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  // 홈 화면 앱은 며칠씩 켜져 있어 옛 버전에 머물기 쉬움 → 다시 볼 때마다 새 버전 확인, 받으면 쓰는 중이 아닐 때 새로 고침
+  navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(reg => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    setInterval(check, 30 * 60e3);
+  }).catch(() => {});
+  let hadCtl = !!navigator.serviceWorker.controller, upd = false;
+  const applyUpd = () => { if (!upd) return; if (live || dirty || cur) { setTimeout(applyUpd, 2000); return; } location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadCtl) { hadCtl = true; return; }   // 처음 설치는 새로 고칠 필요 없음
+    if (upd) return; upd = true; flashStat('새 버전을 받았습니다 · 노트를 닫으면 적용됩니다'); applyUpd();
+  });
+}
 parseOAuthReturn();
 renderSwatches(); penUI();
 gStat(); monthChanged(); setView(viewMode); route();
