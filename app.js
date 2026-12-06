@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.21.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -311,8 +311,8 @@ function renderCal() {
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const k = ymd(d), evs = byDay[k] || [], inMonth = d.getMonth() === view.getMonth(), ix = inMonth ? index[k] : null;
-    const cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : '', k === t ? 'today' : ''].join(' ');
-    h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너" aria-label="${isoWeekNum(d)}주차 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix && (ix.i || ix.p) ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>` + (ix?.s ? sumHtml(ix.s) : '')
+    const hn = holOf(k), cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 || hn ? 'sun' : d.getDay() === 6 ? 'sat' : '', hn ? 'hol' : '', k === t ? 'today' : ''].join(' ');
+    h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${hn && inMonth ? `<small class="hn">${esc(hn)}</small>` : ''}${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너" aria-label="${isoWeekNum(d)}주차 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix && (ix.i || ix.p) ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>` + (ix?.s ? sumHtml(ix.s) : '')
       + evs.slice(0, 3).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')
       + (evs.length > 3 ? `<div class="more">+${evs.length - 3}개</div>` : '')
       + (ix && ix.p ? `<div class="prev">${esc(ix.p)}</div>` : '') + '</div>';
@@ -328,7 +328,7 @@ async function loadIndex() {
   } catch { index = {}; }
   renderCal();
 }
-function monthChanged() { renderCal(); loadIndex(); loadEvents(); }
+function monthChanged() { renderCal(); loadIndex(); loadEvents(); const y = view.getFullYear(); if (holGoogle[y] === undefined) loadHolidays(y).then(() => { if (viewMode === 'month') renderCal(); }); }
 $('grid').addEventListener('click', e => { const w = e.target.closest('.wk'); if (w) { e.stopPropagation(); openNote(w.dataset.w); return; } const c = e.target.closest('.cell'); if (c) openNote(c.dataset.d); });
 $('grid').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('.cell'); if (c) openNote(c.dataset.d); } });
 $('prev').onclick = () => { view.setMonth(view.getMonth() - 1); monthChanged(); };
@@ -2002,7 +2002,7 @@ $('stampBar').addEventListener('click', e => { const b = e.target.closest('butto
 /* ================= 주간 보기 ================= */
 let viewMode = ['month', 'week', 'road', 'year', 'review'].includes(ls.get('viewMode')) ? ls.get('viewMode') : 'month';
 let revMode = ls.get('revMode') === 'month' ? 'month' : 'week';
-let yearV = new Date().getFullYear(), yearMode = ['mood', 'weather', 'ink', 'water'].includes(ls.get('yearMode')) ? ls.get('yearMode') : 'mood';
+let yearV = new Date().getFullYear();
 let wk = (() => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t; })();
 let roadYear = new Date().getFullYear();
 function setView(v) {
@@ -2048,8 +2048,8 @@ async function renderWeek() {
   $('weekRoad').innerHTML = items.length ? '<span class="wrl">이번 주 로드맵</span>' + items.map(it => { const p = Math.min(100, +it.prog || 0); return `<span class="wrc" style="--c:${esc(it.color)}"><i></i>${esc(it.title)}<em><s style="width:${p}%"></s></em><b>${p}%</b></span>`; }).join('') : '';
   $('weekGrid').innerHTML = days.map(d => {
     const k = ymd(d), n = nmap.get(k), evs = byDay[k] || [], lines = (n?.t || '').trim().split('\n').filter(Boolean).slice(0, 4);
-    return `<div class="wday${k === today ? ' today' : ''}${d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : ''}" tabindex="0" data-d="${k}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일">
-      <div class="wh"><span class="wd">${DOW_EN[d.getDay()]} · ${DOW[d.getDay()]}</span><b class="wn">${d.getDate()}</b><span class="wmo">${d.getMonth()+1}월${k === today ? ' · 오늘' : ''}</span>${sumHtml(daySum(n), true)}</div>
+    return `<div class="wday${k === today ? ' today' : ''}${d.getDay() === 0 || holOf(k) ? ' sun' : d.getDay() === 6 ? ' sat' : ''}" tabindex="0" data-d="${k}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일">
+      <div class="wh"><span class="wd">${DOW_EN[d.getDay()]} · ${DOW[d.getDay()]}</span><b class="wn">${d.getDate()}</b><span class="wmo">${d.getMonth()+1}월${k === today ? ' · 오늘' : ''}${holOf(k) ? ' · ' + esc(holOf(k)) : ''}</span>${sumHtml(daySum(n), true)}</div>
       <div class="wb">${evs.slice(0, 5).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')}${evs.length > 5 ? `<div class="more">+${evs.length - 5}개</div>` : ''}
       ${lines.map(l => `<div class="wm">${esc(l)}</div>`).join('')}
       ${n?.i ? '<canvas class="wthumb"></canvas>' : ''}</div>
@@ -2112,41 +2112,92 @@ async function renderReview() {
 }
 $('revBody').addEventListener('click', e => { const b = e.target.closest('.rv-bar'); if (b) openNote(b.dataset.d); });
 
-/* ================= 연간 보기 (Year in Pixels: 하루 = 한 칸, 기분·날씨·기록·물로 색칠) ================= */
+/* ================= 연간 보기 (한국 공휴일 연간 달력) ================= */
+// 음력 공휴일·선거일 등은 연도별 표 (설·추석은 전날~다음날), 구글 연결 시 구글 '대한민국의 휴일' 캘린더로 보충
+const HOL_FIX = {'01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절'};
+const HOL_LUNAR = {2024: ['02-10', '05-15', '09-17'], 2025: ['01-29', '05-05', '10-06'], 2026: ['02-17', '05-24', '09-25']};
+const HOL_EXTRA = {2024: {'04-10': '국회의원 선거일', '10-01': '국군의 날(임시)'}, 2025: {'01-27': '임시공휴일', '06-03': '대통령 선거일'}, 2026: {'06-03': '지방선거일'}};
+const holCache = {};
+function krHolidays(y) {
+  if (holCache[y]) return holCache[y];
+  const m = new Map(), add = (md, nm) => { const k = `${y}-${md}`; m.set(k, m.has(k) ? m.get(k) + ' · ' + nm : nm); };
+  const md = d => `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, at = s => parse(`${y}-${s}`);
+  for (const k in HOL_FIX) add(k, HOL_FIX[k]);
+  const lun = HOL_LUNAR[y], groups = [];   // 대체공휴일 판단용: [날짜들, 토요일도 대체하는지]
+  if (lun) {
+    const s = at(lun[0]), c = at(lun[2]);
+    const three = (d0, nm) => { const ds = [-1, 0, 1].map(i => { const t = new Date(d0); t.setDate(t.getDate() + i); return t; }); ds.forEach((t, i) => add(md(t), i === 1 ? nm : nm + ' 연휴')); return ds; };
+    groups.push([three(s, '설날'), false], [three(c, '추석'), false]);
+    add(lun[1], '부처님오신날'); groups.push([[at(lun[1])], true]);
+  }
+  for (const k of ['03-01', '05-05', '08-15', '10-03', '10-09', '12-25']) groups.push([[at(k)], true]);
+  for (const k in HOL_EXTRA[y] || {}) add(k, HOL_EXTRA[y][k]);
+  // 대체공휴일: 설·추석은 일요일 또는 다른 공휴일과 겹칠 때, 나머지는 토·일요일이거나 겹칠 때 → 그 뒤 첫 평일
+  // 같은 날 두 공휴일이 겹치면 대체공휴일은 하루만 (예: 2025-05-05 어린이날·부처님오신날 → 5/6)
+  const base = new Map(m), own = new Set(), used = new Set();
+  for (const [ds, sat] of groups) {
+    const hit = ds.filter(d => !used.has(ymd(d)) && (d.getDay() === 0 || (sat && d.getDay() === 6) || (base.get(ymd(d)) || '').includes(' · ')));
+    if (!hit.length) continue;
+    hit.forEach(d => used.add(ymd(d)));
+    const t = new Date(ds[ds.length - 1]);
+    do t.setDate(t.getDate() + 1); while (t.getDay() === 0 || t.getDay() === 6 || m.has(ymd(t)) || own.has(ymd(t)));
+    if (t.getFullYear() === y) { add(md(t), '대체공휴일'); own.add(ymd(t)); }
+  }
+  // 구글 휴일 캘린더에서 받은 것(있으면)으로 보충·우선
+  const g = holGoogle[y]; if (g) for (const [k, nm] of Object.entries(g)) if (!m.has(k)) m.set(k, nm);
+  return (holCache[y] = m);
+}
+const holGoogle = {};
+const HOL_CAL = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent('ko.south_korea#holiday@group.v.calendar.google.com') + '/events';
+async function loadHolidays(y) {
+  if (holGoogle[y] !== undefined) return;
+  holGoogle[y] = (await idb.get('kv', 'hol-' + y).catch(() => null))?.m || null; delete holCache[y];
+  if (!wasConnected() || !tokenOk() || !navigator.onLine) return;
+  try {
+    const q = new URLSearchParams({singleEvents: 'true', maxResults: '250', timeMin: new Date(y, 0, 1).toISOString(), timeMax: new Date(y + 1, 0, 1).toISOString()});
+    const r = await api(HOL_CAL + '?' + q), o = {};
+    for (const e of r.items || []) {
+      if (!e.start?.date || /기념일|observance/i.test(e.description || '')) continue;   // 공휴일이 아닌 기념일 제외
+      for (let d = e.start.date; d < (e.end?.date || addDays(e.start.date, 1)); d = addDays(d, 1)) if (d.startsWith(y + '-')) o[d] = o[d] ? o[d] + ' · ' + e.summary : e.summary;
+    }
+    holGoogle[y] = o; delete holCache[y]; idb.put('kv', {m: o, at: Date.now()}, 'hol-' + y).catch(() => {});
+  } catch {}
+}
+const holOf = k => krHolidays(+k.slice(0, 4)).get(k) || '';
 let yearReq = 0;
 async function renderYear() {
   const my = ++yearReq, y = yearV;
-  const ns = await idb.range('notes', `${y}-01-01`, `${y}-12-31`).catch(() => []);
-  if (my !== yearReq || viewMode !== 'year') return;
-  const m = new Map(ns.map(n => [n.d, n])), today = ymd(new Date());
-  let rec = 0; const tally = [0, 0, 0, 0, 0];
-  const cellOf = k => {
-    const n = m.get(k), s = daySum(n), strokes = n ? n.pages.reduce((a, p) => a + p.length, 0) : 0;
-    let bg = '', lab = '';
-    if (yearMode === 'mood' && s?.md) { bg = MOOD_COL[s.md - 1]; lab = '기분 ' + MD_NAME[s.md - 1]; tally[s.md - 1]++; }
-    else if (yearMode === 'weather' && s?.wx) { bg = WX_COL[s.wx - 1]; lab = '날씨 ' + WX_NAME[s.wx - 1]; tally[s.wx - 1]++; }
-    else if (yearMode === 'water' && s?.wa) { bg = `color-mix(in srgb, #4f8fd0 ${Math.round(20 + 80 * Math.min(1, s.wa / 8))}%, transparent)`; lab = `물 ${s.wa * 250}ml`; tally[Math.min(3, Math.floor((s.wa - 1) / 2))]++; }
-    else if (yearMode === 'ink' && n && (n.i || n.p)) { const lv = strokes > 60 ? 4 : strokes > 20 ? 3 : strokes > 5 ? 2 : 1; bg = `color-mix(in srgb, var(--acc) ${[0, 30, 55, 78, 100][lv]}%, transparent)`; lab = `기록 있음 (획 ${strokes}개${n.p ? ', 글 메모' : ''})`; tally[lv - 1]++; }
-    if (bg) rec++;
-    return `<div class="yc${k === today ? ' today' : ''}" role="button" tabindex="0" data-d="${k}" style="${bg ? 'background:' + bg : ''}" aria-label="${+k.slice(5, 7)}월 ${+k.slice(8)}일${lab ? ', ' + lab : ''}" title="${+k.slice(5, 7)}월 ${+k.slice(8)}일${lab ? ' · ' + lab : ''}"></div>`;
+  setTitle(y, 'Calendar', `${y} · 대한민국 공휴일`, `${y}년 연간 달력`);
+  const paint = async () => {
+    const ns = await idb.range('notes', `${y}-01-01`, `${y}-12-31`).catch(() => []);
+    if (my !== yearReq || viewMode !== 'year') return;
+    const rec = new Set(ns.filter(n => n.i || n.p).map(n => n.d)), hol = krHolidays(y), today = ymd(new Date());
+    let h = '';
+    for (let mo = 0; mo < 12; mo++) {
+      const first = new Date(y, mo, 1), last = new Date(y, mo + 1, 0).getDate();
+      h += `<div class="ym"><button class="ymh" data-m="${mo}" aria-label="${mo + 1}월 달력 보기">${mo + 1}<small>월</small><span>${MONTHS_EN[mo]}</span></button><div class="ymg">`
+        + '일월화수목금토'.split('').map((c, i) => `<b class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${c}</b>`).join('')
+        + '<i></i>'.repeat(first.getDay());
+      for (let dd = 1; dd <= last; dd++) {
+        const k = `${y}-${pad(mo + 1)}-${pad(dd)}`, dw = (first.getDay() + dd - 1) % 7, hn = hol.get(k);
+        const cls = [hn || dw === 0 ? 'sun' : dw === 6 ? 'sat' : '', hn ? 'hol' : '', k === today ? 'today' : '', rec.has(k) ? 'rec' : ''].filter(Boolean).join(' ');
+        h += `<button class="${cls}" data-d="${k}" title="${mo + 1}월 ${dd}일${hn ? ' · ' + esc(hn) : ''}" aria-label="${mo + 1}월 ${dd}일${hn ? ', ' + esc(hn) : ''}${rec.has(k) ? ', 기록 있음' : ''}">${dd}</button>`;
+      }
+      h += '</div></div>';
+    }
+    $('yearGrid').innerHTML = h;
+    const list = [...hol].filter(([k, nm]) => !/ 연휴$/.test(nm)).sort(([a], [b]) => a.localeCompare(b));
+    $('yearLegend').innerHTML = list.length ? list.map(([k, nm]) => { const d = parse(k); return `<span><b>${d.getMonth() + 1}.${d.getDate()}</b> ${DOW[d.getDay()]} · ${esc(nm)}</span>`; }).join('') : '';
+    $('yearInfo').textContent = (HOL_LUNAR[y] || holGoogle[y]) ? '빨간 날 = 공휴일 · 점 = 기록 있는 날' : '이 해의 설·추석·부처님오신날은 구글 연결 시 표시됩니다';
   };
-  let h = '<span></span>' + Array.from({length: 12}, (_, i) => `<span class="yh">${i + 1}<small>월</small></span>`).join('');
-  for (let dd = 1; dd <= 31; dd++) {
-    h += `<span class="yl">${dd}</span>`;
-    for (let mo = 0; mo < 12; mo++) h += dd <= new Date(y, mo + 1, 0).getDate() ? cellOf(`${y}-${pad(mo + 1)}-${pad(dd)}`) : '<div class="yc x" aria-hidden="true"></div>';
-  }
-  $('yearGrid').innerHTML = h;
-  const leg = yearMode === 'mood' ? MD_NAME.map((t, i) => [MOOD_COL[i], t]) : yearMode === 'weather' ? WX_NAME.map((t, i) => [WX_COL[i], t])
-    : yearMode === 'water' ? ['1~2칸', '3~4칸', '5~6칸', '7~8칸'].map((t, i) => [`color-mix(in srgb, #4f8fd0 ${[30, 50, 75, 100][i]}%, transparent)`, t])
-    : ['조금', '보통', '많이', '아주 많이'].map((t, i) => [`color-mix(in srgb, var(--acc) ${[30, 55, 78, 100][i]}%, transparent)`, t]);
-  $('yearLegend').innerHTML = leg.map(([c, t], i) => `<span><i style="background:${c}"></i>${t}${tally[i] ? ` <b>${tally[i]}</b>` : ''}</span>`).join('');
-  $('yearInfo').textContent = rec ? `${rec}일 기록` : (yearMode === 'ink' ? '아직 기록이 없습니다' : '데일리·일기 서식에서 날씨·기분·물을 고르면 여기에 칠해집니다');
-  document.querySelectorAll('#yearMode button').forEach(b => b.classList.toggle('on', b.dataset.ym === yearMode));
-  setTitle(y, 'Year in Pixels', `${y} · ${({mood: '기분', weather: '날씨', ink: '기록', water: '물'})[yearMode]}`, `${y}년 연간 보기`);
+  await paint();
+  if (holGoogle[y] === undefined) { await loadHolidays(y); if (my === yearReq) paint(); }
 }
-$('yearGrid').addEventListener('click', e => { const c = e.target.closest('.yc[data-d]'); if (c) openNote(c.dataset.d); });
-$('yearGrid').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const c = e.target.closest('.yc[data-d]'); if (c) openNote(c.dataset.d); } });
-$('yearMode').addEventListener('click', e => { const b = e.target.closest('button[data-ym]'); if (!b) return; yearMode = b.dataset.ym; ls.set('yearMode', yearMode); renderYear(); });
+$('yearGrid').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.d) openNote(b.dataset.d);
+  else if (b.dataset.m) { view = new Date(yearV, +b.dataset.m, 1); setView('month'); monthChanged(); }
+});
 
 /* ================= 메모 검색 ================= */
 let searchTimer = null;

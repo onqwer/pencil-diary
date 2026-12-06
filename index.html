@@ -345,10 +345,10 @@ dialog section strong{font-size:15px}
 @media(max-width:900px){.wday{display:grid;grid-template-columns:96px minmax(0,1fr);min-height:96px;border-right:0;border-bottom:1px solid var(--line)}.wday:last-child{border-bottom:0}.wh{border-bottom:0;border-right:1px solid var(--acc-l)}.wday.today .wh{border-bottom:0;border-right:2px solid var(--acc)}}
 @media(max-width:600px){.title .tn{font-size:36px}.title .te{font-size:17px}.dow div{letter-spacing:.1em;padding:8px 4px}.road{grid-template-columns:96px minmax(0,1fr)}.rt{padding:0 8px}.rmonths span{padding-left:3px;letter-spacing:0}}
 /* ===== 달력 디자인 고르기 ===== */
-.cstyles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:8px}
+.cstyles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:8px}
 .cstyles button{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left}
 .cstyles button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
-.cstyles b{font-size:13px}.cstyles small{font-size:11px;color:var(--mut);line-height:1.3}
+.cstyles b{font-size:13px}.cstyles small{font-size:11px;color:var(--mut);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pv{height:62px;border-radius:7px;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:14px 1fr 1fr;font-size:9px}
 .pv i{font-style:normal;padding:2px 3px}
 .pv-classic{border:1px solid var(--line);background:var(--paper)}.pv-classic i{border-right:1px solid var(--line);border-bottom:1px solid var(--line)}.pv-classic i:nth-child(-n+4){background:var(--acc-t);color:var(--acc);font-size:7px;letter-spacing:.15em}.pv-classic i.t{background:var(--acc-t)}.pv-classic i.t::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc)}
@@ -473,14 +473,23 @@ body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--pa
 .dsum .dwa{font-variant-numeric:tabular-nums}
 .dsum.big{margin-top:4px}.dsum.big svg{width:17px;height:17px}
 .ytools{margin:12px 0 0}
-.yg{display:grid;grid-template-columns:26px repeat(12,minmax(0,1fr));gap:3px;margin-top:12px;font-size:11px;--yc:clamp(13px,2.3vh,24px)}
-.yg .yh{color:var(--acc);font-weight:600;text-align:center;letter-spacing:.08em;padding-bottom:2px}.yg .yh small{font-size:inherit}
-.yg .yl{color:var(--mut);text-align:right;padding-right:4px;line-height:var(--yc);font-variant-numeric:tabular-nums}
-@media (max-width:520px){.yg .yh small{display:none}.yg .yh{letter-spacing:0}.seg.plan{overflow-x:auto;scrollbar-width:none}.seg.plan button{white-space:nowrap;flex:none}}
-.yc{height:var(--yc);border-radius:4px;background:light-dark(#eef1f5,#20242a);cursor:pointer}
-.yc.x{visibility:hidden}.yc.today{box-shadow:0 0 0 2px var(--acc)}.yc:hover{filter:brightness(.92)}.yc:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-.ylegend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--mut)}
-.ylegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}.ylegend b{color:var(--ink)}
+.yg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 18px;margin-top:10px}
+@media (max-width:700px){.yg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:480px){.yg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ym .ymh{display:flex;align-items:baseline;gap:4px;padding:0 2px 4px;min-height:0;border:0;background:none;color:var(--acc);font:600 18px/1.1 var(--uf),sans-serif;cursor:pointer}
+.ym .ymh small{font-size:12px}.ym .ymh span{margin-left:auto;font-size:10px;letter-spacing:.12em;color:var(--mut);font-weight:500}
+.ymg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;font-size:11.5px;text-align:center;font-variant-numeric:tabular-nums}
+.ymg b{font-weight:500;font-size:10px;color:var(--mut);padding-bottom:2px}.ymg b.sun{color:var(--sun)}.ymg b.sat{color:var(--blue)}
+.ymg button{position:relative;min-height:0;min-width:0;height:24px;padding:0;border:0;border-radius:999px;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.ymg button.sun{color:var(--sun)}.ymg button.sat{color:var(--blue)}
+.ymg button.hol{font-weight:700;background:color-mix(in srgb,var(--sun) 12%,transparent)}
+.ymg button.today{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.ymg button.rec::after{content:"";position:absolute;left:50%;bottom:1px;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:var(--acc)}
+.ymg button:hover{background:var(--acc-m)}
+.ylegend{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 14px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+.ylegend b{color:var(--sun);font-variant-numeric:tabular-nums;margin-right:2px}
+@media (max-width:520px){.seg.plan{overflow-x:auto;scrollbar-width:none}.seg.plan button{white-space:nowrap;flex:none}}
+.cell .n .hn{font:500 10px/1.1 var(--uf),sans-serif;color:var(--sun);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* 반복 할 일 */
 .rtlist{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}
 .rtlist li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px}
@@ -508,10 +517,10 @@ body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--pa
 .rv-row b{text-align:right;font-variant-numeric:tabular-nums}
 .rv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .rv-two .rv-sec{margin-top:12px}
-.fonts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+.fonts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
 .fonts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left}
 .fonts button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
-.fonts b{font-size:15px}.fonts span{font-size:13px;color:var(--mut)}
+.fonts button{min-width:0}.fonts b{font-size:15px}.fonts span{font-size:13px;color:var(--mut);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려져 x높이를 다른 글꼴에 맞춤 */
 </style>
 </head>
@@ -543,9 +552,9 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
       <div class="week" id="weekGrid"></div>
     </div>
     <div id="yearView" class="mview" hidden>
-      <div class="tools ytools"><div class="seg" id="yearMode" role="group" aria-label="색으로 볼 것"><button data-ym="mood">기분</button><button data-ym="weather">날씨</button><button data-ym="ink">기록</button><button data-ym="water">물</button></div><span class="msg" id="yearInfo"></span></div>
+      <div class="tools ytools"><span class="msg" id="yearInfo"></span></div>
       <div class="yg" id="yearGrid"></div>
-      <div class="ylegend" id="yearLegend"></div>
+      <div class="ylegend" id="yearLegend" aria-label="공휴일 목록"></div>
     </div>
     <div id="reviewView" class="mview" hidden>
       <div class="tools ytools"><div class="seg" id="revMode" role="group" aria-label="회고 기간"><button data-rm="week">주간</button><button data-rm="month">월간</button></div><span class="msg" id="revInfo"></span></div>
