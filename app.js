@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.21.1';
+const APP_VERSION = '1.22.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -116,7 +116,8 @@ function gStat() {
   else if (syncing) { cls = 'busy'; txt = '동기화 중…'; }
   else if (syncErr) { cls = 'err'; txt = '동기화 실패 · ' + syncErr; }
   else { cls = 'ok'; txt = '구글 연결됨' + (lastSync ? ' · 백업 ' + hm(lastSync) : ''); }
-  c.className = 'chip ' + cls; s.textContent = txt;
+  c.className = 'chip ' + cls; c.title = txt + ' (누르면 설정)';
+  s.textContent = cls === 'ok' && lastSync ? '백업 ' + hm(lastSync) : txt;   // 상단 메뉴가 넘치지 않게 짧게
 }
 $('gStat').onclick = () => { if (CFG.clientId && wasConnected() && !tokenOk() && navigator.onLine) connect(false); else openSettings(); };
 
