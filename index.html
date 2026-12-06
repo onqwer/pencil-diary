@@ -37,8 +37,12 @@ button:disabled{opacity:.5}
 #cal>.bar:first-child .title{flex:0 1 auto;min-width:0;overflow:hidden}
 #cal>.bar:first-child .title .ts{min-width:0}
 #cal>.bar:first-child .title .tk,#cal>.bar:first-child .title .te{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar2{margin-top:-4px}
-.bar2 .chip span{max-width:min(30ch,40vw)}
+.bar2{margin-top:-4px;flex-wrap:nowrap}   /* 두 번째 줄은 접지 않음: 구글 상태 글자가 줄어듦 */
+.bar2>*{flex:none}.bar2 .grow{flex:1 1 0;min-width:0}
+.bar2 .chip{flex:0 100 auto;min-width:24px}.bar2 .chip span{max-width:30ch;min-width:0}
+#cal>.bar:first-child{flex-wrap:nowrap}#cal>.bar:first-child>*{flex:none}#cal>.bar:first-child>.title{flex:0 1 auto;min-width:0;overflow:hidden}#cal>.bar:first-child>.grow{flex:1 1 0;min-width:0}
+@media (max-width:640px){#mLabel .ts{display:none}#cal>.bar:first-child .seg button,.bar2 .seg.plan button{padding-inline:9px}}
+.bar2 .seg.plan{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}.bar2 .seg.plan button{white-space:nowrap;flex:none}
 @media(max-width:700px){#cal>.bar:first-child{flex-wrap:wrap}#cal>.bar:first-child .grow{display:none}}
 .title{font:700 clamp(22px,3.1vw,30px)/1.15 var(--tf),system-ui,sans-serif;letter-spacing:-0.02em;margin:0 8px 0 0}
 .grow{flex:1}
