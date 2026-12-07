@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.5';
+const APP_VERSION = '1.23.6';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -67,7 +67,7 @@ function parseOAuthReturn() {
   history.replaceState(null, '', location.pathname + back);
 }
 async function connect(silent) {
-  if (!CFG.clientId) { openSettings(); return; }
+  if (!CFG.clientId) { openSettings('google'); return; }
   await flush().catch(() => {});
   const st = Math.random().toString(36).slice(2) + Date.now().toString(36);
   ls.set('oauth', {st, h: location.hash});
@@ -119,7 +119,7 @@ function gStat() {
   c.className = 'chip ' + cls; c.title = txt + ' (누르면 설정)';
   s.textContent = cls === 'ok' && lastSync ? '백업 ' + hm(lastSync) : txt;   // 상단 메뉴가 넘치지 않게 짧게
 }
-$('gStat').onclick = () => { if (CFG.clientId && wasConnected() && !tokenOk() && navigator.onLine) connect(false); else openSettings(); };
+$('gStat').onclick = () => { if (CFG.clientId && wasConnected() && !tokenOk() && navigator.onLine) connect(false); else openSettings('google'); };
 
 /* ================= 구글드라이브 동기화 ================= */
 const DRIVE = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -2587,7 +2587,18 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { 
 setInterval(() => { if (!document.hidden && performance.now() - lastTouchAt > IDLE_MS) { syncAll(); loadEvents(); } }, 120000);   // 쓰는 중(15초 안에 손댐)엔 다음 차례로 미룸
 
 /* ================= 설정 · 백업 파일 ================= */
-function openSettings() {
+// 설정 창: 묶음을 탭으로 — 한 번에 한 묶음만 보여 창이 길지 않게 (마지막에 본 탭을 기억)
+const setGroups = [...document.querySelectorAll('#settings .sgrp')];
+setGroups.forEach(s => { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = s.dataset.k; b.setAttribute('role', 'tab'); b.innerHTML = s.querySelector('h5').innerHTML; $('setTabs').appendChild(b); });
+function setTab(k) {
+  if (!setGroups.some(s => s.dataset.k === k)) k = setGroups[0].dataset.k;
+  setGroups.forEach(s => { s.hidden = s.dataset.k !== k; });
+  for (const b of $('setTabs').children) { const on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
+  ls.set('setTab', k); $('settings').scrollTop = 0;
+}
+$('setTabs').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) setTab(b.dataset.k); });
+function openSettings(tab) {
+  setTab(typeof tab === 'string' ? tab : ls.get('setTab'));
   const c = !!CFG.clientId;
   $('gInfo').textContent = !c ? 'config.js에 구글 OAuth 클라이언트 ID를 넣어야 구글 연결을 쓸 수 있습니다. 그 전에도 필기는 이 기기에 저장됩니다.'
     : wasConnected() ? (tokenOk() ? '연결됨. 캘린더 일정을 보고 추가할 수 있고, 필기는 구글드라이브 앱 전용 공간에 백업됩니다.' + (lastSync ? ` 마지막 백업 ${new Date(lastSync).toLocaleString('ko-KR')}` : '') : '연결이 만료되었습니다. 다시 연결을 눌러 주세요.')
@@ -2609,8 +2620,8 @@ function renderPalmPick() {
   $('palmInfo').textContent = PALM_LEVELS[palmLevel][3];
 }
 $('palmPick').addEventListener('click', e => { const b = e.target.closest('button[data-pl]'); if (!b) return; palmLevel = b.dataset.pl; ls.set('palm', palmLevel); [PALM_AFTER, PALM_SIZE] = PALM_LEVELS[palmLevel]; renderPalmPick(); });
-$('openSet').onclick = openSettings;
-$('openSet2').onclick = openSettings;
+$('openSet').onclick = () => openSettings();
+$('openSet2').onclick = () => openSettings();
 $('closeSet').onclick = () => $('settings').close();
 // 설정 창이 열린 채 설정 단추(⚙) 자리를 다시 누르면 닫기 — 창은 화면을 덮는 모달이라 단추 대신 어두운 배경이 눌림
 $('settings').addEventListener('click', e => {
