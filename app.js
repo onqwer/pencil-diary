@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.2';
+const APP_VERSION = '1.23.3';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2439,14 +2439,26 @@ function palApply() {
   $('pScaleV').textContent = Math.round(palSt.s * 100) + '%';
   palPlace(); flyPlace();
 }
+/* 가로 도구 상자를 한 줄로: 실제로 그려진 한 줄 폭을 재서 넘치면 그만큼만 작게 (사파리는 크롬보다 넓게 그림).
+   70% 아래로 줄여야 하면(폰) 줄바꿈. 돌려주는 값 = 실제 배율 */
+function palFit(avail) {
+  pal.classList.add('nowrap'); const w0 = pal.style.width; pal.style.width = 'max-content'; pal.style.maxWidth = 'none';
+  const natural = pal.offsetWidth; pal.style.width = w0; pal.style.maxWidth = '';
+  const s = Math.min(palSt.s, avail / natural);
+  if (!natural || s < 0.7) { pal.classList.remove('nowrap'); pal.style.setProperty('--ps', palSt.s); return palSt.s; }
+  pal.style.setProperty('--ps', s); return s;
+}
 function palPlace() {
   if ($('note').hidden) return;
+  if (palO() !== 'h') { pal.classList.remove('nowrap'); pal.style.setProperty('--ps', palSt.s); }
   if (palDock() === 'top') {                                // 위: 달력 메뉴 줄 바로 아래, 스크롤하면 화면 맨 위에 붙어 따라옴 (폭은 노트 화면 전체)
     const n = $('note').getBoundingClientRect(), nav = $('pnav').getBoundingClientRect();
-    pal.style.left = n.left + 'px'; pal.style.width = n.width / palSt.s + 'px';
+    const s = palFit(n.width);
+    pal.style.left = n.left + 'px'; pal.style.width = n.width / s + 'px';
     pal.style.top = Math.max(0, Math.round(nav.bottom + 4)) + 'px'; return;
   }
   pal.style.width = '';
+  if (palO() === 'h') palFit(window.innerWidth - 8);
   if (palDock()) { pal.style.left = pal.style.top = ''; return; }   // 옆에 붙어 있으면 자리는 CSS가 정함
   const r = pal.getBoundingClientRect(); if (!r.width) return;
   if (palSt.x == null) {                                    // 처음: 오른쪽 끝, 상단 메뉴 바로 아래

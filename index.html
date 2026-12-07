@@ -205,6 +205,7 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
 .pad.dock-left .palette,.pad.dock-right .palette{position:sticky;top:0;left:auto!important;transform:none;zoom:var(--ps,1);max-width:none;box-shadow:0 1px 3px #0001}
 /* 위에 붙이기: 달력 메뉴 줄 바로 아래, 사이드바 위까지 노트 화면 전체 폭 (페이지 칸에만 넣으면 아이패드에서 두 줄이 됨). 자리·폭은 app.js palPlace */
 .palette.dtop{max-width:none;justify-content:center;box-shadow:0 1px 3px #0001}
+.palette.nowrap,.palette.nowrap .prow,.palette.nowrap .pens{flex-wrap:nowrap}   /* 한 줄에 맞춰 배율을 줄인 상태 (app.js palFit) */
 .pad.dock-left,.pad.dock-right{display:grid;gap:8px;align-items:start}
 .pad.dock-left{grid-template-columns:auto minmax(0,1fr)}
 .pad.dock-right{grid-template-columns:minmax(0,1fr) auto}
