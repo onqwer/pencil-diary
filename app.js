@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.24.1';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -933,7 +933,7 @@ function redrawPage0(i) {
   linkSink = []; ctlSink = []; tgSink = null; planState = wstate[i] || {};
   drawPaper(ctx, ptype(papers[i]), k, look.rule, look.margin, cur, look.ink0);
   pageLinks[i] = linkSink; pageCtls[i] = ctlSink; pageTG[i] = tgSink; linkSink = ctlSink = tgSink = planState = null;
-  pencilCacheOn = live !== 'sel';   // 올가미로 끄는 중에는 획이 매 프레임 새로 만들어지므로 저장하지 않음
+  pencilCacheOn = live !== 'sel' && live !== 'erase';   // 올가미로 끌거나 지우개로 지우는 중에는 획이 매 프레임 새로 만들어지므로 저장하지 않음
   try { drawAll(ctx, pages[i], k, c => colorCss(c, look)); } finally { pencilCacheOn = false; }
 }
 function renderPng(strokes, paper, d, st) {
