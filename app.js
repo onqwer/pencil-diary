@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.26.0';
+const APP_VERSION = '1.28.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1755,12 +1755,12 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     }
   };
   const dots = (x0, y0, x1, y1, st = 28) => { ctx.fillStyle = soft; const r = Math.max(.9, 1.6 * k); for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) { ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, 7); ctx.fill(); } };
-  const wave = (y, x0 = 40, x1 = W - 40) => { ctx.strokeStyle = acc(dark ? .5 : .45); ctx.lineWidth = lw * 1.2; ctx.beginPath(); for (let x = x0; x <= x1; x += 2) { const yy = y + Math.sin((x - x0) / 7) * 2.6; x === x0 ? ctx.moveTo(x * k, yy * k) : ctx.lineTo(x * k, yy * k); } ctx.stroke(); };
+  const wave = (y, x0 = 40, x1 = W - 40) => { hl(y, x0, x1, lw, soft); hl(y, x0, x0 + 56, Math.max(1.5, 2.4 * k), accent); };   // v1.27 모던: 물결 대신 가는 선 + 강조색 짧은 구간 (자리는 그대로)
   // 색 띠 제목이 있는 칸. 돌려주는 값 = 내용이 시작하는 y
   // v1.24 Zinnia식 카드: 밝은 종이에서는 흰 카드 + 은은한 그림자 + 칸마다 다른 파스텔 제목 띠(같은 계열 진한 글자). 칸 위치·크기는 그대로(기존 필기 자리 유지)
   const CARD_C = [['#fde4cf', '#9a4a12'], ['#d7f2e6', '#1f6b4f'], ['#e7e3fb', '#4b3a9a'], ['#dcebfb', '#1f5a99'], ['#fbf0c9', '#7a5a00'], ['#fbe0e8', '#8e2a4b']];
   let cardN = 0; const cardC = () => CARD_C[cardN++ % CARD_C.length];   // 그리는 순서대로 색을 돌려 이웃 칸이 겹치지 않게
-  const shadowed = (fn) => { ctx.save(); ctx.shadowColor = 'rgba(60,50,30,.13)'; ctx.shadowBlur = 8 * k; ctx.shadowOffsetY = 1.5 * k; fn(); ctx.restore(); };
+  const shadowed = (fn) => { ctx.save(); ctx.shadowColor = 'rgba(60,50,30,.08)'; ctx.shadowBlur = 4 * k; ctx.shadowOffsetY = 1 * k; fn(); ctx.restore(); };
   const panel = (x, y, w, h, title, right) => {
     if (dark) {
       rbox(x, y, w, h, 10, soft);
@@ -1769,11 +1769,11 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
       if (right) text(right, x + w - 14, y + 24, 12, {align: 'right', alpha: .45});
       return y + 36;
     }
-    const [bg, fg] = cardC(title);
+    cardC(title); const bg = acc(.08), fg = `rgb(${hex2(base).map(v => Math.round(v * .78)).join(',')})`;   // v1.27 모던: 띠는 강조색 옅게, 제목은 강조색 진하게 (한 계열)
     shadowed(() => rbox(x, y, w, h, 14, null, '#ffffff'));
     rbox(x, y, w, h, 14, 'rgba(60,50,30,.10)', null, lw);
     rbox(x, y, w, 36, [14, 14, 0, 0], null, bg);
-    text(title, x + 18, y + 24, 13.5, {bold: true, color: fg, alpha: 1, track: 1});
+    text(title, x + 18, y + 24.5, 15, {bold: true, color: fg, alpha: 1, track: .3});
     if (right) text(right, x + w - 16, y + 24, 12, {align: 'right', color: fg, alpha: .7});
     return y + 36;
   };
@@ -1783,7 +1783,6 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   const tape = (x, y, w, h, rot, c1, c2) => {
     ctx.save(); ctx.translate((x + w / 2) * k, (y + h / 2) * k); ctx.rotate(rot); ctx.globalAlpha = .8;
     ctx.beginPath(); ctx.rect(-w / 2 * k, -h / 2 * k, w * k, h * k); ctx.fillStyle = c1; ctx.fill(); ctx.clip();
-    ctx.strokeStyle = c2; ctx.lineWidth = 6 * k; for (let s = -w; s < w; s += 16) { ctx.beginPath(); ctx.moveTo((s - h / 2) * k, (h / 2) * k); ctx.lineTo((s + h / 2) * k, (-h / 2) * k); ctx.stroke(); }
     ctx.restore();
   };
   const face = (x, y, r, mood) => {
@@ -1827,9 +1826,8 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   };
   // 날짜 머리말: 큰 숫자 + 이탤릭 월 이름 + 보조 글
   const headDate = (num, month, sub) => {
-    if (!dark) tape(26, 34, 96, 22, -.06, '#f9c6d6', 'rgba(255,255,255,.55)');   // Zinnia식 마스킹 테이프
-    const w = text(num, 36, 142, 96, {serif: true, bold: true, alpha: dark ? .9 : 1, color: dark ? undefined : '#e1674b'});
-    const mw = text(month, 36 + w + 18, 100, 34, {serif: true, italic: true, alpha: dark ? .85 : 1, color: dark ? undefined : '#2f6fb7'});
+    const w = text(num, 36, 142, 96, {serif: true, bold: true, alpha: dark ? .9 : 1, color: dark ? undefined : accent});
+    const mw = text(month, 36 + w + 18, 100, 34, {serif: true, italic: true, alpha: dark ? .85 : .85});
     const sw = text(sub, 36 + w + 20, 136, 15, {alpha: .5, track: 1});
     return {x: 36 + w + 18, mw, sw};
   };
@@ -2591,14 +2589,15 @@ $('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
 
 /* ================= 떠 있는 필기 도구 상자 (가로 2줄 / 세로 1열 · 끌어 옮기기 · 크기 · 접기) ================= */
 const pal = $('palette');
-let palSt = {x: null, y: null, o: 'h', s: 1, f: false, ...(ls.get('palette') || {})};
+let palSt = {x: null, y: null, o: 'h', s: 1, f: false, ...(ls.get('palette') || {d: 'bottom'})}; // v1.27 처음 쓰면 아래 가운데
 let flyPanel = null;
-const DOCKS = ['top', 'left', 'right'], padEl = pal.parentElement;
+const DOCKS = ['top', 'left', 'right', 'bottom'], padEl = pal.parentElement;
 const palDock = () => DOCKS.includes(palSt.d) ? palSt.d : null;
-const palO = () => palDock() === 'top' ? 'h' : palDock() ? 'v' : palSt.o;   // 위에 붙이면 가로, 옆에 붙이면 세로
+const palO = () => palDock() === 'top' || palDock() === 'bottom' ? 'h' : palDock() ? 'v' : palSt.o;   // 위에 붙이면 가로, 옆에 붙이면 세로
 function palApply() {
   const d = palDock(), o = palO();
   pal.classList.toggle('h', o === 'h'); pal.classList.toggle('v', o === 'v'); pal.classList.toggle('folded', !!palSt.f);
+  pal.classList.toggle('dbot', d === 'bottom'); $('note').classList.toggle('pal-bot', d === 'bottom');
   pal.classList.toggle('dtop', d === 'top'); padEl.classList.toggle('dock-left', d === 'left'); padEl.classList.toggle('dock-right', d === 'right');
   palTopSpace();
   $('pDock').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.d === (d || 'float')));
@@ -2628,6 +2627,10 @@ function palPlace() {
     pal.style.top = Math.max(0, Math.round(nav.bottom + 4)) + 'px'; return;
   }
   pal.style.width = '';
+  if (palDock() === 'bottom') {                             // 아래 가운데 알약: 화면 폭에 맞춰 한 줄, 홈 막대(안전 영역) 위
+    palFit(Math.min(window.innerWidth - 32, 980));
+    pal.style.left = Math.round((window.innerWidth - pal.offsetWidth) / 2) + 'px'; pal.style.top = ''; return;   // 배율은 가운데·아래 기준(CSS)이라 원래 폭으로 가운데 맞춤, 세로 자리는 CSS(bottom + 안전 영역)   // 세로 자리는 CSS(bottom + 안전 영역)
+  }
   if (palO() === 'h') palFit(window.innerWidth - 8);
   if (palDock()) { pal.style.left = pal.style.top = ''; return; }   // 옆에 붙어 있으면 자리는 CSS가 정함
   const r = pal.getBoundingClientRect(); if (!r.width) return;
@@ -2678,10 +2681,11 @@ $('pMini').onclick = () => { palSt.f = false; palApply(); palSave(); };
 /* 손잡이로 끌기: 화면 위·왼쪽·오른쪽 끝에 놓으면 붙고, 붙은 상자를 끌어내면 다시 떠 있음 */
 let palDrag = null;
 const EDGE = 48, dockHint = document.body.appendChild(Object.assign(document.createElement('div'), {className: 'dockhint'}));
-const dockZone = e => e.clientY < EDGE ? 'top' : e.clientX < EDGE ? 'left' : e.clientX > window.innerWidth - EDGE ? 'right' : null;
+const dockZone = e => e.clientY > window.innerHeight - EDGE ? 'bottom' : e.clientY < EDGE ? 'top' : e.clientX < EDGE ? 'left' : e.clientX > window.innerWidth - EDGE ? 'right' : null;
 function showDockHint(z) {
   if (!z) { dockHint.style.display = 'none'; return; }
   const p = padEl.getBoundingClientRect(), top = Math.max(4, p.top), S = 56;
+  if (z === 'bottom') { const w = Math.min(window.innerWidth - 32, 760); Object.assign(dockHint.style, {display: 'block', left: (window.innerWidth - w) / 2 + 'px', top: window.innerHeight - 76 + 'px', width: w + 'px', height: '60px'}); return; }
   if (z === 'top') {                                        // 붙을 자리: 달력 메뉴 줄 바로 아래
     const n = $('note').getBoundingClientRect(), nb = Math.max(4, $('pnav').getBoundingClientRect().bottom + 4);
     Object.assign(dockHint.style, {display: 'block', left: n.left + 'px', top: nb + 'px', width: n.width + 'px', height: '48px'}); return;
@@ -2723,6 +2727,7 @@ $('pBigger').onclick = () => { palSt.s = Math.min(1.5, Math.round((palSt.s + 0.1
 const sizeStep = d => { const sl = $('size'); sl.value = Math.min(10, Math.max(1, +sl.value + d)); sl.dispatchEvent(new Event('input')); };
 $('sizeInc').onclick = () => sizeStep(1); $('sizeDec').onclick = () => sizeStep(-1);
 window.addEventListener('resize', () => requestAnimationFrame(() => { palPlace(); flyPlace(); }));
+new MutationObserver(() => { if (!$('note').hidden) requestAnimationFrame(() => { palPlace(); flyPlace(); }); }).observe($('note'), {attributes: true, attributeFilter: ['hidden']}); // 노트를 열 때 자리 다시 (아래 가운데는 JS가 가운데 맞춤) — hidden만 보므로 되풀이 없음
 
 /* ================= 저장 (기기에 즉시, 드라이브는 뒤이어) ================= */
 function changed() { if (!ready) return; dirty = true; $('saveStat').textContent = '저장 대기…'; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500); }
@@ -2772,7 +2777,7 @@ function openSettings(tab) {
     : '연결하면 구글캘린더 일정을 보고 추가할 수 있고, 필기가 내 구글드라이브의 앱 전용 공간에 백업됩니다.';
   $('gConnect').textContent = wasConnected() ? '다시 연결' : '구글 연결';
   $('gConnect').disabled = !c; $('gSync').disabled = !(wasConnected() && tokenOk()); $('gOff').disabled = !wasConnected();
-  $('verInfo').textContent = `펜슬 다이어리 ${APP_VERSION}` + (perfLog.length ? '\n최근 느린 작업:\n' + perfLog.slice(-8).join('\n') : '');
+  $('verInfo').textContent = `펜슬 다이어리 ${APP_VERSION}` + (perfLog.length && ls.get('diag') ? '\n최근 느린 작업:\n' + perfLog.slice(-8).join('\n') : '');   // v1.28 진단 정보는 진단을 켰을 때만 (localStorage diary:diag)
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
@@ -2855,6 +2860,13 @@ if (wasConnected() && CFG.clientId && navigator.onLine) {
   else if (!ls.get('needInteractive')) connect(true);   // 만료되면 조용히 다시 받기
 }
 if (tokenOk()) ls.del('needInteractive');
+/* ===== v1.27 펜슬로 쓰는 동안 도구 막대를 흐리게 ===== */
+{
+  const off = () => document.body.classList.remove('inking');
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'pen' && e.target.closest?.('.sheet')) document.body.classList.add('inking'); }, {passive: true, capture: true});
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, e => { if (e.pointerType === 'pen') off(); }, {passive: true, capture: true});
+  window.addEventListener('blur', off);
+}
 /* ===== v1.26 크롬 줄이기: '플래너 ▾' 팝오버 · 일정·메모 패널 열고 닫기 ===== */
 {
   const W = $('planWrap'), B = $('planBtn');

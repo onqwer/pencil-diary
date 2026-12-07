@@ -662,6 +662,40 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visi
 @media (max-width:800px){.chead .seg button{padding:0 10px}.hrow{gap:6px}#planBtn{padding-inline:10px}}
 #note.side-open .side{display:flex}
 #note.side-open .side .card{background:light-dark(rgba(255,253,248,.97),rgba(44,40,35,.97));box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 18px 48px -12px rgba(40,30,20,.3)}
+/* ===== v1.27 디자인 3단계: 펜 도구 막대 (전수조사 D-42~45·77·78) ===== */
+/* 아래 가운데 알약 (Goodnotes·Freeform 방식) — 처음 쓰는 사람의 기본 자리 */
+.palette.dbot{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 14px);transform-origin:50% 100%;max-width:none;border-radius:999px;padding:6px 10px;box-shadow:0 0 0 .5px rgba(40,30,20,.1),0 10px 32px -8px rgba(40,30,20,.28)}
+#note.pal-bot .note{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
+#types button{transition:transform .15s}
+#types button.on{transform:translateY(-3px)}
+.palette .pz{opacity:.75}
+/* 펜슬로 쓰는 동안 도구 막대 흐리게 */
+.palette{transition:opacity .2s}
+body.inking .palette:not(:hover){opacity:.3}
+/* 대화 상자가 열리면 도구 막대 숨김 */
+body:has(dialog[open]) .palette,body:has(dialog[open]) #pFly{visibility:hidden}
+/* ===== v1.28 디자인 4·5단계: 템플릿 정리(캔버스) · 대화 상자·컨트롤 (전수조사 D-08·10·11·66·67·70) ===== */
+dialog{border:0;border-radius:28px;padding:24px;box-shadow:0 30px 80px -24px rgba(40,30,20,.45);background:light-dark(#fbf8f2,#23201c)}
+dialog::backdrop{background:rgba(30,24,18,.28)}
+dialog h2{font:600 22px/1.25 var(--tf),system-ui,sans-serif;letter-spacing:-.01em}
+dialog section{border-top:0;background:light-dark(#fff,#2c2823);border-radius:16px;padding:14px 16px;margin-top:12px}
+dialog p{font-size:14px;color:var(--mut)}
+dialog button{min-height:44px;border-radius:12px}
+/* 기본 컨트롤 마감: 슬라이더 · 스위치 · 선택 상자 */
+input[type=range]{-webkit-appearance:none;appearance:none;height:28px;background:transparent;accent-color:var(--acc)}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:color-mix(in srgb,var(--ink) 14%,transparent)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-10px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.25)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:color-mix(in srgb,var(--ink) 14%,transparent)}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.25)}
+dialog input[type=checkbox]{-webkit-appearance:none;appearance:none;width:44px;height:26px;min-width:44px;border-radius:13px;background:color-mix(in srgb,var(--ink) 16%,transparent);position:relative;cursor:pointer;transition:background .15s;vertical-align:middle;margin:0 6px 0 0}
+dialog input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+dialog input[type=checkbox]:checked{background:#7fae63}
+dialog input[type=checkbox]:checked::after{transform:translateX(18px)}
+dialog select,dialog input[type=text],dialog input[type=date],dialog input[type=time],dialog input[type=number]{min-height:44px;border:0;border-radius:12px;background:color-mix(in srgb,var(--ink) 7%,transparent);padding:0 12px;font:inherit;color:var(--ink)}
+/* 종이 양식 고르기: 선택은 강조색 링 */
+.ptile.on{border-color:transparent;box-shadow:0 0 0 2px var(--acc)}
+/* 작은 단추 손가락 영역 */
+.ibtn,.tbtn{min-width:40px;min-height:40px}
 </style>
 </head>
 <body>
@@ -765,7 +799,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visi
             <div class="flycolors" id="flyColors" hidden></div>
             <div class="stampbar" id="stampBar" hidden></div>
             <div class="pmenu" id="pMenuPanel" hidden>
-              <div class="pdock" id="pDock" role="group" aria-label="도구 상자 자리" title="손잡이를 화면 위·왼쪽·오른쪽 끝으로 끌어도 붙음"><button data-d="float">떠 있기</button><button data-d="top">위에 붙이기</button><button data-d="left">왼쪽</button><button data-d="right">오른쪽</button></div>
+              <div class="pdock" id="pDock" role="group" aria-label="도구 상자 자리" title="손잡이를 화면 아래·위·왼쪽·오른쪽 끝으로 끌어도 붙음"><button data-d="float">떠 있기</button><button data-d="bottom">아래 가운데</button><button data-d="top">위에 붙이기</button><button data-d="left">왼쪽</button><button data-d="right">오른쪽</button></div>
               <button id="pOrient">세로로 놓기</button>
               <div class="pscale"><button id="pSmaller" aria-label="작게">−</button><span id="pScaleV">100%</span><button id="pBigger" aria-label="크게">+</button></div>
               <button id="pFold">접기</button>
