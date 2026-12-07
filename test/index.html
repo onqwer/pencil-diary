@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" id="vp" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>펜슬 다이어리 테스트</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="다이어리 T">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Nanum+Pen+Script&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Nanum+Myeongjo:wght@400;700&family=Gowun+Dodum&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 조용한 개인 노트, 종이 위에 쓰는 느낌
+   IDEA: 스프링 노트 앞장의 월간 달력과 줄 노트
+   PICTURE: 달력 격자 자체, 날짜를 누르면 줄 노트에 펜슬로 씀
+   COLOUR and TYPE: 흰 종이 + 짙은 잉크, 파란 잉크 하나, 일정은 연한 파랑 띠 / 손글씨체 제목 + Plex Sans KR
+   LAYOUT: 달력 전체 화면, 노트는 왼쪽 일정·메모 칸 + 오른쪽 큰 필기 종이, 좁으면 쌓기 */
+:root{color-scheme:light dark;--uf:"IBM Plex Sans KR";--tf:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",var(--uf);--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mut:light-dark(#6c717a,#9aa0a8);--line:light-dark(#e3e6ea,#2b3036);--rule:light-dark(#dfe7f3,#24303d);--blue:light-dark(#2347d6,#7d98ff);--ev:light-dark(#e6ecff,#1f2a4d);--evi:light-dark(#1b2f8a,#c9d5ff);--sun:light-dark(#c8333a,#ff8a8f);--margin:light-dark(#f0b8b8,#5a2e33)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--uf),system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--paper);cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.5}
+.wrap{padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));min-height:100%;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* 달력 상단: 1줄 = 제목·이동·보기·검색·설정 (줄바꿈 없음), 2줄 = 플래너 바로가기·구글 상태 */
+/* 달력 상단: 1줄 = 제목 · 이동 · 보기, 2줄 = 플래너 · 상태 · 회고 · 검색 · 설정 (항상 두 줄) */
+.chead{display:flex;flex-direction:column;gap:10px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.hrow{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;min-width:0}
+.hrow>*{flex:none}.hrow>.grow{flex:1 1 0;min-width:0}
+.hrow>.title{flex:0 1 auto;min-width:0;overflow:hidden;margin:0}
+.hrow .title .ts{min-width:0}.hrow .title .tk,.hrow .title .te{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chead button{min-height:38px;min-width:38px}
+.nav{display:flex;padding:3px;gap:2px;border-radius:12px;background:light-dark(#f4f6fa,#1f2328)}
+.nav button{border:0;background:none;border-radius:9px;padding:0 10px;min-height:38px;font-size:15px}
+.nav #prev,.nav #next{font-size:22px;line-height:1;padding:0;width:38px}
+.nav button:hover{background:var(--paper)}
+.tabs{display:flex;gap:6px;min-width:0;flex:0 1 auto!important;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;min-height:34px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--paper);font-size:14px;white-space:nowrap;color:var(--ink)}
+.tabs button:hover{border-color:var(--acc);color:var(--acc)}.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.hrow2 .chip{flex:0 100 auto;min-width:20px;padding:0 4px;min-height:34px}.hrow2 .chip span{min-width:0;max-width:24ch}
+.tbtn{min-height:34px!important;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--paper);font-size:14px}
+.ibtn{display:grid;place-items:center;padding:0;width:38px;border:0;border-radius:10px;background:none;color:var(--ink)}
+.ibtn:hover{background:light-dark(#f4f6fa,#1f2328)}
+.ibtn svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:760px){.hrow2 .chip span{display:none}}
+@media (max-width:640px){#mLabel .ts{display:none}.chead .seg button{padding-inline:9px}.tabs button{padding-inline:10px}.hrow,.tabs{gap:6px}}
+.title{font:700 clamp(22px,3.1vw,30px)/1.15 var(--tf),system-ui,sans-serif;letter-spacing:-0.02em;margin:0 8px 0 0}
+.grow{flex:1}
+.chip{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px;background:none;border:0;min-height:44px;padding:0 6px}
+.chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(46ch,60vw)}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none}
+.chip.ok i{background:#1f9d55}.chip.err i{background:var(--sun)}.chip.busy i{background:#d18a00}
+#cal{display:flex;flex-direction:column;flex:1}
+.dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.dow div{font-size:13px;color:var(--mut);padding:0 8px 6px}
+.dow div:first-child{color:var(--sun)}
+.grid{flex:1;grid-auto-rows:minmax(96px,1fr);border-top:2px solid var(--ink);border-left:1px solid var(--line)}
+.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:3px;cursor:pointer;background:var(--paper);overflow:hidden}
+.cell:hover{background:light-dark(#f7f9fc,#1d2126)}
+.cell.out{opacity:.38}
+.cell .n{font-weight:600;font-size:15px;display:flex;align-items:center;gap:6px}
+.cell.sun .n{color:var(--sun)}
+.cell.today .n span{background:var(--blue);color:#fff;border-radius:999px;padding:0 8px}
+.cell .ink{margin-left:auto;font:400 20px/1 "Nanum Pen Script",cursive;color:var(--blue)}
+.ev{font-size:12.5px;line-height:1.35;background:var(--ev);color:var(--evi);border-radius:5px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more,.prev{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[hidden]{display:none!important}
+.note{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;flex:1;align-items:start}
+.side{display:flex;flex-direction:column;gap:14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--paper)}
+.card h3{margin:0 0 8px;font-size:15px}
+.elist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.elist li{display:flex;gap:6px;align-items:center;background:var(--ev);color:var(--evi);border-radius:8px;padding:6px 6px 6px 10px}
+.elist li.empty{background:none;color:var(--mut);padding:0;font-size:14px}
+.elist .t{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.elist .s{flex:1;font-size:14px;overflow-wrap:anywhere}
+.elist button{min-height:36px;min-width:36px;padding:0;border:0;background:transparent;color:inherit;font-size:18px}
+.elist .lk{font-size:12px;min-width:44px;padding:0 6px;border:1px solid currentColor;border-radius:6px;opacity:.85}
+.elist .lk.done{opacity:.55}
+.diarybtn{width:100%;margin-top:8px}
+form.add{display:grid;gap:8px;margin-top:10px}
+input[type=text],input[type=time],textarea{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;min-height:32px}
+.chk input{width:20px;height:20px}
+.msg{font-size:13px;color:var(--mut);min-height:1.2em}
+.msg.err{color:var(--sun)}
+textarea{min-height:120px;resize:vertical;line-height:1.6}
+.pad{display:flex;flex-direction:column;gap:8px}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line);padding:0 12px}
+.seg button:last-child{border-right:0}
+.size{display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px;padding:0 6px}
+.size input{width:120px;accent-color:var(--blue)}
+.size output{width:1.5em;text-align:right;font-variant-numeric:tabular-nums}
+.dotbox{width:36px;height:36px;display:grid;place-items:center}
+.dotbox i{display:block;border-radius:50%;background:var(--ink)}
+.sw{width:44px;padding:0;display:grid;place-items:center}
+.sw b{width:20px;height:20px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px #0002}
+.swatches{display:contents}
+.sw.del{background:var(--sun);border-color:var(--sun)}
+.sw.del b{background:none;box-shadow:none;color:#fff;font-size:20px;line-height:20px;text-align:center;width:auto;height:auto}
+.pick{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:10px;min-height:44px;display:grid;place-items:center;cursor:pointer;background:var(--paper)}
+.pick b{background:conic-gradient(#e33,#ec3,#3c5,#3cd,#35e,#c3e,#e33)}
+.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.pages{display:flex;flex-direction:column;max-width:1000px}
+.pfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut);margin:6px 0 18px}
+.pfoot button{min-height:36px;font-size:13px}
+.paper{display:flex;align-items:center;gap:6px;margin-left:auto}
+.paper select{font:inherit;font-size:14px;min-height:36px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+.sheet{position:relative;border:1px solid var(--line);border-radius:4px;background:var(--paper);box-shadow:0 1px 0 var(--line),0 10px 30px -18px #0005}
+html{overscroll-behavior-y:none}   /* 끝에서 화면이 출렁이지 않게 */
+.pages .sheet,#note{touch-action:pan-x pan-y}   /* 노트 화면은 브라우저 확대를 끄고 앱이 직접 확대 (iPad 사파리 확대가 멈추는 문제) */
+.pscroll{overflow-x:auto;overflow-y:hidden;max-width:100%}   /* 손가락: 가로·세로 이동과 확대·축소 모두 허용 (펜슬은 app.js에서 막음) */
+.sheet{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sheet canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.sheet canvas.live{pointer-events:none}
+.save{font-size:13px;color:var(--mut)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);padding:20px;width:min(520px,calc(100vw - 32px))}
+dialog::backdrop{background:#0006}
+dialog h2{margin:0 0 4px;font:700 24px/1.2 var(--tf),system-ui,sans-serif}
+dialog section{border-top:1px solid var(--line);padding:14px 0 4px;display:grid;gap:8px}
+dialog p{margin:0;font-size:14px;color:var(--mut)}
+dialog .row{display:flex;gap:8px;flex-wrap:wrap}
+.mview{display:flex;flex-direction:column;flex:1}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;flex:1;margin-top:10px}
+.wday{border:1px solid var(--line);border-top:2px solid var(--ink);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:4px;min-height:320px;cursor:pointer;background:var(--paper)}
+.wday:hover{background:light-dark(#f7f9fc,#1d2126)}
+.wday.today{border-top-color:var(--blue)}
+.wday.sun .wh b{color:var(--sun)}
+.wh{display:flex;align-items:baseline;gap:6px;margin-bottom:2px}.wh b{font-size:16px}.wh span{font-size:13px;color:var(--mut)}
+.wday.today .wh span{color:var(--blue);font-weight:600}
+.wm{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.wthumb{border:1px solid var(--line);border-radius:3px;margin-top:auto;max-width:100%}
+.weekroad{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.weekroad:empty{display:none}
+.wrl{font-size:13px;color:var(--mut)}
+.wrc{font-size:13px;border-left:4px solid var(--c);background:var(--ev);color:var(--evi);border-radius:4px;padding:2px 8px}
+.road{display:grid;grid-template-columns:minmax(90px,180px) minmax(0,1fr);border-top:2px solid var(--ink)}
+.rh{height:34px;border-bottom:1px solid var(--line)}
+.rmonths{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));font-size:12px;color:var(--mut)}
+.rmonths span{padding:8px 0 0 4px;border-left:1px solid var(--line)}
+.rt{display:block;width:100%;height:44px;min-height:44px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:0 8px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rtracks{position:relative;background:repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+.rtrack{position:relative;height:44px;border-bottom:1px solid var(--line)}
+.rbar{position:absolute;top:9px;height:26px;min-height:26px;min-width:10px;padding:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--c) 28%,transparent);overflow:hidden}
+.rbar i{position:absolute;inset:0 auto 0 0;background:var(--c)}
+.rbar span{position:relative;font-size:12px;font-weight:600;color:#fff;padding:0 6px;text-shadow:0 0 3px #0008;white-space:nowrap}
+.rbar.ms{width:20px!important;margin-left:-10px;background:var(--c);transform:rotate(45deg) scale(.7);border-radius:3px}
+.rtoday{position:absolute;top:0;bottom:0;width:2px;background:var(--sun);pointer-events:none}
+.stampbar{padding:4px 0}
+/* 떠 있는 필기 도구 상자 — 가로 2줄 / 세로 1열 */
+#diag{position:fixed;z-index:60;left:4px;bottom:4px;max-width:min(96vw,460px);font:11px/1.35 ui-monospace,Menlo,monospace;background:#000c;color:#9f9;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre;overflow:hidden}
+.palette{position:fixed;z-index:40;left:0;top:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 4px #0002;padding:4px;transform-origin:0 0;transform:scale(var(--ps,1));touch-action:none;user-select:none;-webkit-user-select:none}
+.palette svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.palette button{min-height:34px;min-width:34px;padding:0;border-radius:8px;border:0;background:none;display:grid;place-items:center}
+.palette button.on{background:var(--ink);color:var(--bg)}
+.prow{display:flex;align-items:center;gap:2px}
+.palette.h{width:max-content;max-width:calc((100vw - 8px) / var(--ps,1))}   /* 자리 때문에 찌그러지지 않고 제 폭을 지킴 → palPlace가 화면 안으로 밀어 넣음 */
+.palette.h .prow,.palette.h .pens{flex-wrap:wrap}   /* 폰처럼 좁으면 도구 상자가 줄을 바꿔 화면 안에 들어감 */
+.palette.h{display:flex;flex-wrap:wrap;align-items:center;gap:2px}   /* 가로: 한 줄 (아이패드 세로 820px에도 들어가는 폭) */
+.palette.h .r2{border-left:1px solid var(--line);padding-left:2px}
+.palette.h .colorsHome{display:none}   /* 색은 현재 색 버튼 하나 → 눌러서 팝업 */
+.palette.h .colorbtn{display:grid!important}
+.grip{display:grid;grid-template-columns:repeat(2,3px);gap:3px;padding:8px 5px;cursor:grab;touch-action:none;border-radius:6px}
+.grip i{width:3px;height:3px;border-radius:50%;background:var(--mut)}
+.grip:active{cursor:grabbing;background:var(--ev)}
+.pmini{display:none!important;width:22px!important;min-width:22px!important;height:22px;min-height:22px!important;border-radius:50%!important;box-shadow:inset 0 0 0 1px #0003;margin:7px}
+.pens{display:flex;gap:2px}
+.sizebox{display:flex;align-items:center;gap:2px;padding:0 2px}
+.sizebox input{width:62px;accent-color:var(--blue)}
+.sizebox output{min-width:1.2em;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+.sizebox .step{display:none}
+.dotbox{width:26px;height:26px;display:grid;place-items:center}
+.palette .dotbox{display:none}
+.palette .sw,.palette .pick{width:30px;min-width:30px;height:30px;min-height:30px;border-radius:50%;border:0;padding:0}
+.palette .sw b,.palette .pick b{width:20px;height:20px}
+.palette .sw.on{background:none;box-shadow:inset 0 0 0 2px var(--ink)}
+.colorsHome,.colorsHome .swatches{display:flex;align-items:center;gap:1px}
+.colorbtn{display:none!important}
+.colorbtn b{width:22px;height:22px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px #0002}
+.pfly{position:absolute;z-index:2;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 4px #0002;padding:6px}
+.pfly .stampbar{display:grid;grid-template-columns:repeat(5,40px);gap:2px;padding:0}
+.pfly .stp{width:40px;height:40px}
+.pfly .stp canvas{width:24px;height:24px}
+.flycolors .swatches{display:grid;grid-template-columns:repeat(5,34px);gap:2px}
+.flycolors #swatchList{display:contents}
+.pmenu{display:grid;gap:4px;min-width:150px}
+.pmenu button{width:100%;padding:0 10px;font-size:14px;justify-content:start;display:flex;align-items:center}
+.pdock{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.pmenu .pdock button{justify-content:center;font-size:13px;padding:0 6px}
+.pmenu .pdock button.on{background:var(--ink);color:var(--bg)}
+/* 붙여 놓은 도구 상자: 페이지 옆에 자리를 차지하고 스크롤해도 화면에 붙어 따라옴 */
+.pad.dock-left .palette,.pad.dock-right .palette{position:sticky;top:0;left:auto!important;transform:none;zoom:var(--ps,1);max-width:none;box-shadow:0 1px 3px #0001}
+/* 위에 붙이기: 달력 메뉴 줄 바로 아래, 사이드바 위까지 노트 화면 전체 폭 (페이지 칸에만 넣으면 아이패드에서 두 줄이 됨). 자리·폭은 app.js palPlace */
+.palette.dtop{max-width:none;justify-content:center;box-shadow:0 1px 3px #0001}
+.palette.nowrap,.palette.nowrap .prow,.palette.nowrap .pens{flex-wrap:nowrap}   /* 한 줄에 맞춰 배율을 줄인 상태 (app.js palFit) */
+.pad.dock-left,.pad.dock-right{display:grid;gap:8px;align-items:start}
+.pad.dock-left{grid-template-columns:auto minmax(0,1fr)}
+.pad.dock-right{grid-template-columns:minmax(0,1fr) auto}
+.pad.dock-left>.palette{grid-column:1;grid-row:1/span 2}
+.pad.dock-left>:not(.palette){grid-column:2}
+.pad.dock-right>.palette{grid-column:2;grid-row:1/span 2}
+.pad.dock-right>:not(.palette){grid-column:1}
+.dockhint{position:fixed;z-index:39;border:2px dashed var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent);border-radius:12px;pointer-events:none;display:none}
+.pscale{display:flex;align-items:center;justify-content:space-between}
+.pscale button{width:36px!important;justify-content:center!important}
+.pscale span{font-size:13px;font-variant-numeric:tabular-nums}
+/* 세로: 버튼 한 개 폭의 기둥 */
+.palette.v .prow{flex-direction:column}
+.palette.v .r2{margin-top:2px;border-top:1px solid var(--line);padding-top:2px}
+.palette.v .pens{flex-direction:column}
+.palette.v .grip{grid-template-columns:repeat(3,3px);padding:7px 8px}
+.palette.v .sizebox{flex-direction:column;padding:2px 0;gap:0}
+.palette.v .sizebox input,.palette.v .dotbox{display:none}
+.palette.v .sizebox .step{display:grid;min-height:28px;font-size:18px}
+.palette.v .colorsHome{display:none}
+.palette.v .colorbtn{display:grid!important}
+.palette.folded .prow>*:not(.grip):not(.pmini){display:none!important}
+.palette.folded .r2{display:none}
+.palette.folded .pmini{display:block!important}
+.stp{width:52px;height:52px;padding:4px;display:grid;place-items:center}
+.selmenu{position:absolute;z-index:3;display:flex;gap:2px;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 2px 10px #0003;padding:3px;touch-action:manipulation;white-space:nowrap}
+.selmenu button{min-height:34px;padding:0 10px;font-size:13px;border:0;border-radius:7px;background:none;display:flex;align-items:center;gap:5px}
+.selmenu button:hover{background:var(--ev)}
+.selmenu button i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px #0003;display:inline-block}
+.selmenu button[data-act=del]{color:#d63a3a}
+.stp canvas{width:28px;height:28px}
+.dowp{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.dowp label{display:flex;align-items:center;gap:6px;font-size:14px}
+.dowp select,dialog select{font:inherit;font-size:15px;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.sres{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
+.sres button{width:100%;text-align:left;display:flex;flex-direction:column;gap:2px;padding:10px 12px;height:auto}
+.sres b{font-size:14px}.sres span{font-size:13px;color:var(--mut)}
+.sres mark{background:#ffe680;color:#000;border-radius:3px}
+.sres .empty{color:var(--mut);font-size:14px}
+.form{display:grid;gap:10px;margin:10px 0}
+.form label{display:grid;gap:4px;font-size:14px}
+.form input[type=date]{font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.testpad{width:100%;height:200px;border:1px solid var(--line);border-radius:6px;touch-action:none;background:#fff}
+/* 종이 양식 갤러리 */
+dialog.wide{width:min(860px,calc(100vw - 32px));max-height:calc(100vh - 40px)}
+.pgroups h3{font-size:13px;letter-spacing:.06em;color:var(--mut);margin:16px 0 8px;font-weight:600}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
+.ptile{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;height:auto;border-radius:12px;border:1px solid transparent;background:none;transition:background .15s,border-color .15s}
+.ptile:hover{background:light-dark(#f4f6fa,#1f2328)}
+.ptile canvas{width:100%;aspect-ratio:1000/1400;border-radius:4px;box-shadow:0 0 0 1px var(--line),0 6px 14px -10px #0006;display:block}
+.ptile span{font-size:13px;text-align:center}
+.ptile.on{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 7%,transparent)}
+.ptile.on span{color:var(--blue);font-weight:600}
+.pcolors{display:flex;gap:8px;flex-wrap:wrap}
+.pcol{width:40px;min-width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:grid;place-items:center}
+.pcol b{width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
+.pcol.on{border:2px solid var(--blue);background:none;color:inherit}
+.pbtn{display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:13px;padding:0 10px 0 8px;border-radius:999px;background:light-dark(#f4f6fa,#1f2328);border-color:transparent}
+.pbtn i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px #0003;display:block}
+.pbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;opacity:.6}
+.pbtn:hover{background:light-dark(#eaeef5,#262b31)}
+.pno{font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink);opacity:.55}
+/* 달력 플래너 메뉴 · 이동 막대 */
+.seg.plan button{font-size:14px;padding:0 10px}
+.pnav{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:-4px}
+.pnav button{min-height:36px;font-size:13px;border:0;border-radius:999px;background:light-dark(#f4f6fa,#1f2328);padding:0 12px}
+.pnav button:hover{background:light-dark(#eaeef5,#262b31)}
+.pnav .pchip.on{background:var(--ink);color:var(--bg)}
+.pnav .pstep{min-width:36px;padding:0;font-size:18px}
+.pnav .phint{font-size:12px;color:var(--mut);margin-left:6px}
+body[data-kind]:not([data-kind=day]) #evCard{display:none}
+.cell .wk{min-height:20px;min-width:0;padding:0 6px;font-size:11px;font-weight:600;border:0;border-radius:999px;background:var(--ev);color:var(--evi);line-height:20px}
+.cell .wk:hover{filter:brightness(.95)}
+/* 메뉴 다듬기 */
+.bar>button:not(.chip),.tools>button,.pfoot>button:not(.pbtn){border-color:transparent;background:light-dark(#f4f6fa,#1f2328);transition:background .15s}
+.bar>button:not(.chip):hover,.tools>button:hover,.pfoot>button:not(.pbtn):hover{background:light-dark(#eaeef5,#262b31)}
+.seg{background:light-dark(#f4f6fa,#1f2328);border-color:transparent;padding:3px;gap:2px;border-radius:12px}
+.seg button{border:0;border-radius:9px;background:none;min-height:38px}
+.seg button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px #0002}
+dialog{box-shadow:0 24px 60px -20px #0006}
+dialog section strong{font-size:15px}
+@media(max-width:900px){.week{grid-template-columns:1fr}.wday{min-height:0}}
+@media(max-width:820px){.note{grid-template-columns:1fr}.side{order:2}}
+@media(max-width:600px){.title{font-size:24px}.grid{grid-auto-rows:minmax(72px,1fr)}.ev{font-size:11px;padding:0 4px}.prev{display:none}.cell{padding:4px}}
+/* ===== 달력 화면 다듬기 (Baseline UI 월간 · 종이 주간 플래너 · 간트 타임라인 참고) ===== */
+:root{--acc:light-dark(#3d4f73,#9ea7b9);--acc-t:color-mix(in srgb,var(--acc) 8%,transparent);--acc-m:color-mix(in srgb,var(--acc) 16%,transparent);--acc-l:color-mix(in srgb,var(--acc) 35%,transparent)}
+.title.big{display:flex;align-items:center;gap:12px;margin-right:12px}
+.title .tn{font:400 clamp(40px,5vw,54px)/.85 "Playfair Display",Georgia,serif;font-feature-settings:"lnum";color:var(--acc);letter-spacing:-.02em}
+.title .ts{display:flex;flex-direction:column;gap:4px}
+.title .te{font:italic 400 clamp(19px,2.3vw,25px)/1 "Playfair Display",Georgia,serif;color:var(--ink);letter-spacing:0}
+.title .tk{font:600 11px/1.2 var(--uf),sans-serif;letter-spacing:.18em;color:var(--mut);white-space:nowrap}
+/* 월 */
+#monthView{margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+.dow{background:var(--acc-t);border-bottom:1px solid var(--acc-l)}
+.dow div{font-size:11px;font-weight:600;letter-spacing:.24em;color:var(--acc);padding:10px 10px 9px}
+.dow div:first-child{color:var(--sun)}
+.grid{border:0}
+.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 7px;gap:3px}
+.cell:nth-child(7n){border-right:0}.cell:nth-last-child(-n+7){border-bottom:0}
+.cell:hover{background:var(--acc-t)}
+.cell.out{opacity:1;background:light-dark(#fafbfc,#15181b)}
+.cell.out .n span,.cell.out .ev{opacity:.4}
+.cell .n{font:500 14px/1 var(--uf),sans-serif;font-variant-numeric:tabular-nums;min-height:26px;gap:4px}
+.cell .n span{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:999px;padding:0 4px;margin-left:-4px}
+.cell.sat .n span{color:var(--acc)}
+.cell.today{background:var(--acc-t)}
+.cell.today .n span{background:var(--acc);color:var(--paper);padding:0 4px;font-weight:700}
+.cell .wk{min-height:18px;line-height:16px;padding:0 6px;font-size:10px;letter-spacing:.1em;background:none;border:1px solid var(--acc-l);color:var(--acc)}
+.cell .wk:hover{background:var(--acc-m);filter:none}
+.cell .ink{font-size:19px;color:var(--acc)}
+.ev{font-size:12px;line-height:1.4;background:color-mix(in srgb,var(--acc) 10%,var(--paper));color:var(--ink);border-left:3px solid var(--acc);border-radius:3px 6px 6px 3px;padding:1px 6px}
+.cell .prev{margin-top:auto;font:400 17px/1.05 "Nanum Pen Script",cursive;color:var(--acc)}
+/* 주 */
+.weekroad{margin-top:12px;padding:8px 12px;border-radius:12px;background:var(--acc-t);gap:8px}
+.wrl{font-size:11px;font-weight:600;letter-spacing:.18em;color:var(--acc)}
+.wrc{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:3px 10px 3px 8px}
+.wrc i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.wrc em{width:44px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--c) 18%,transparent);overflow:hidden;display:block}
+.wrc s{display:block;height:100%;background:var(--c)}
+.wrc b{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.week{gap:0;margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+.wday{border:0;border-right:1px solid var(--line);border-radius:0;padding:0;gap:0;min-height:380px}
+.wday:last-child{border-right:0}
+.wday:hover{background:var(--acc-t)}
+.wday.sat,.wday.sun{background:light-dark(#fbfbfc,#16191c)}
+.wh{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin:0;padding:12px 12px 10px;border-bottom:1px solid var(--acc-l)}
+.wh .wd{font-size:10.5px;font-weight:600;letter-spacing:.2em;color:var(--acc)}
+.wh .wn{font:400 34px/1 "Playfair Display",Georgia,serif;font-feature-settings:"lnum";color:var(--ink)}
+.wh .wmo{font-size:12px;color:var(--mut)}
+.wday.sun .wh .wd,.wday.sun .wh .wn{color:var(--sun)}
+.wday.today .wh{background:var(--acc-m);border-bottom:2px solid var(--acc)}
+.wday.today .wh .wn{color:var(--acc);font-weight:700}
+.wday.today .wh .wmo{color:var(--acc);font-weight:600}
+.wb{flex:1;display:flex;flex-direction:column;gap:4px;padding:8px 10px 10px;background-image:repeating-linear-gradient(to bottom,transparent 0 27px,var(--line) 27px 28px);background-position:0 8px}
+.wm{font-size:13px;line-height:28px;margin:-2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb .ev{line-height:20px}
+.wthumb{margin-top:auto;border-radius:6px;box-shadow:0 1px 4px #0002}
+/* 로드맵 */
+.rtools{margin:12px 0}
+.road{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper);grid-template-columns:minmax(120px,220px) minmax(0,1fr)}
+.road:not(:has(.rt)){display:none}
+.rtitles{border-right:1px solid var(--line)}
+.rh{height:58px;border-bottom:1px solid var(--acc-l);background:var(--acc-t)}
+.rtitles .rh{display:flex;align-items:flex-end;padding:0 14px 8px;font-size:11px;font-weight:600;letter-spacing:.2em;color:var(--acc)}
+.rq{display:grid;grid-template-columns:repeat(4,1fr);height:26px;border-bottom:1px solid var(--line)}
+.rq span{font:700 10.5px/26px var(--uf),sans-serif;letter-spacing:.2em;color:var(--acc);padding-left:8px;border-left:1px solid var(--acc-l)}
+.rq span:first-child,.rmonths span:first-child{border-left:0}
+.rmonths{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));height:31px;font-size:11px;letter-spacing:.12em;color:var(--mut)}
+.rmonths span{padding:9px 0 0 8px;border-left:1px solid var(--line);overflow:hidden}
+.rmonths span.on{color:var(--acc);font-weight:700}
+.rt{display:flex;align-items:center;gap:10px;height:54px;min-height:54px;padding:0 14px;border-bottom:1px solid var(--line)}
+.rt:hover{background:var(--acc-t)}
+.rt i{flex:none;width:10px;height:10px;border-radius:3px;background:var(--c)}
+.rt>span{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.rt b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt small{font-size:11.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.rtracks{background:repeating-linear-gradient(to right,transparent 0 calc(100%/4),var(--acc-t) calc(100%/4) calc(100%/2)),repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+.rcur{position:absolute;top:0;bottom:0;width:calc(100%/12);background:var(--acc-m);pointer-events:none}
+.rtrack{height:54px}
+.rbar{top:13px;height:28px;min-height:28px;border-radius:999px;background:color-mix(in srgb,var(--c) 16%,var(--paper));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 40%,transparent);display:flex;align-items:center}
+.rbar i{border-radius:999px 0 0 999px;background:color-mix(in srgb,var(--c) 42%,var(--paper))}
+.rbar.done i{border-radius:999px}
+.rbar span{color:var(--ink);text-shadow:none;font-weight:600;font-size:12px;padding:0 10px;overflow:hidden;text-overflow:ellipsis}
+.rbar:hover{filter:brightness(.97)}
+.rbar.ms{width:18px!important;height:18px;min-height:18px;top:18px;margin-left:-9px;background:var(--c);box-shadow:0 0 0 3px var(--paper);transform:rotate(45deg);border-radius:3px}
+.rtoday{width:0;border-left:1.5px dashed var(--acc);background:none;z-index:1}
+.rtoday b{position:absolute;top:4px;left:0;transform:translateX(-50%);font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--paper);background:var(--acc);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.rempty{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;padding:48px 20px;border:1.5px dashed var(--acc-l);border-radius:14px;background:var(--acc-t);color:var(--mut);font-size:13px}
+.rempty b{font:italic 400 20px/1.3 "Playfair Display","Nanum Myeongjo",serif;color:var(--acc)}
+@media(max-width:900px){.wday{display:grid;grid-template-columns:96px minmax(0,1fr);min-height:96px;border-right:0;border-bottom:1px solid var(--line)}.wday:last-child{border-bottom:0}.wh{border-bottom:0;border-right:1px solid var(--acc-l)}.wday.today .wh{border-bottom:0;border-right:2px solid var(--acc)}}
+@media(max-width:600px){.title .tn{font-size:36px}.title .te{font-size:17px}.dow div{letter-spacing:.1em;padding:8px 4px}.road{grid-template-columns:96px minmax(0,1fr)}.rt{padding:0 8px}.rmonths span{padding-left:3px;letter-spacing:0}}
+/* ===== 달력 디자인 고르기 ===== */
+.cstyles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:8px}
+.cstyles button{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left}
+.cstyles button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
+.cstyles b{font-size:13px}.cstyles small{font-size:11px;color:var(--mut);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pv{height:62px;border-radius:7px;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:14px 1fr 1fr;font-size:9px}
+.pv i{font-style:normal;padding:2px 3px}
+.pv-classic{border:1px solid var(--line);background:var(--paper)}.pv-classic i{border-right:1px solid var(--line);border-bottom:1px solid var(--line)}.pv-classic i:nth-child(-n+4){background:var(--acc-t);color:var(--acc);font-size:7px;letter-spacing:.15em}.pv-classic i.t{background:var(--acc-t)}.pv-classic i.t::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.pv-minimal{background:var(--paper)}.pv-minimal i{border-top:1px solid var(--line)}.pv-minimal i:nth-child(-n+4){border:0;color:var(--mut);font-size:7px}.pv-minimal i.t{color:var(--acc);font-weight:700;text-decoration:underline 2px}
+.pv-paper{background:light-dark(#f8f3e8,#1f1c17);font:15px/1 "Nanum Pen Script",cursive}.pv-paper i{border-right:1px dashed light-dark(#d9ceb6,#3d372d);border-bottom:1px dashed light-dark(#d9ceb6,#3d372d)}.pv-paper i:nth-child(-n+4){font-size:11px;color:var(--acc)}.pv-paper i.t{color:#c8333a}
+.pv-modern{gap:3px;padding:3px;background:light-dark(#eef1f5,#0d0f12)}.pv-modern i{background:var(--paper);border-radius:4px;font-weight:700}.pv-modern i:nth-child(-n+4){background:var(--acc);color:var(--paper);font-size:7px}.pv-modern i.t{background:var(--acc);color:var(--paper)}
+.cacc button{min-width:44px;padding:0;border-radius:999px;display:grid;place-items:center}.cacc button b{width:22px;height:22px;border-radius:50%}.cacc button.on{box-shadow:0 0 0 2px var(--acc)}
+
+/* --- 미니멀: 테두리·색 띠 없이 가는 선과 여백 --- */
+body[data-cal=minimal] #monthView,body[data-cal=minimal] .week,body[data-cal=minimal] .road{border:0;border-radius:0;background:none}
+body[data-cal=minimal] .title .tn{font:700 clamp(34px,4.4vw,46px)/.9 var(--uf),sans-serif;letter-spacing:-.04em;color:var(--ink)}
+body[data-cal=minimal] .title .te{font:600 15px/1 var(--uf),sans-serif;letter-spacing:.02em;color:var(--acc)}
+body[data-cal=minimal] .dow{background:none;border-bottom:1px solid var(--ink)}
+body[data-cal=minimal] .dow div{letter-spacing:.08em;color:var(--mut);font-weight:500}
+body[data-cal=minimal] .cell{border-right:0;padding-top:8px}
+body[data-cal=minimal] .cell.out{background:none}
+body[data-cal=minimal] .cell.today{background:none}
+body[data-cal=minimal] .cell.today .n span{background:none;color:var(--acc);border-radius:0;box-shadow:inset 0 -2px var(--acc)}
+body[data-cal=minimal] .ev{background:none;border-left:0;padding:0 0 0 12px;position:relative}
+body[data-cal=minimal] .ev::before{content:"";position:absolute;left:2px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--acc)}
+body[data-cal=minimal] .cell .prev{font:400 12px/1.3 var(--uf),sans-serif;color:var(--mut)}
+body[data-cal=minimal] .cell .wk{border:0;color:var(--mut)}
+body[data-cal=minimal] .weekroad{background:none;padding:0}
+body[data-cal=minimal] .wday{border-right:0;background:none!important}
+body[data-cal=minimal] .wh{border-bottom:1px solid var(--ink);padding-left:4px}
+body[data-cal=minimal] .wh .wn{font:700 30px/1 var(--uf),sans-serif;letter-spacing:-.04em}
+body[data-cal=minimal] .wday.today .wh{background:none;border-bottom:2px solid var(--acc)}
+body[data-cal=minimal] .wb{background:none;padding-left:4px}
+body[data-cal=minimal] .wm{line-height:1.6;margin:0}
+body[data-cal=minimal] .rh,body[data-cal=minimal] .rtitles .rh{background:none;border-bottom:1px solid var(--ink)}
+body[data-cal=minimal] .rtitles{border-right:0}
+body[data-cal=minimal] .rtracks{background:repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+body[data-cal=minimal] .rcur{background:var(--acc-t)}
+body[data-cal=minimal] .rbar{height:8px;min-height:8px;top:23px;box-shadow:none;background:color-mix(in srgb,var(--c) 20%,transparent)}
+body[data-cal=minimal] .rbar i{background:var(--c)}
+body[data-cal=minimal] .rbar span{position:absolute;bottom:10px;left:0;padding:0;font-weight:500;color:var(--mut);font-size:11px}
+body[data-cal=minimal] .rbar.ms{height:14px;min-height:14px;width:14px!important;top:20px;margin-left:-7px;background:var(--c)}
+body[data-cal=minimal] .rempty{background:none;border-style:solid;border-width:1px 0}
+
+/* --- 종이 노트: 크림색 종이, 손글씨 숫자, 점선 --- */
+body[data-cal=paper]{--pp:light-dark(#fbf7ee,#1d1a16);--pl:light-dark(#e2d8c2,#3b352b)}
+body[data-cal=paper] #cal{background:light-dark(#f3ecdd,#141210);margin:-14px -16px -16px;padding:14px 16px 16px}
+body[data-cal=paper] #monthView,body[data-cal=paper] .week,body[data-cal=paper] .road{background:var(--pp);border:0;border-radius:4px;box-shadow:0 1px 2px #0001,0 10px 28px -14px #0004}
+body[data-cal=paper] .title .tn{font:400 clamp(52px,6.4vw,68px)/.75 "Nanum Pen Script",cursive;color:var(--acc)}
+body[data-cal=paper] .title .te{font:400 26px/1 "Nanum Pen Script",cursive;color:var(--ink)}
+body[data-cal=paper] .dow{background:none;border-bottom:2px solid var(--acc-l)}
+body[data-cal=paper] .dow div{font:400 20px/1 "Nanum Pen Script",cursive;letter-spacing:0;padding:10px 10px 6px}
+body[data-cal=paper] .cell{background:none;border-color:var(--pl);border-style:dashed;border-width:0 1px 1px 0}
+body[data-cal=paper] .cell:nth-child(7n){border-right:0}
+body[data-cal=paper] .cell.out{background:none}
+body[data-cal=paper] .cell .n{font:400 24px/1 "Nanum Pen Script",cursive}
+body[data-cal=paper] .cell.today{background:none}
+body[data-cal=paper] .cell.today .n span{background:none;color:var(--sun);box-shadow:0 0 0 1.5px var(--sun);border-radius:47% 53% 45% 55%/55% 45% 55% 45%;transform:rotate(-4deg)}
+body[data-cal=paper] .ev{background:light-dark(#fff3b0,#4a4220);color:var(--ink);border-left:0;border-radius:2px;transform:rotate(-.6deg);box-shadow:0 1px 1px #0001}
+body[data-cal=paper] .cell .wk{border:0;font:400 15px/1 "Nanum Pen Script",cursive;letter-spacing:0}
+body[data-cal=paper] .weekroad{background:none;padding:0}
+body[data-cal=paper] .wrc{background:var(--pp);border-color:var(--pl)}
+body[data-cal=paper] .wday{background:none!important;border-color:var(--pl);border-right-style:dashed}
+body[data-cal=paper] .wh{border-bottom:2px solid var(--acc-l)}
+body[data-cal=paper] .wh .wd{font:400 18px/1 "Nanum Pen Script",cursive;letter-spacing:0}
+body[data-cal=paper] .wh .wn{font:400 46px/.8 "Nanum Pen Script",cursive}
+body[data-cal=paper] .wday.today .wh{background:none;border-bottom-color:var(--sun)}
+body[data-cal=paper] .wday.today .wh .wn{color:var(--sun)}
+body[data-cal=paper] .wb{background-image:repeating-linear-gradient(to bottom,transparent 0 27px,var(--pl) 27px 28px)}
+body[data-cal=paper] .wm{font:400 20px/28px "Nanum Pen Script",cursive}
+body[data-cal=paper] .rh,body[data-cal=paper] .rtitles .rh{background:none;border-bottom:2px solid var(--acc-l)}
+body[data-cal=paper] .rtitles{border-right:1px dashed var(--pl)}
+body[data-cal=paper] .rt{border-bottom:1px dashed var(--pl)}
+body[data-cal=paper] .rt b{font:400 21px/1 "Nanum Pen Script",cursive}
+body[data-cal=paper] .rtrack{border-bottom:1px dashed var(--pl)}
+body[data-cal=paper] .rtracks{background:repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--pl) calc(100%/12 - 1px) calc(100%/12))}
+body[data-cal=paper] .rbar{border-radius:3px;background:color-mix(in srgb,var(--c) 14%,transparent);box-shadow:none}
+body[data-cal=paper] .rbar i{border-radius:3px;background:color-mix(in srgb,var(--c) 38%,transparent)}
+body[data-cal=paper] .rbar span{font:400 18px/1 "Nanum Pen Script",cursive}
+body[data-cal=paper] .rempty{background:var(--pp);font-family:"Nanum Pen Script",cursive;font-size:20px}
+
+/* --- 모던 카드: 칸마다 둥근 카드, 진한 색 머리, 굵은 숫자 --- */
+body[data-cal=modern] #cal{background:light-dark(#eef1f5,#0d0f12);margin:-14px -16px -16px;padding:14px 16px 16px}
+body[data-cal=modern] #monthView,body[data-cal=modern] .week,body[data-cal=modern] .road{border:0;background:none;border-radius:0;overflow:visible}
+body[data-cal=modern] .title .tn{font:800 clamp(36px,4.6vw,48px)/.9 var(--uf),sans-serif;letter-spacing:-.05em;color:var(--acc)}
+body[data-cal=modern] .title .te{font:700 16px/1 var(--uf),sans-serif;text-transform:uppercase;letter-spacing:.14em}
+body[data-cal=modern] .dow{background:var(--acc);border:0;border-radius:12px;margin-bottom:6px}
+body[data-cal=modern] .dow div,body[data-cal=modern] .dow div:first-child{color:light-dark(#fff,#111)}
+body[data-cal=modern] .grid{gap:5px}
+body[data-cal=modern] .cell,body[data-cal=modern] .cell:nth-child(7n),body[data-cal=modern] .cell:nth-last-child(-n+7){border:0;border-radius:12px;box-shadow:0 1px 2px #0000000d}
+body[data-cal=modern] .cell.out{background:transparent;box-shadow:none}
+body[data-cal=modern] .cell .n{font-weight:800;font-size:16px}
+body[data-cal=modern] .cell.today{background:var(--acc);color:light-dark(#fff,#111)}
+body[data-cal=modern] .cell.today .n span{background:none;color:inherit}
+body[data-cal=modern] .cell.today .ev{background:color-mix(in srgb,var(--paper) 22%,transparent);color:inherit;border-left-color:currentColor}
+body[data-cal=modern] .cell.today .prev,body[data-cal=modern] .cell.today .ink,body[data-cal=modern] .cell.today .wk{color:inherit;border-color:currentColor}
+body[data-cal=modern] .ev{border-left:0;border-radius:999px;padding:1px 8px;background:var(--acc-m);font-weight:600}
+body[data-cal=modern] .cell .prev{font:500 11.5px/1.3 var(--uf),sans-serif;color:var(--mut)}
+body[data-cal=modern] .weekroad{background:var(--paper)}
+body[data-cal=modern] .week{gap:6px}
+body[data-cal=modern] .wday,body[data-cal=modern] .wday:last-child{border:0;border-radius:14px;background:var(--paper)!important;overflow:hidden;box-shadow:0 1px 2px #0000000d}
+body[data-cal=modern] .wh{border:0}
+body[data-cal=modern] .wh .wn{font:800 30px/1 var(--uf),sans-serif;letter-spacing:-.04em}
+body[data-cal=modern] .wday.today .wh{background:var(--acc);border:0}
+body[data-cal=modern] .wday.today .wh *{color:light-dark(#fff,#111)!important}
+body[data-cal=modern] .wb{background:none}
+body[data-cal=modern] .wm{line-height:1.5;margin:0;padding:6px 8px;border-radius:8px;background:light-dark(#f4f6fa,#1f2328)}
+body[data-cal=modern] .road{gap:0 6px}
+body[data-cal=modern] .rtitles,body[data-cal=modern] .rtracks{background:var(--paper);border-radius:14px;border:0;overflow:hidden}
+body[data-cal=modern] .rh,body[data-cal=modern] .rtitles .rh{background:var(--acc);border:0}
+body[data-cal=modern] .rtitles .rh,body[data-cal=modern] .rq span,body[data-cal=modern] .rmonths span,body[data-cal=modern] .rmonths span.on{color:light-dark(#fff,#111);border-color:color-mix(in srgb,var(--paper) 25%,transparent)}
+body[data-cal=modern] .rq{border-color:color-mix(in srgb,var(--paper) 25%,transparent)}
+body[data-cal=modern] .rtracks{background:var(--paper) repeating-linear-gradient(to right,transparent 0 calc(100%/12 - 1px),var(--line) calc(100%/12 - 1px) calc(100%/12))}
+body[data-cal=modern] .rbar{border-radius:8px;box-shadow:none;background:color-mix(in srgb,var(--c) 22%,var(--paper))}
+body[data-cal=modern] .rbar i{border-radius:8px 0 0 8px;background:var(--c)}
+body[data-cal=modern] .rbar span{color:var(--ink)}
+body[data-cal=modern] .rtoday b{top:62px}
+@media(max-width:900px){body[data-cal=modern] .wday{display:grid}}
+body .rbar.ms{background:var(--c)!important;border-radius:3px!important}
+body[data-cal=minimal] .rbar{overflow:visible}
+body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--paper))}
+/* ===== 하루 요약 · 연간 보기 · 글꼴 ===== */
+.dsum{display:flex;align-items:center;gap:4px;font-size:11px;line-height:1;color:var(--mut);flex-wrap:wrap;min-height:14px}
+.dsum svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.dsum .mdot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px #0001}
+.dsum .dtodo{font-weight:600;font-variant-numeric:tabular-nums}.dsum .dtodo.all{color:var(--acc)}
+.dsum .dwa{font-variant-numeric:tabular-nums}
+.dsum.big{margin-top:4px}.dsum.big svg{width:17px;height:17px}
+.ytools{margin:12px 0 0}
+.yg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 18px;margin-top:10px}
+@media (max-width:700px){.yg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:480px){.yg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ym .ymh{display:flex;align-items:baseline;gap:4px;padding:0 2px 4px;min-height:0;border:0;background:none;color:var(--acc);font:600 18px/1.1 var(--uf),sans-serif;cursor:pointer}
+.ym .ymh small{font-size:12px}.ym .ymh span{margin-left:auto;font-size:10px;letter-spacing:.12em;color:var(--mut);font-weight:500}
+.ymg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;font-size:11.5px;text-align:center;font-variant-numeric:tabular-nums}
+.ymg b{font-weight:500;font-size:10px;color:var(--mut);padding-bottom:2px}.ymg b.sun{color:var(--sun)}.ymg b.sat{color:var(--blue)}
+.ymg button{position:relative;min-height:0;min-width:0;height:24px;padding:0;border:0;border-radius:999px;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.ymg button.sun{color:var(--sun)}.ymg button.sat{color:var(--blue)}
+.ymg button.hol{font-weight:700;background:color-mix(in srgb,var(--sun) 12%,transparent)}
+.ymg button.today{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.ymg button.rec::after{content:"";position:absolute;left:50%;bottom:1px;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:var(--acc)}
+.ymg button:hover{background:var(--acc-m)}
+.ylegend{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 14px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+.ylegend b{color:var(--sun);font-variant-numeric:tabular-nums;margin-right:2px}
+@media (max-width:520px){.seg.plan{overflow-x:auto;scrollbar-width:none}.seg.plan button{white-space:nowrap;flex:none}}
+.cell .n .hn{font:500 10px/1.1 var(--uf),sans-serif;color:var(--sun);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* 반복 할 일 */
+.rtlist{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.rtlist li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px}
+.rtlist li span{flex:1}.rtlist li em{font-style:normal;font-size:12px;color:var(--mut)}
+.rtlist li button{min-height:32px;min-width:32px;padding:0 8px}
+.rtform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rtform input[type=text]{flex:1 1 180px;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit}
+/* 회고 */
+#openReview.on{background:var(--acc);color:#fff;border-color:var(--acc);opacity:1}
+.rv-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.rv-card{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--paper)}
+.rv-card b{display:block;font:700 26px/1.1 var(--uf),sans-serif;color:var(--acc);font-variant-numeric:tabular-nums}
+.rv-card span{font-size:12px;color:var(--mut)}
+.rv-sec{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px;background:var(--paper)}
+.rv-sec h3{margin:0 0 10px;font-size:13px;color:var(--mut);font-weight:600;letter-spacing:.04em}
+.rv-bars{display:flex;align-items:flex-end;gap:4px;height:120px}
+.rv-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;cursor:pointer;min-width:0}
+.rv-bar i{display:block;width:100%;max-width:34px;border-radius:5px 5px 2px 2px;background:var(--acc);min-height:2px}
+.rv-bar i.none{background:var(--line)}
+.rv-bar small{font-size:10px;color:var(--mut);margin-top:4px;white-space:nowrap}
+.rv-dist{display:flex;flex-direction:column;gap:6px}
+.rv-row{display:grid;grid-template-columns:70px 1fr 34px;align-items:center;gap:8px;font-size:12px}
+.rv-row em{height:12px;border-radius:6px;background:var(--line);overflow:hidden;display:block}
+.rv-row em s{display:block;height:100%;border-radius:6px}
+.rv-row b{text-align:right;font-variant-numeric:tabular-nums}
+.rv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.rv-two .rv-sec{margin-top:12px}
+.fonts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+.fonts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;min-height:0;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);text-align:left}
+.fonts button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
+.fonts button{min-width:0}.fonts b{font-size:15px}.fonts span{font-size:13px;color:var(--mut);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려져 x높이를 다른 글꼴에 맞춤 */
+/* ===== [테스트] 마인드맵 연동 · 테스트 표시 ===== */
+body::after{content:'TEST';position:fixed;right:10px;bottom:10px;z-index:9999;background:#e8590c;color:#fff;font:700 11px/1 system-ui;padding:4px 7px;border-radius:6px;pointer-events:none;opacity:.85}
+.ev.lkev{background:#efeafd;color:#5b3fc4;border-left-color:#7048e8}
+.ev.lkev.done{text-decoration:line-through;opacity:.6}
+#dayEv li.lkrow .t{color:#5b3fc4;font-weight:600;white-space:nowrap}
+#dayEv li.lkrow.due .t,#dayEv li.lkrow.late .t{color:#d6336c}
+#dayEv li.lkrow .lkgo{all:unset;cursor:pointer;color:#5b3fc4;background:#efeafd;border-radius:6px;padding:2px 8px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+#dayEv li.lkrow.done .lkgo{text-decoration:line-through;opacity:.6}
+.rt.lk b{color:#5b3fc4}
+.rbar.lk{outline:1.5px dashed #7048e8;outline-offset:-1.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="cal">
+    <header class="chead">
+      <div class="hrow">
+        <h1 class="title" id="mLabel">다이어리</h1>
+        <span class="grow"></span>
+        <div class="nav" role="group" aria-label="이동"><button id="prev" aria-label="이전">‹</button><button id="today">오늘</button><button id="next" aria-label="다음">›</button></div>
+        <div class="seg" id="viewSeg" role="group" aria-label="보기"><button data-v="month">월</button><button data-v="week">주</button><button data-v="road">로드맵</button><button data-v="year">연간</button></div>
+      </div>
+      <div class="hrow hrow2">
+        <div class="tabs plan" id="planSeg" role="group" aria-label="플래너"><button data-plan="month">월간 계획</button><button data-plan="week">주간 플래너</button><button data-plan="day">데일리</button><button data-plan="habit">습관 트래커</button><button data-plan="todo">할 일</button></div>
+        <span class="grow"></span>
+        <button class="chip" id="gStat" title="구글 연결 설정"><i></i><span>구글 미연결</span></button>
+        <button id="openReview" class="tbtn" aria-label="주간·월간 회고">회고</button>
+        <button id="openSearch" class="ibtn" aria-label="메모 검색" title="검색"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+        <button id="openSet" class="ibtn" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      </div>
+    </header>
+    <div id="monthView" class="mview">
+      <div class="dow"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div id="weekView" class="mview" hidden>
+      <div class="weekroad" id="weekRoad"></div>
+      <div class="week" id="weekGrid"></div>
+    </div>
+    <div id="yearView" class="mview" hidden>
+      <div class="tools ytools"><span class="msg" id="yearInfo"></span></div>
+      <div class="yg" id="yearGrid"></div>
+      <div class="ylegend" id="yearLegend" aria-label="공휴일 목록"></div>
+    </div>
+    <div id="reviewView" class="mview" hidden>
+      <div class="tools ytools"><div class="seg" id="revMode" role="group" aria-label="회고 기간"><button data-rm="week">주간</button><button data-rm="month">월간</button></div><span class="msg" id="revInfo"></span></div>
+      <div id="revBody"></div>
+    </div>
+    <div id="roadView" class="mview" hidden>
+      <div class="tools rtools"><button id="roadAdd">+ 로드맵 항목</button><span class="msg">막대를 누르면 고칠 수 있습니다 · 시작일과 종료일이 같으면 마일스톤(◆)</span></div>
+      <div class="road" id="roadGrid"></div>
+      <div class="rempty" id="roadEmpty" hidden><b>이 해에는 아직 항목이 없습니다</b><span>"+ 로드맵 항목"으로 목표나 프로젝트를 기간과 함께 추가하세요. 진행률을 넣으면 막대가 채워집니다.</span></div>
+    </div>
+  </section>
+
+  <section id="note" hidden>
+    <div class="bar">
+      <button id="back">‹ 달력</button>
+      <h1 class="title" id="dLabel"></h1>
+      <span class="grow"></span>
+      <span class="save" id="saveStat"></span>
+      <button id="openSet2" aria-label="설정">설정</button>
+    </div>
+    <div class="pnav" id="pnav" role="navigation" aria-label="플래너 이동"></div>
+    <div class="note">
+      <div class="side">
+        <div class="card" id="evCard">
+          <h3>이날 일정 · 구글캘린더</h3>
+          <ul class="elist" id="dayEv"></ul>
+          <p class="msg" id="calStat" style="margin:8px 0 0"></p>
+          <form class="add" id="addForm">
+            <input type="text" id="evTitle" placeholder="새 일정 제목" maxlength="200" required>
+            <label class="chk"><input type="checkbox" id="evAll"> 하루 종일</label>
+            <div class="times" id="evTimes">
+              <input type="time" id="evStart" value="09:00" aria-label="시작">
+              <input type="time" id="evEnd" value="10:00" aria-label="끝">
+            </div>
+            <button type="submit" id="evAdd">구글캘린더에 추가</button>
+            <div class="msg" id="evMsg"></div>
+          </form>
+        </div>
+        <div class="card">
+          <h3>글 메모</h3>
+          <textarea id="memo" placeholder="키보드로 쓰는 메모"></textarea>
+        </div>
+      </div>
+      <div class="pad">
+        <div class="palette h" id="palette" role="toolbar" aria-label="필기 도구">
+          <div class="prow r1">
+            <span class="grip" id="pGrip" title="끌어서 옮기기" aria-label="도구 상자 옮기기"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <button class="pmini" id="pMini" title="펼치기" aria-label="도구 상자 펼치기"></button>
+            <div class="pens" id="types" role="group" aria-label="펜 종류"><button data-t="0" title="볼펜" aria-label="볼펜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1.5-4.5L16 5l3 3-9.5 9.5z"/><path d="M5 19l1.5-4.5" stroke-width="2.6"/></svg></button><button data-t="1" title="만년필" aria-label="만년필"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l4 6-4 12-4-12z"/><path d="M12 9v5"/><circle cx="12" cy="15.5" r="0.8"/></svg></button><button data-t="2" title="연필" aria-label="연필"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 15.8L17.5 6.5l3 3-9.3 9.3"/><path d="M9.7 17.3l9.3-9.3"/><path d="M17.5 6.5l1.4-1.4a1 1 0 0 1 1.4 0l1.6 1.6a1 1 0 0 1 0 1.4L20.5 9.5"/><path d="M8.2 15.8L3.5 20.5l4.7-1.2 3-1"/><path d="M5.2 18.8l-1.7 1.7 2.3-.6z" fill="currentColor"/></svg></button><button data-t="3" title="마커" aria-label="마커"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l2-6 8-8 4 4-8 8z"/><path d="M6 18h4" stroke-width="3"/></svg></button><button data-t="4" title="형광펜" aria-label="형광펜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21h6"/><path d="M7 17l1-5 9-9 4 4-9 9z"/><path d="M8 12l4 4"/></svg></button><button data-t="6" title="모노라인 (굵기 일정)" aria-label="모노라인"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 13l7-7 3 3-7 7z"/><path d="M11 13l-2 2 3 3 2-2"/><path d="M9 15l-1 1 3 3 1-1"/><path d="M8.5 18.5L4 23" stroke-width="1.2"/></svg></button><button data-t="7" title="크레용" aria-label="크레용"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l7.5-7.5 3 3L12 15"/><path d="M9 12l-3 1.2-2.5 3.8 3.5 3.5 3.8-2.5L12 15z"/><path d="M12 9l3 3"/><path d="M14 7l3 3"/></svg></button><button data-t="8" title="수채화 붓" aria-label="수채화 붓"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3l-7.5 7.5"/><path d="M11.5 10l2.5 2.5-1.8 1.8-2.5-2.5z"/><path d="M9.7 11.8C7 12 5.3 14 5.2 16.6c0 1.6-.9 2.7-2.2 3.4 4.6.6 8.6-1.6 9.1-5.8"/></svg></button></div>
+            <div class="sizebox" title="두께">
+              <input type="range" id="size" min="1" max="10" step="1" value="3" aria-label="두께">
+              <button class="step" id="sizeInc" aria-label="두께 키우기">+</button>
+              <output id="sizeV">3</output>
+              <button class="step" id="sizeDec" aria-label="두께 줄이기">−</button>
+              <span class="dotbox" aria-hidden="true"><i id="sizeDot"></i></span>
+            </div>
+            <button class="ic" id="undo" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H4V2"/><path d="M4 7a9 9 0 1 1-1 6"/></svg></button>
+            <button class="ic" id="redo" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7h5V2"/><path d="M20 7a9 9 0 1 0 1 6"/></svg></button>
+            <button class="ic" id="pMenu" title="도구 상자 설정" aria-label="도구 상자 설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+          </div>
+          <div class="prow r2">
+            <button class="ic colorbtn" id="colorBtn" title="색" aria-label="색 고르기"><b id="colorBtnDot"></b></button>
+            <div class="colorsHome" id="colorsHome"><span id="swatches" class="swatches"><span id="swatchList" class="swatches"></span><label class="sw pick" title="색 직접 고르기"><input type="color" id="colorPick" value="#7a3cd6" aria-label="색 직접 고르기"><b></b></label></span></div>
+            <button class="ic" id="lasso" title="올가미 (L) — 둘러서 선택한 뒤 옮기기·크기·색·복제·삭제" aria-label="올가미"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="9.5" rx="8" ry="5.5" stroke-dasharray="3 2.2"/><path d="M8 14.5c-1 2 0 4 2 4.5"/><circle cx="10.5" cy="19.5" r="1"/></svg></button>
+            <button class="ic" id="stampBtn" title="도장" aria-label="도장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z"/></svg></button>
+            <button class="ic" id="eraser" title="획 지우개 (닿은 획을 통째로)" aria-label="획 지우개"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h12"/><path d="M4.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19H8.5z"/><path d="M9 11l4.5 4.5"/></svg></button>
+            <button class="ic" id="eraserArea" title="부분 지우개 (닿은 부분만, 크기는 두께)" aria-label="부분 지우개"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-dasharray="3 2.4"/><path d="M8.5 15.5l7-7"/></svg></button>
+          </div>
+          <div class="pfly" id="pFly" hidden>
+            <div class="flycolors" id="flyColors" hidden></div>
+            <div class="stampbar" id="stampBar" hidden></div>
+            <div class="pmenu" id="pMenuPanel" hidden>
+              <div class="pdock" id="pDock" role="group" aria-label="도구 상자 자리" title="손잡이를 화면 위·왼쪽·오른쪽 끝으로 끌어도 붙음"><button data-d="float">떠 있기</button><button data-d="top">위에 붙이기</button><button data-d="left">왼쪽</button><button data-d="right">오른쪽</button></div>
+              <button id="pOrient">세로로 놓기</button>
+              <div class="pscale"><button id="pSmaller" aria-label="작게">−</button><span id="pScaleV">100%</span><button id="pBigger" aria-label="크게">+</button></div>
+              <button id="pFold">접기</button>
+            </div>
+          </div>
+        </div>
+        <div class="pscroll" id="pscroll"><div class="pages" id="pages"></div></div>
+        <div class="tools"><button id="addPage">+ 쪽 추가</button><button id="delPage" hidden>마지막 쪽 삭제</button></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="settings">
+  <h2>설정</h2>
+  <section>
+    <strong>달력 디자인</strong>
+    <p>월·주·로드맵 화면의 모양과 포인트 색을 고릅니다. 플래너 양식의 포인트 색도 함께 바뀝니다.</p>
+    <div class="cstyles" id="calStyles" role="radiogroup" aria-label="달력 디자인"></div>
+    <div class="row cacc" id="calAccents" role="radiogroup" aria-label="포인트 색"></div>
+  </section>
+  <section>
+    <strong>글꼴</strong>
+    <p>달력·메뉴와 플래너 서식 글씨에 함께 적용됩니다.</p>
+    <div class="fonts" id="fontPick" role="radiogroup" aria-label="글꼴"></div>
+  </section>
+  <section>
+    <strong>구글 계정 (캘린더 · 드라이브 백업)</strong>
+    <p id="gInfo">연결하면 구글캘린더 일정을 보고 추가할 수 있고, 필기가 내 구글드라이브의 앱 전용 공간에 백업됩니다.</p>
+    <div class="row"><button id="gConnect">구글 연결</button><button id="gSync">지금 동기화</button><button id="gOff">연결 해제</button></div>
+    <label class="chk"><input type="checkbox" id="autoCal" checked> 메모·필기를 쓰면 구글캘린더에 '다이어리' 종일 일정으로 자동 등록 (필기는 이미지로 첨부)</label>
+    <p id="scopeInfo"></p>
+  </section>
+  <section>
+    <strong>필기</strong>
+    <p>떨림 보정, 모서리 살리기, 압력 감도, 최소 굵기를 조절하고 시험 패드에 써 볼 수 있습니다. 새 노트와 새 쪽은 마지막으로 고른 종이 양식과 색을 그대로 씁니다.</p>
+    <div class="row"><button id="inkSet">필기 설정</button><button id="diagBtn">입력 진단 켜기</button></div>
+    <p style="margin:10px 0 4px"><b>손바닥 무시 감도</b></p>
+    <div class="seg" id="palmPick" role="group" aria-label="손바닥 무시 감도"><button data-pl="low">약하게</button><button data-pl="mid">보통</button><button data-pl="high">강하게</button></div>
+    <p class="msg" id="palmInfo"></p>
+    <p class="msg">입력 진단: 화면 왼쪽 아래에 터치·펜 처리 기록이 나옵니다. 멈출 때 화면을 캡처해 보내 주세요.</p>
+  </section>
+  <section>
+    <strong>반복 할 일</strong>
+    <p>정해 둔 날의 데일리를 처음 열 때 할 일 빈 줄에 자동으로 들어갑니다 (오늘과 이후 날짜만).</p>
+    <ul class="rtlist" id="rtList"></ul>
+    <div class="rtform">
+      <input type="text" id="rtTitle" placeholder="예: 운동 30분" maxlength="40">
+      <div class="seg" id="rtFreq" role="group" aria-label="반복"><button data-f="daily">매일</button><button data-f="weekly">요일</button><button data-f="monthly">매월</button></div>
+      <div class="seg" id="rtDays" role="group" aria-label="요일" hidden><button data-d="1">월</button><button data-d="2">화</button><button data-d="3">수</button><button data-d="4">목</button><button data-d="5">금</button><button data-d="6">토</button><button data-d="0">일</button></div>
+      <input type="text" id="rtMdays" placeholder="날짜 (예: 1, 15, 31 · 31은 말일로)" hidden inputmode="numeric">
+      <button id="rtAdd">추가</button>
+    </div>
+    <p class="msg" id="rtMsg"></p>
+  </section>
+  <section>
+    <strong>백업 파일</strong>
+    <p>모든 노트를 파일 하나로 내보내거나, 내보낸 파일을 다시 가져옵니다. 같은 날짜는 더 최근에 고친 쪽이 남습니다.</p>
+    <div class="row"><button id="exportBtn">내보내기</button><button id="importBtn">가져오기</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+    <p class="msg" id="fileMsg"></p>
+  </section>
+  <section>
+    <p id="verInfo" style="white-space:pre-line;font-size:12px"></p>
+    <div class="row"><button id="closeSet">닫기</button></div>
+  </section>
+</dialog>
+
+<dialog id="paperDlg" class="wide">
+  <h2>종이 양식</h2>
+  <p id="pdTarget"></p>
+  <div id="pdGroups" class="pgroups"></div>
+  <section>
+    <strong>플래너 포인트 색</strong>
+    <div class="pcolors" id="pdThemes"></div>
+  </section>
+  <section>
+    <strong>종이 색</strong>
+    <div class="pcolors" id="pdColors"></div>
+  </section>
+  <div class="row" style="margin-top:12px"><button id="pdAll">이 노트의 모든 쪽에 적용</button><span class="grow"></span><button id="pdClose" class="on">닫기</button></div>
+</dialog>
+
+<dialog id="searchDlg">
+  <h2>메모 검색</h2>
+  <input type="text" id="q" placeholder="찾을 낱말" autocomplete="off">
+  <ul class="sres" id="sResults"></ul>
+  <div class="row"><button id="closeSearch">닫기</button></div>
+</dialog>
+
+<dialog id="roadDlg">
+  <h2 id="rdTitle">로드맵 항목</h2>
+  <div class="form">
+    <label>제목 <input type="text" id="rTitle" maxlength="80"></label>
+    <div class="times"><label>시작일 <input type="date" id="rStart"></label><label>종료일 <input type="date" id="rEnd"></label></div>
+    <label>색 <select id="rColor"></select></label>
+    <label class="size" style="padding:0">진행률 <input type="range" id="rProg" min="0" max="100" step="5" style="flex:1;width:auto"><output id="rProgV">0%</output></label>
+    <label>메모 <textarea id="rNote" style="min-height:70px"></textarea></label>
+    <p class="msg err" id="rMsg"></p>
+  </div>
+  <div class="row"><button id="rSave" class="on">저장</button><button id="rCancel">취소</button><span class="grow"></span><button id="rDel">삭제</button></div>
+</dialog>
+
+<dialog id="inkDlg">
+  <h2>필기 설정</h2>
+  <section>
+    <label class="size" style="padding:0">떨림 보정 <input type="range" id="inkSmooth" min="0" max="3" step="1" style="flex:1;width:auto"><output id="inkSmoothV" style="width:3.5em">약하게</output></label>
+    <p>높일수록 매끄럽지만 글씨가 흘려 보일 수 있습니다. 또박또박 쓰려면 "끄기"나 "약하게"를 고르세요.</p>
+    <label class="chk"><input type="checkbox" id="inkCorner"> 꺾이는 모서리 살리기 (ㄱ·ㄴ·ㅁ 같은 획을 또렷하게)</label>
+  </section>
+  <section>
+    <strong>압력 감도</strong>
+    <div class="seg" id="inkPress" style="align-self:start"><button data-p="soft">둔하게</button><button data-p="normal">보통</button><button data-p="strong">민감하게</button></div>
+    <label class="size" style="padding:0">최소 굵기 <input type="range" id="inkMin" min="0.5" max="3" step="0.1" style="flex:1;width:auto"><output id="inkMinV" style="width:3.5em">1.0배</output></label>
+    <label class="chk"><input type="checkbox" id="inkTaper"> 획 끝을 붓처럼 가늘게</label>
+  </section>
+  <section>
+    <strong>자동 기능</strong>
+    <label class="chk"><input type="checkbox" id="inkShape"> 도형 자동 보정 — 그린 뒤 펜을 잠깐 멈추면 직선·원·사각형·삼각형으로 반듯하게. 필기를 동그라미로 두르고 멈추면 "선택하기"가 나옵니다</label>
+    <label class="chk"><input type="checkbox" id="inkScribble"> 문질러 지우기 — 글씨 위를 지그재그로 문지르면 그 글씨가 지워짐</label>
+    <label class="chk"><input type="checkbox" id="inkFinger"> 두 손가락 톡 = 되돌리기, 세 손가락 톡 = 다시 실행</label>
+    <p class="msg">펜슬은 쓰기, 손가락은 스크롤·확대·링크 누르기, 손바닥은 무시합니다. 펜슬이 닿아 있거나 막 뗐을 때, 넓게 닿은 터치, 펜 끝 아래쪽에 놓인 손은 손바닥으로 봅니다.</p>
+  </section>
+  <section>
+    <strong>시험 패드</strong>
+    <p>여기에 써 보고 설정을 바꾸면 바로 다시 그려집니다. 노트의 기존 필기에도 함께 적용됩니다.</p>
+    <canvas id="testPad" class="testpad"></canvas>
+    <div class="row"><button id="tpClear">패드 지우기</button><span class="grow"></span><button id="inkReset">기본값</button><button id="inkClose" class="on">닫기</button></div>
+  </section>
+</dialog>
+
+<script src="config.js"></script>
+<div id="diag" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
