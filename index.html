@@ -664,7 +664,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visi
 #note.side-open .side .card{background:light-dark(rgba(255,253,248,.97),rgba(44,40,35,.97));box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 18px 48px -12px rgba(40,30,20,.3)}
 /* ===== v1.27 디자인 3단계: 펜 도구 막대 (전수조사 D-42~45·77·78) ===== */
 /* 아래 가운데 알약 (Goodnotes·Freeform 방식) — 처음 쓰는 사람의 기본 자리 */
-.palette.dbot{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 14px);transform-origin:50% 100%;max-width:none;border-radius:999px;padding:6px 10px;box-shadow:0 0 0 .5px rgba(40,30,20,.1),0 10px 32px -8px rgba(40,30,20,.28)}
+.palette.dbot{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 14px);transform-origin:50% 100%;max-width:calc((100vw - 32px)/var(--ps,1));border-radius:999px;padding:6px 10px;box-shadow:0 0 0 .5px rgba(40,30,20,.1),0 10px 32px -8px rgba(40,30,20,.28)}
 #note.pal-bot .note{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
 #types button{transition:transform .15s}
 #types button.on{transform:translateY(-3px)}
@@ -696,6 +696,21 @@ dialog select,dialog input[type=text],dialog input[type=date],dialog input[type=
 .ptile.on{border-color:transparent;box-shadow:0 0 0 2px var(--acc)}
 /* 작은 단추 손가락 영역 */
 .ibtn,.tbtn{min-width:40px;min-height:40px}
+/* ===== v1.29 디자인 6단계: 달력 보기 (전수조사 D-17~21) — 책상 위 종이 한 장 ===== */
+html,body{background:var(--desk) radial-gradient(var(--deskDot) 1.1px,transparent 1.3px) 0 0/22px 22px}
+#monthView,#weekView,#yearView,#roadView,#reviewView{background:var(--paper);border-radius:18px;box-shadow:0 0 0 .5px rgba(60,40,20,.08),0 12px 32px -16px rgba(60,40,20,.28);padding:10px 10px 0;overflow:hidden}
+#monthView{padding:6px 0 0}
+.chead{border-bottom:0;margin-bottom:6px}
+.dow{background:none!important;border-bottom:1px solid var(--line)!important}
+.dow div{font-size:12px!important;font-weight:600!important;letter-spacing:.02em!important;color:var(--mut)!important;padding:8px 10px 8px!important}
+.dow div:first-child{color:var(--sun)!important}.dow div:last-child{color:light-dark(#3b6fb6,#8db4ea)!important}
+.cell.today{background:none}
+.cell.out{background:none}
+.cell .wk{border:0;background:none;color:var(--mut);font-weight:500;letter-spacing:0;padding:0 2px;opacity:.8}
+.grid .cell:nth-child(7n){border-right:0}
+.rempty{background:none!important;border:0!important;padding:56px 20px!important;text-align:center}
+.rempty b{font-style:normal!important;font-family:var(--tf)!important;font-size:17px!important;font-weight:600!important;color:var(--ink)!important}
+.rempty span{font-family:var(--tf)!important;font-size:14px!important;color:var(--mut)!important}
 </style>
 </head>
 <body>
