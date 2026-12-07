@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.3';
+const APP_VERSION = '1.23.4';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -128,7 +128,10 @@ async function listRemote() {
   do {
     const q = new URLSearchParams({spaces: 'appDataFolder', fields: 'nextPageToken,files(id,name,appProperties)', pageSize: '1000', ...(pt ? {pageToken: pt} : {})});
     const r = await api(DRIVE + '?' + q);
-    for (const f of r.files || []) if (/^note-(\d{4}-\d{2}-\d{2}|w\d{4}-\d{2}-\d{2}|[mh]\d{4}-\d{2}|todo)\.json$|^roadmap\.json$/.test(f.name)) out.set(f.name, {id: f.id, u: +(f.appProperties?.u || 0)});
+    for (const f of r.files || []) if (/^note-(\d{4}-\d{2}-\d{2}|w\d{4}-\d{2}-\d{2}|[mh]\d{4}-\d{2}|todo)\.json$|^(roadmap|routines)\.json$/.test(f.name)) {
+      const v = {id: f.id, u: +(f.appProperties?.u || 0)}, old = out.get(f.name);
+      if (!old || v.u > old.u) out.set(f.name, v);   // 같은 이름이 여럿이면(예전 버전이 routines.json을 고칠 때마다 새로 만듦) 가장 최근 것
+    }
     pt = r.nextPageToken || '';
   } while (pt);
   return out;
