@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.4-test.8';
+const APP_VERSION = '1.23.4-test.9';
 // [테스트 버전] 실제 데이터와 분리된 /test/ 앱. 구글캘린더는 읽기만 하고, 마인드맵 연동(연결 파일)을 시험함
 const TEST = true;
 const CFG = window.DIARY_CONFIG || {};
@@ -763,16 +763,14 @@ function drawStroke(ctx, s, k, inkf) {
       : t === 8 ? [coarsePat, 2.4, 0.4]                                                     // 수채화: 안료가 뭉친 얼룩
       : [toothPat, 1.2, Math.min(0.95, 0.9 - 0.35 * pAvg + 0.2 * tAvg)];                    // 연필: 종이 결 봉우리에만 흑연 (눕히면 결이 더 드러남)
     ctx.save(); ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = Math.max(t === 2 ? 0.45 : 0.25, al);
-    const gs = Math.max(t === 2 ? 1.6 : 1, k * sc);   // 연필 결은 작게 볼 때도 화면 1.6픽셀보다 작아지지 않게 (너무 고우면 결이 뭉개져 사인펜처럼 보임) pat.setTransform(new DOMMatrix([gs, 0, 0, gs, 0, 0]));
+    // 연필 결은 작게 볼 때도 화면 1.6픽셀보다 작아지지 않게 (너무 고우면 결이 뭉개져 사인펜처럼 보임)
+    const gs = Math.max(t === 2 ? 1.6 : 1, k * sc); pat.setTransform(new DOMMatrix([gs, 0, 0, gs, 0, 0]));
     ctx.fillStyle = pat; ctx.fillRect(bx, by, bw, bh); ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     out.save(); out.globalAlpha = t === 2 ? 1 : aSum / n; out.drawImage(scratchCv, 0, 0, bw, bh, bx, by, bw, bh); out.restore();
   };
   ctx.save(); ctx.fillStyle = inkf(s[0]); ctx.globalAlpha = out ? 1 : aSum / n;
   if (t === 2) {                                               // 연필: 흑연 점을 촘촘히 찍어 쌓음 — 겹칠수록 진하고 가장자리가 부서짐 (Procreate 연필류 방식)
-    let total = 0; for (let i = 1; i < n; i++) total += Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]) * k;
-    let rAvg = 0; for (let i = 0; i < n; i++) rAvg += r[i]; rAvg /= n;
-    const stepMul = Math.max(1, total / Math.max(0.35, rAvg * 0.22) / 6000);   // 아주 긴 획은 점 간격을 넓혀 6000개 안쪽으로
     let idx = 0, carry = 0;
     const dab = (cx, cy, rr, pp, tl, ux, uy) => {
       const h1 = dabH(idx * 3 + 1), h2 = dabH(idx * 3 + 2), h3 = dabH(idx * 3 + 3), o = (h2 - 0.5) * rr * 0.35, q = rr * (0.8 + h1 * 0.35); idx++;
@@ -784,7 +782,7 @@ function drawStroke(ctx, s, k, inkf) {
     for (let i = 0; i < n - 1; i++) {
       const ax = x[i] * k, ay = y[i] * k, bx2 = x[i + 1] * k, by2 = y[i + 1] * k, seg = Math.hypot(bx2 - ax, by2 - ay);
       if (seg > 1e-6) { ux = -(by2 - ay) / seg; uy = (bx2 - ax) / seg; }
-      const step = Math.max(0.35, r[i] * 0.22) * stepMul;
+      const step = Math.max(0.15, r[i] * 0.22);   // 간격은 굵기로만 정함 (획 길이에 따라 바꾸면 쓰는 중에 점 배치가 흔들리고 옅어짐)
       let d = carry;
       while (d <= seg) { const u = seg ? d / seg : 0; dab(ax + (bx2 - ax) * u, ay + (by2 - ay) * u, r[i] + (r[i + 1] - r[i]) * u, pq[i] + (pq[i + 1] - pq[i]) * u, tl[i], ux, uy); d += step; }
       carry = d - seg;
