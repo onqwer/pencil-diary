@@ -203,8 +203,8 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
 .pmenu .pdock button.on{background:var(--ink);color:var(--bg)}
 /* 붙여 놓은 도구 상자: 페이지 옆에 자리를 차지하고 스크롤해도 화면에 붙어 따라옴 */
 .pad.dock-left .palette,.pad.dock-right .palette{position:sticky;top:0;left:auto!important;transform:none;zoom:var(--ps,1);max-width:none;box-shadow:0 1px 3px #0001}
-/* 위에 붙이기: 사이드바 위까지 화면 전체 폭을 쓰는 고정 막대 (페이지 칸에만 넣으면 아이패드에서 두 줄이 됨) → 노트 화면은 그 높이만큼 내려감 */
-.palette.dtop{left:0!important;top:0!important;width:calc(100% / var(--ps,1));max-width:none;border-radius:0;border-width:0 0 1px;justify-content:center;padding:4px 8px}
+/* 위에 붙이기: 달력 메뉴 줄 바로 아래, 사이드바 위까지 노트 화면 전체 폭 (페이지 칸에만 넣으면 아이패드에서 두 줄이 됨). 자리·폭은 app.js palPlace */
+.palette.dtop{max-width:none;justify-content:center;box-shadow:0 1px 3px #0001}
 .pad.dock-left,.pad.dock-right{display:grid;gap:8px;align-items:start}
 .pad.dock-left{grid-template-columns:auto minmax(0,1fr)}
 .pad.dock-right{grid-template-columns:minmax(0,1fr) auto}

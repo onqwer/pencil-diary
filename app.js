@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.1';
+const APP_VERSION = '1.23.2';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2441,7 +2441,13 @@ function palApply() {
 }
 function palPlace() {
   if ($('note').hidden) return;
-  if (palDock()) { pal.style.left = pal.style.top = ''; return; }   // 붙어 있으면 자리는 CSS가 정함
+  if (palDock() === 'top') {                                // 위: 달력 메뉴 줄 바로 아래, 스크롤하면 화면 맨 위에 붙어 따라옴 (폭은 노트 화면 전체)
+    const n = $('note').getBoundingClientRect(), nav = $('pnav').getBoundingClientRect();
+    pal.style.left = n.left + 'px'; pal.style.width = n.width / palSt.s + 'px';
+    pal.style.top = Math.max(0, Math.round(nav.bottom + 4)) + 'px'; return;
+  }
+  pal.style.width = '';
+  if (palDock()) { pal.style.left = pal.style.top = ''; return; }   // 옆에 붙어 있으면 자리는 CSS가 정함
   const r = pal.getBoundingClientRect(); if (!r.width) return;
   if (palSt.x == null) {                                    // 처음: 오른쪽 끝, 상단 메뉴 바로 아래
     const nav = $('pnav')?.getBoundingClientRect();
@@ -2453,9 +2459,10 @@ function palPlace() {
   pal.style.left = palSt.x + 'px'; pal.style.top = palSt.y + 'px';
 }
 const palSave = () => ls.set('palette', palSt);
-/* 위에 붙인 막대 높이만큼 노트 화면을 내림 (막대 높이가 바뀌면 따라서) */
-function palTopSpace() { $('note').style.paddingTop = palDock() === 'top' ? Math.ceil(pal.getBoundingClientRect().height) + 'px' : ''; }
+/* 위에 붙인 막대 높이만큼 메뉴 아래 내용을 내림 (막대 높이가 바뀌면 따라서) */
+function palTopSpace() { $('note').querySelector(':scope > .note').style.marginTop = palDock() === 'top' ? Math.ceil(pal.getBoundingClientRect().height) + 8 + 'px' : ''; }
 new ResizeObserver(() => palTopSpace()).observe(pal);
+window.addEventListener('scroll', () => { if (palDock() === 'top') palPlace(); }, {passive: true});
 /* 작은 팝업: 색(세로일 때) · 도장 · 도구 상자 설정 */
 function flyOpen(name) {
   flyPanel = name;
@@ -2493,7 +2500,10 @@ const dockZone = e => e.clientY < EDGE ? 'top' : e.clientX < EDGE ? 'left' : e.c
 function showDockHint(z) {
   if (!z) { dockHint.style.display = 'none'; return; }
   const p = padEl.getBoundingClientRect(), top = Math.max(4, p.top), S = 56;
-  if (z === 'top') { Object.assign(dockHint.style, {display: 'block', left: '0px', top: '0px', width: window.innerWidth + 'px', height: S + 'px'}); return; }
+  if (z === 'top') {                                        // 붙을 자리: 달력 메뉴 줄 바로 아래
+    const n = $('note').getBoundingClientRect(), nb = Math.max(4, $('pnav').getBoundingClientRect().bottom + 4);
+    Object.assign(dockHint.style, {display: 'block', left: n.left + 'px', top: nb + 'px', width: n.width + 'px', height: '48px'}); return;
+  }
   Object.assign(dockHint.style, {display: 'block',
     left: (z === 'right' ? p.right - S : p.left) + 'px', top: top + 'px',
     width: (z === 'top' ? p.width : S) + 'px', height: (z === 'top' ? S : window.innerHeight - top - 4) + 'px'});
