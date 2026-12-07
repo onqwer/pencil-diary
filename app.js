@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.9';
+const APP_VERSION = '1.24.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1755,12 +1755,34 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   const dots = (x0, y0, x1, y1, st = 28) => { ctx.fillStyle = soft; const r = Math.max(.9, 1.6 * k); for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) { ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, 7); ctx.fill(); } };
   const wave = (y, x0 = 40, x1 = W - 40) => { ctx.strokeStyle = acc(dark ? .5 : .45); ctx.lineWidth = lw * 1.2; ctx.beginPath(); for (let x = x0; x <= x1; x += 2) { const yy = y + Math.sin((x - x0) / 7) * 2.6; x === x0 ? ctx.moveTo(x * k, yy * k) : ctx.lineTo(x * k, yy * k); } ctx.stroke(); };
   // 색 띠 제목이 있는 칸. 돌려주는 값 = 내용이 시작하는 y
+  // v1.24 Zinnia식 카드: 밝은 종이에서는 흰 카드 + 은은한 그림자 + 칸마다 다른 파스텔 제목 띠(같은 계열 진한 글자). 칸 위치·크기는 그대로(기존 필기 자리 유지)
+  const CARD_C = [['#fde4cf', '#9a4a12'], ['#d7f2e6', '#1f6b4f'], ['#e7e3fb', '#4b3a9a'], ['#dcebfb', '#1f5a99'], ['#fbf0c9', '#7a5a00'], ['#fbe0e8', '#8e2a4b']];
+  let cardN = 0; const cardC = () => CARD_C[cardN++ % CARD_C.length];   // 그리는 순서대로 색을 돌려 이웃 칸이 겹치지 않게
+  const shadowed = (fn) => { ctx.save(); ctx.shadowColor = 'rgba(60,50,30,.13)'; ctx.shadowBlur = 8 * k; ctx.shadowOffsetY = 1.5 * k; fn(); ctx.restore(); };
   const panel = (x, y, w, h, title, right) => {
-    rbox(x, y, w, h, 10, soft);
-    rbox(x, y, w, 36, [10, 10, 0, 0], null, tint); hl(y + 36, x, x + w, lw, soft);
-    text(title, x + w / 2, y + 24, 13, {bold: true, align: 'center', color: accent, alpha: 1, track: 2});
-    if (right) text(right, x + w - 14, y + 24, 12, {align: 'right', alpha: .45});
+    if (dark) {
+      rbox(x, y, w, h, 10, soft);
+      rbox(x, y, w, 36, [10, 10, 0, 0], null, tint); hl(y + 36, x, x + w, lw, soft);
+      text(title, x + w / 2, y + 24, 13, {bold: true, align: 'center', color: accent, alpha: 1, track: 2});
+      if (right) text(right, x + w - 14, y + 24, 12, {align: 'right', alpha: .45});
+      return y + 36;
+    }
+    const [bg, fg] = cardC(title);
+    shadowed(() => rbox(x, y, w, h, 14, null, '#ffffff'));
+    rbox(x, y, w, h, 14, 'rgba(60,50,30,.10)', null, lw);
+    rbox(x, y, w, 36, [14, 14, 0, 0], null, bg);
+    text(title, x + 18, y + 24, 13.5, {bold: true, color: fg, alpha: 1, track: 1});
+    if (right) text(right, x + w - 16, y + 24, 12, {align: 'right', color: fg, alpha: .7});
     return y + 36;
+  };
+  // 날씨·기분·물 같은 알약 칸: 밝은 종이에서는 흰 알약 + 그림자
+  const pillBox = (x, y, w, h) => { if (dark) { rbox(x, y, w, h, h / 2, soft); return; } shadowed(() => rbox(x, y, w, h, h / 2, null, '#ffffff')); rbox(x, y, w, h, h / 2, 'rgba(60,50,30,.10)', null, lw); };
+  // 마스킹 테이프 (빗금 무늬, 살짝 기울임)
+  const tape = (x, y, w, h, rot, c1, c2) => {
+    ctx.save(); ctx.translate((x + w / 2) * k, (y + h / 2) * k); ctx.rotate(rot); ctx.globalAlpha = .8;
+    ctx.beginPath(); ctx.rect(-w / 2 * k, -h / 2 * k, w * k, h * k); ctx.fillStyle = c1; ctx.fill(); ctx.clip();
+    ctx.strokeStyle = c2; ctx.lineWidth = 6 * k; for (let s = -w; s < w; s += 16) { ctx.beginPath(); ctx.moveTo((s - h / 2) * k, (h / 2) * k); ctx.lineTo((s + h / 2) * k, (-h / 2) * k); ctx.stroke(); }
+    ctx.restore();
   };
   const face = (x, y, r, mood) => {
     circle(x, y, r, inkLine, null, lw);
@@ -1803,8 +1825,9 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   };
   // 날짜 머리말: 큰 숫자 + 이탤릭 월 이름 + 보조 글
   const headDate = (num, month, sub) => {
-    const w = text(num, 36, 142, 96, {serif: true, bold: true, alpha: .9});
-    const mw = text(month, 36 + w + 18, 100, 34, {serif: true, italic: true, alpha: .85});
+    if (!dark) tape(26, 34, 96, 22, -.06, '#f9c6d6', 'rgba(255,255,255,.55)');   // Zinnia식 마스킹 테이프
+    const w = text(num, 36, 142, 96, {serif: true, bold: true, alpha: dark ? .9 : 1, color: dark ? undefined : '#e1674b'});
+    const mw = text(month, 36 + w + 18, 100, 34, {serif: true, italic: true, alpha: dark ? .85 : 1, color: dark ? undefined : '#2f6fb7'});
     const sw = text(sub, 36 + w + 20, 136, 15, {alpha: .5, track: 1});
     return {x: 36 + w + 18, mw, sw};
   };
@@ -1823,11 +1846,11 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     miniCal(706, 52, 36, 21, 0, -1, D);
     wave(196);
     // 날씨 · 기분 · 물
-    rbox(40, 218, 290, 50, 25, soft); text('날씨', 62, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
+    pillBox(40, 218, 290, 50); text('날씨', 62, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
     weatherRow(132, 42, 243, .9, 21);
-    rbox(350, 218, 300, 50, 25, soft); text('기분', 372, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
+    pillBox(350, 218, 300, 50); text('기분', 372, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
     moodRow(446, 44, 243, 13, 22);
-    rbox(670, 218, 290, 50, 25, soft); text('물', 692, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
+    pillBox(670, 218, 290, 50); text('물', 692, 249, 13, {bold: true, color: accent, alpha: 1, track: 1});
     for (let n = 0; n < 8; n++) { drop(738 + n * 28, 245, 7, n < (st.wa || 0)); ctl('wa', 724 + n * 28, 220, 752 + n * 28, 266, 'cnt', n); }
     if (st.wa) text(`${st.wa * 250}ml`, 948, 249, 11, {align: 'right', bold: true, color: accent, alpha: 1});
     // 왼쪽: 우선순위 · 할 일 · 메모
