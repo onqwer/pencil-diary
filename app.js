@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.29.0';
+const APP_VERSION = '1.30.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2589,7 +2589,7 @@ $('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
 
 /* ================= 떠 있는 필기 도구 상자 (가로 2줄 / 세로 1열 · 끌어 옮기기 · 크기 · 접기) ================= */
 const pal = $('palette');
-let palSt = {x: null, y: null, o: 'h', s: 1, f: false, ...(ls.get('palette') || {d: 'bottom'})}; // v1.27 처음 쓰면 아래 가운데
+let palSt = {x: null, y: null, o: 'h', s: 1, f: false, ...(ls.get('palette') || {d: 'top'})}; // v1.30 처음 쓰면 위에 붙임 (아래는 펜슬 손에 가림 — 아래 가운데는 고를 수 있는 자리로만)
 let flyPanel = null;
 const DOCKS = ['top', 'left', 'right', 'bottom'], padEl = pal.parentElement;
 const palDock = () => DOCKS.includes(palSt.d) ? palSt.d : null;
