@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.4-test.1';
+const APP_VERSION = '1.23.4-test.2';
 // [테스트 버전] 실제 데이터와 분리된 /test/ 앱. 구글캘린더는 읽기만 하고, 마인드맵 연동(연결 파일)을 시험함
 const TEST = true;
 const CFG = window.DIARY_CONFIG || {};
@@ -219,7 +219,7 @@ let evReq = 0;
 let evBandSig = '';
 function redrawEvBands() {
   if (!cur || kindOf(cur) !== 'day') return;
-  const sig = cur + JSON.stringify((byDay[cur] || []).filter(e => !e.allDay).map(e => [e.sm, e.em, e.title]));
+  const sig = cur + JSON.stringify((byDay[cur] || []).filter(e => !e.allDay).concat(linkBands(cur)).map(e => [e.sm, e.em, e.title]));
   if (sig === evBandSig) return; evBandSig = sig;
   papers.forEach((p, i) => { if (ptype(p) === 'daily') redrawPage(i); });
 }
@@ -1796,18 +1796,19 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     }
     if (ctlSink) tgSink = {x0: 500, x1: hx, y0: y, rh, rows, h0: 6};
     // 구글 캘린더 시간 일정을 반투명 띠로 (겹치면 가로로 나눔, 최대 3열)
-    const evs = d && kindOf(d) === 'day' ? (byDay[d] || []).filter(e => !e.allDay && e.em > 360 && e.sm < 1440).sort((a, b) => a.sm - b.sm || b.em - a.em) : [];
+    const evs = d && kindOf(d) === 'day' ? (byDay[d] || []).filter(e => !e.allDay && e.em > 360 && e.sm < 1440).concat(linkBands(d)).sort((a, b) => a.sm - b.sm || b.em - a.em) : [];
     const lanes = [], laneOf = new Map();
     for (const e of evs) { let l = lanes.findIndex(end => end <= e.sm); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = e.em; laneOf.set(e, l); }
     const nl = Math.min(3, lanes.length || 1), lw2 = (960 - hx - 4) / nl;
     for (const e of evs) {
       const l = laneOf.get(e); if (l >= 3) continue;
       const t0 = y + (Math.max(e.sm, 360) - 360) / 60 * rh, t1 = y + (Math.min(e.em, 1440) - 360) / 60 * rh, x = hx + 2 + l * lw2, h2 = Math.max(t1 - t0 - 2, 16);
-      rbox(x, t0 + 1, lw2 - 3, h2, 5, acc(dark ? .5 : .45), acc(dark ? .2 : .12), lw);
-      rbox(x, t0 + 1, 4, h2, [5, 0, 0, 5], null, acc(.85));
+      const vio = a => `rgba(112,72,232,${a})`, ec = e.mm ? vio : acc;   // [테스트] 마인드맵 주제 띠는 보라
+      rbox(x, t0 + 1, lw2 - 3, h2, 5, ec(dark ? .5 : .45), ec(dark ? .2 : .12), lw);
+      rbox(x, t0 + 1, 4, h2, [5, 0, 0, 5], null, ec(.85));
       const maxCh = Math.max(4, Math.floor((lw2 - 16) / 11)), tt = e.title.length > maxCh ? e.title.slice(0, maxCh - 1) + '…' : e.title;
-      text(tt, x + 10, t0 + 15, 11, {bold: true, color: accent, alpha: .95});
-      if (h2 > 30) text(e.time, x + 10, t0 + 29, 9, {color: accent, alpha: .7});
+      text(tt, x + 10, t0 + 15, 11, {bold: true, color: e.mm ? '#5b3fc4' : accent, alpha: .95});
+      if (h2 > 30) text(e.time, x + 10, t0 + 29, 9, {color: e.mm ? '#5b3fc4' : accent, alpha: .7});
     }
     vl(hx, y, 1360, lw, soft);
     for (let c = 1; c < 6; c++) vl(hx + c * cw, y, 1360, lw, c === 3 ? soft : acc(.08), c === 3 ? null : [2, 3]);
@@ -2318,15 +2319,25 @@ async function linkData() { if (!linkCache) linkCache = (await idb.get('kv', 'li
 function linkItems() { return (linkCache?.items || []).filter(x => x && typeof x.path === 'string' && typeof x.map === 'string'); }
 function linkOn(k) { return linkItems().filter(x => x.s === k || x.e === k); }
 function openMindmap(map, node) { window.open(MM_URL + (node ? '?n=' + encodeURIComponent(node) : '') + '#m-' + encodeURIComponent(map), '_blank', 'noopener'); }
+var LINK_AHEAD = 3;   // [아이디어 1] 그날부터 며칠 뒤 마감까지 미리 보여 줄지
 function linkDayHtml(k) {
   if (!k || kindOf(k) !== 'day') return '';
-  const today = ymd(new Date()), rows = [];
+  const today = ymd(new Date()), rows = [], ahead = addDays(k, LINK_AHEAD || 3), md2 = s => (+s.slice(5, 7)) + '/' + (+s.slice(8));
   for (const x of linkItems()) {
-    if (x.e === k) rows.push(['⚑ 마감', x, 'due']);
-    else if (x.s === k) rows.push([x.t ? '▷ ' + x.t : '▷ 예정', x, 'plan']);
-    else if (k === today && x.e && x.e < k && !x.done) rows.push(['지난 마감 ' + (+x.e.slice(5, 7)) + '/' + (+x.e.slice(8)), x, 'late']);
+    if (x.e === k) rows.push([0, '⚑ 오늘 마감', x, 'due']);
+    else if (x.s === k) rows.push([1, x.t ? '▷ ' + x.t : '▷ 예정', x, 'plan']);
+    else if (k === today && x.e && x.e < k && !x.done) rows.push([-1, '지난 마감 ' + md2(x.e), x, 'late']);
+    if (x.e && x.e > k && x.e <= ahead && !x.done && x.s !== k) rows.push([2, `D-${Math.round((parse(x.e) - parse(k)) / 864e5)} ⚑ ${md2(x.e)}`, x, 'soon']);
   }
-  return rows.map(([lab, x, c]) => `<li class="lkrow ${c}${x.done ? ' done' : ''}"><span class="t">${esc(lab)}</span><button class="s lkgo" data-map="${esc(x.map)}" data-node="${esc(x.node || '')}" title="마인드맵에서 열기">${x.done ? '✓ ' : ''}${esc(x.path)}</button></li>`).join('');
+  rows.sort((a, b) => a[0] - b[0] || (a[2].e || a[2].s || '').localeCompare(b[2].e || b[2].s || ''));
+  return rows.map(([, lab, x, c]) => `<li class="lkrow ${c}${x.done ? ' done' : ''}"><span class="t">${esc(lab)}</span><button class="s lkgo" data-map="${esc(x.map)}" data-node="${esc(x.node || '')}" title="마인드맵에서 열기">${x.done ? '✓ ' : ''}${esc(x.path)}</button></li>`).join('');
+}
+// [아이디어 2] 데일리 타임 트래커에 그릴 마인드맵 주제 띠: 그날 예정이고 시각(t)이 있는 주제, 길이 1시간
+function linkBands(d) {
+  return linkItems().filter(x => x.s === d && /^\d{2}:\d{2}$/.test(x.t || '')).map(x => {
+    const sm = +x.t.slice(0, 2) * 60 + +x.t.slice(3);
+    return {mm: true, title: '◆ ' + x.path.split(' › ').pop(), time: x.t + ' · 마인드맵', sm, em: sm + 60};
+  });
 }
 $('dayEv').addEventListener('click', e => { const b = e.target.closest('.lkgo'); if (b) { e.stopPropagation(); openMindmap(b.dataset.map, b.dataset.node); } }, true);
 // 로드맵: 마인드맵의 '중심 주제 › 첫 단계 가지'마다 막대 하나 (기간 = 그 가지 아래 날짜들의 처음~끝, 진행률 = 완료 비율)
@@ -2347,7 +2358,7 @@ async function syncLinks(remote) {
     const c = await api(`${DRIVE}/${r.id}?alt=media`), data = typeof c === 'string' ? JSON.parse(c) : c;
     linkCache = {items: Array.isArray(data.items) ? data.items : [], u: r.u};
     await idb.put('kv', linkCache, 'linkDates');
-    renderCal(); if (cur) renderDayEv(); if (viewMode === 'road' && !cur) renderRoad();
+    renderCal(); if (cur) { renderDayEv(); redrawEvBands(); } if (viewMode === 'road' && !cur) renderRoad();
   }
   if (Date.now() - (ls.get('linkEvAt') || 0) > 30 * 60000) await pushLinkEvents(remote.get(LINK_EVENTS));
 }
