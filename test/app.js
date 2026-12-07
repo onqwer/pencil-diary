@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.4-test.10';
+const APP_VERSION = '1.23.4-test.11';
 // [테스트 버전] 실제 데이터와 분리된 /test/ 앱. 구글캘린더는 읽기만 하고, 마인드맵 연동(연결 파일)을 시험함
 const TEST = true;
 const CFG = window.DIARY_CONFIG || {};
@@ -733,10 +733,10 @@ function pencilLayer(w, h) {
 }
 /* 다 그린 연필 획은 결과 그림을 획마다 저장해 두고 다시 씀 (연필은 흑연 점이 많아 꽉 찬 쪽을 다시 그리면 느려짐).
    확대율·색(테마)·필기 설정·점 개수가 같을 때만 다시 쓰고, 쓰는 중인 획은 저장하지 않음. 전체 1,200만 픽셀을 넘으면 오래된 것부터 버림 */
-const pencilCache = new Map(); let pencilPx = 0;
+const pencilCache = new Map(); let pencilPx = 0, pencilCacheOn = false;   // 화면 쪽 다시 그리기(redrawPage0)에서만 저장
 function pencilCacheGet(s, key) {
   const e = pencilCache.get(s); if (!e) return null;
-  if (e.key === key && e.n === s.length) return e;
+  if (e.key === key && e.n === s.length) { pencilCache.delete(s); pencilCache.set(s, e); return e; }   // 최근에 쓴 것을 뒤로 (오래 안 쓴 것부터 버림)
   pencilCache.delete(s); pencilPx -= e.cv.width * e.cv.height; e.cv.width = 0; return null;
 }
 function pencilCachePut(s, key, bx, by, bw, bh) {
@@ -749,7 +749,7 @@ function pencilCachePut(s, key, bx, by, bw, bh) {
 function drawStroke(ctx, s, k, inkf) {
   const t = typeOf(s), z = sizeOf(s);
   if (t === 5) { drawStamp(ctx, s[4], s[2] * k, s[3] * k, stampRadius(z) * k, inkf(s[0])); return; }
-  const ckey = t === 2 && s !== live ? k + '|' + inkf(s[0]) + '|' + JSON.stringify(ink) : null;
+  const ckey = pencilCacheOn && t === 2 && s !== live ? k + '|' + inkf(s[0]) + '|' + JSON.stringify(ink) : null;
   if (ckey) { const e = pencilCacheGet(s, ckey); if (e) { ctx.save(); ctx.globalAlpha = 1; ctx.drawImage(e.cv, e.bx, e.by); ctx.restore(); return; } }
   const g = strokeGeom(s), {n, x, y, p, tl} = g;
   if (!n) return;
@@ -769,7 +769,8 @@ function drawStroke(ctx, s, k, inkf) {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, rm = 0;
     for (let i = 0; i < n; i++) { x0 = Math.min(x0, x[i]); y0 = Math.min(y0, y[i]); x1 = Math.max(x1, x[i]); y1 = Math.max(y1, y[i]); rm = Math.max(rm, r[i]); pAvg += p[i]; }
     pAvg /= n * 100;
-    bx = Math.floor(x0 * k - rm - 2); by = Math.floor(y0 * k - rm - 2); bw = Math.ceil((x1 - x0) * k + rm * 2 + 4); bh = Math.ceil((y1 - y0) * k + rm * 2 + 4);
+    const mg = t === 2 ? rm * 1.35 : rm;   // 연필 흑연 점은 중심에서 최대 약 1.33r까지 나감
+    bx = Math.floor(x0 * k - mg - 2); by = Math.floor(y0 * k - mg - 2); bw = Math.ceil((x1 - x0) * k + mg * 2 + 4); bh = Math.ceil((y1 - y0) * k + mg * 2 + 4);
     out = ctx; ctx = pencilLayer(bw, bh);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, bw, bh); ctx.setTransform(1, 0, 0, 1, -bx, -by);
   }
@@ -804,6 +805,10 @@ function drawStroke(ctx, s, k, inkf) {
       let d = carry;
       while (d <= seg) { const u = seg ? d / seg : 0; dab(ax + (bx2 - ax) * u, ay + (by2 - ay) * u, r[i] + (r[i + 1] - r[i]) * u, pq[i] + (pq[i + 1] - pq[i]) * u, tl[i], ux, uy); d += step; }
       carry = d - seg;
+    }
+    if (n > 1) {   // 살짝 끌린 점(획 전체가 지름보다 짧음): 모자란 만큼 가운데에 더 찍어 톡 찍은 점과 같은 진하기로
+      let L = 0; for (let i = 1; i < n; i++) L += Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]) * k;
+      if (L < 2 * r[0]) { const st0 = Math.max(0.15, r[0] * 0.22), m = Math.round((2 * r[0] - L) / st0), j0 = n >> 1; for (let j = 0; j < m; j++) dab(x[j0] * k, y[j0] * k, r[j0], pq[j0], tl[j0], 0, 0); }
     }
     ctx.restore(); finish(); return;
   }
@@ -930,7 +935,8 @@ function redrawPage0(i) {
   linkSink = []; ctlSink = []; tgSink = null; planState = wstate[i] || {};
   drawPaper(ctx, ptype(papers[i]), k, look.rule, look.margin, cur, look.ink0);
   pageLinks[i] = linkSink; pageCtls[i] = ctlSink; pageTG[i] = tgSink; linkSink = ctlSink = tgSink = planState = null;
-  drawAll(ctx, pages[i], k, c => colorCss(c, look));
+  pencilCacheOn = live !== 'sel';   // 올가미로 끄는 중에는 획이 매 프레임 새로 만들어지므로 저장하지 않음
+  try { drawAll(ctx, pages[i], k, c => colorCss(c, look)); } finally { pencilCacheOn = false; }
 }
 function renderPng(strokes, paper, d, st) {
   const S = 0.8, c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
