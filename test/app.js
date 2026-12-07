@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.4-test.5';
+const APP_VERSION = '1.23.4-test.6';
 // [테스트 버전] 실제 데이터와 분리된 /test/ 앱. 구글캘린더는 읽기만 하고, 마인드맵 연동(연결 파일)을 시험함
 const TEST = true;
 const CFG = window.DIARY_CONFIG || {};
@@ -1282,6 +1282,9 @@ function penUI(full = true) {
   if (full) document.querySelectorAll('#swatchList .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
   $('eraser').classList.toggle('on', erasing === 'stroke'); $('eraserArea').classList.toggle('on', erasing === 'area');
   const zi = erasing === 'area' ? 6 : stampSel >= 0 ? 5 : zIdx(pen.t), z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
+  // 펜 단추마다 그 펜의 두께를 작게 표시, 획 지우개·올가미일 때는 두께 칸을 잠금 (펜 두께가 대신 바뀌지 않게)
+  document.querySelectorAll('#types button[data-t]').forEach(b => { let s = b.querySelector('.pz'); if (!s) { s = document.createElement('i'); s.className = 'pz'; b.appendChild(s); } s.textContent = pen.z[zIdx(+b.dataset.t)]; });
+  document.querySelector('.sizebox').classList.toggle('off', erasing === 'stroke' || (lassoOn && stampSel < 0));
   const [w, a] = erasing === 'area' ? [eraseR() * 2 * 0.8, .35] : stampSel >= 0 ? [stampRadius(z) * 0.9, 1] : penStyle(pen.t, z, 60), dot = $('sizeDot'), px = Math.min(34, Math.max(2, w * 0.8));
   if (stampSel >= 0 && !$('stampBar').hidden) renderStampBar();
   $('pMini').style.background = erasing ? 'repeating-linear-gradient(45deg,#ccc 0 3px,#fff 3px 6px)' : swatchBg(pen.c);
@@ -1290,7 +1293,7 @@ function penUI(full = true) {
   ls.set('pen', pen);
 }
 $('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; lassoOn = false; selClear(); flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
-$('size').addEventListener('input', e => { pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : zIdx(pen.t)] = +e.target.value; penUI(); });
+$('size').addEventListener('input', e => { if (erasing === 'stroke' || (lassoOn && stampSel < 0)) { penUI(); return; } pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : zIdx(pen.t)] = +e.target.value; penUI(); });
 function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; lassoOn = false; selClear(); flyClose(); } penUI(); }
 $('eraser').onclick = () => setEraser('stroke');
 $('eraserArea').onclick = () => setEraser('area');
