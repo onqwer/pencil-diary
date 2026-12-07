@@ -636,6 +636,32 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visi
 .pcol.on{border-color:var(--acc)}
 #note .pnav button.on,#note .pnav button[aria-current]{background:var(--acc);color:#fff}
 .cell.sat:not(.today) .n span,.cell.sat:not(.today) .n{color:light-dark(#3b6fb6,#8db4ea)} /* 토요일은 강조색이 아니라 파랑 (일요일 빨강과 구분) */
+/* ===== v1.26 디자인 2단계: 크롬 줄이기 (전수조사 D-12~16·38·40·41) — 컨셉: 모던·심플·세련 ===== */
+.chead{gap:0}
+@media (max-width:900px){#mLabel .ts{display:none}}
+.chead .seg{background:var(--pill,rgba(255,253,248,.86));box-shadow:var(--pillSh);border:0;border-radius:999px;padding:3px}
+.chead .seg button{border:0;border-radius:999px;min-height:36px;padding:0 14px;font-weight:500;background:none;color:var(--mut)}
+.chead .seg button.on{background:var(--ink);color:var(--paper)}
+.planwrap{position:relative}
+#planBtn{display:inline-flex;align-items:center;gap:4px;border-radius:999px}
+#planBtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.planwrap #planSeg{display:none;position:absolute;right:0;top:calc(100% + 8px);z-index:45;flex-direction:column;align-items:stretch;gap:2px;min-width:190px;padding:6px;border-radius:16px;background:light-dark(rgba(255,253,248,.97),rgba(44,40,35,.97));box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 18px 48px -12px rgba(40,30,20,.3)}
+.planwrap.open #planSeg{display:flex}
+.planwrap #planSeg button{border:0;background:none;border-radius:10px;min-height:44px;padding:0 12px;text-align:left;font-size:15px;font-weight:400;color:var(--ink)}
+.planwrap #planSeg button:active,.planwrap #planSeg button:hover{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+#gStat{min-width:36px;padding:0;justify-content:center}#gStat span{display:none}
+#note .bar .gbtn{width:44px;min-width:44px;height:44px;min-height:44px;padding:0!important;border:0;border-radius:50%;display:grid;place-items:center;background:var(--pill);box-shadow:var(--pillSh);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:var(--ink)}
+#note .bar .gbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#note .bar #sideBtn[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+#note .bar .title{font-size:17px}
+#saveStat{font-size:12px;color:var(--mut)}
+.pnav .phint{display:none}
+/* 왼쪽 일정·메모: 기본 닫힘, 열면 종이 위에 덮는 패널 (종이 크기는 그대로) */
+.note{grid-template-columns:minmax(0,1fr)!important}
+#note .side{display:none;position:fixed;left:16px;top:calc(env(safe-area-inset-top) + 110px);width:min(320px,calc(100vw - 32px));max-height:calc(100vh - 130px);overflow:auto;z-index:42;padding:2px}
+@media (max-width:800px){.chead .seg button{padding:0 10px}.hrow{gap:6px}#planBtn{padding-inline:10px}}
+#note.side-open .side{display:flex}
+#note.side-open .side .card{background:light-dark(rgba(255,253,248,.97),rgba(44,40,35,.97));box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 18px 48px -12px rgba(40,30,20,.3)}
 </style>
 </head>
 <body>
@@ -646,13 +672,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visi
         <h1 class="title" id="mLabel">다이어리</h1>
         <span class="grow"></span>
         <div class="nav" role="group" aria-label="이동"><button id="prev" aria-label="이전">‹</button><button id="today">오늘</button><button id="next" aria-label="다음">›</button></div>
-        <div class="seg" id="viewSeg" role="group" aria-label="보기"><button data-v="month">월</button><button data-v="week">주</button><button data-v="road">로드맵</button><button data-v="year">연간</button></div>
-      </div>
-      <div class="hrow hrow2">
-        <div class="tabs plan" id="planSeg" role="group" aria-label="플래너"><button data-plan="month">월간 계획</button><button data-plan="week">주간 플래너</button><button data-plan="day">데일리</button><button data-plan="habit">습관 트래커</button><button data-plan="todo">할 일</button></div>
-        <span class="grow"></span>
+        <div class="seg" id="viewSeg" role="group" aria-label="보기"><button data-v="month">월</button><button data-v="week">주</button><button data-v="road">로드맵</button><button data-v="year">연간</button><button data-v="review">회고</button></div>
+        <div class="planwrap" id="planWrap"><button id="planBtn" class="tbtn" aria-haspopup="true" aria-expanded="false">플래너<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><div class="tabs plan" id="planSeg" role="group" aria-label="플래너"><button data-plan="month">월간 계획</button><button data-plan="week">주간 플래너</button><button data-plan="day">데일리</button><button data-plan="habit">습관 트래커</button><button data-plan="todo">할 일</button></div></div>
         <button class="chip" id="gStat" title="구글 연결 설정"><i></i><span>구글 미연결</span></button>
-        <button id="openReview" class="tbtn" aria-label="주간·월간 회고">회고</button>
+        <button id="openReview" class="tbtn" aria-label="주간·월간 회고" hidden>회고</button>
         <button id="openSearch" class="ibtn" aria-label="메모 검색" title="검색"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
         <button id="openSet" class="ibtn" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
@@ -683,11 +706,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visi
 
   <section id="note" hidden>
     <div class="bar">
-      <button id="back">‹ 달력</button>
+      <button id="back" class="gbtn" aria-label="달력으로" title="달력으로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
       <h1 class="title" id="dLabel"></h1>
       <span class="grow"></span>
       <span class="save" id="saveStat"></span>
-      <button id="openSet2" aria-label="설정">설정</button>
+      <button id="sideBtn" class="gbtn" aria-label="일정·메모 패널" aria-pressed="false" title="일정·메모"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15M6 8.5h1.5M6 11.5h1.5"/></svg></button>
+      <button id="openSet2" class="gbtn" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     </div>
     <div class="pnav" id="pnav" role="navigation" aria-label="플래너 이동"></div>
     <div class="note">

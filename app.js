@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.26.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1059,6 +1059,7 @@ function evRangeGesture(i, s) {
   if (!wasConnected() || !tokenOk()) { flashStat(`${hhmm(sm)}–${hhmm(em)} · 구글을 연결하면 일정으로 만들 수 있습니다 (설정)`); return true; }
   $('evAll').checked = false; $('evTimes').hidden = false; $('evStart').value = hhmm(sm); $('evEnd').value = hhmm(Math.min(em, 1439));
   evMsg(`${hhmm(sm)}–${hhmm(em)} 일정 · 제목을 쓰고 '구글캘린더에 추가'를 누르세요`);
+  if (!$('note').classList.contains('side-open')) $('sideBtn').click(); // v1.26 일정 칸은 패널 안 — 닫혀 있으면 열기
   $('evCard').scrollIntoView({block: 'nearest', behavior: 'smooth'}); setTimeout(() => $('evTitle').focus(), 250);
   return true;
 }
@@ -2854,4 +2855,22 @@ if (wasConnected() && CFG.clientId && navigator.onLine) {
   else if (!ls.get('needInteractive')) connect(true);   // 만료되면 조용히 다시 받기
 }
 if (tokenOk()) ls.del('needInteractive');
+/* ===== v1.26 크롬 줄이기: '플래너 ▾' 팝오버 · 일정·메모 패널 열고 닫기 ===== */
+{
+  const W = $('planWrap'), B = $('planBtn');
+  const setOpen = on => { W.classList.toggle('open', on); B.setAttribute('aria-expanded', on); };
+  B.addEventListener('click', () => setOpen(!W.classList.contains('open')));
+  $('planSeg').addEventListener('click', e => { if (e.target.closest('button[data-plan]')) setOpen(false); });
+  document.addEventListener('pointerdown', e => { if (W.classList.contains('open') && !W.contains(e.target)) setOpen(false); }, true);
+  const N = $('note'), S = $('sideBtn');
+  const SD = N.querySelector('.side');
+  const setSide = on => { // 열 때마다 플래너 이동 줄 아래에 놓음 · 바깥을 누르거나 Esc면 닫힘 (노트마다 기본 닫힘)
+    if (on) { const nb = $('pnav').getBoundingClientRect().bottom; SD.style.top = Math.round(Math.max(60, nb + 8)) + 'px'; }
+    N.classList.toggle('side-open', on); S.setAttribute('aria-pressed', on);
+  };
+  S.addEventListener('click', () => setSide(!N.classList.contains('side-open')));
+  document.addEventListener('pointerdown', e => { if (N.classList.contains('side-open') && !SD.contains(e.target) && !S.contains(e.target) && !e.target.closest?.('.palette')) setSide(false); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && N.classList.contains('side-open')) setSide(false); });
+  $('back').addEventListener('click', () => setSide(false));
+}
 }
