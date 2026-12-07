@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.4-test.9';
+const APP_VERSION = '1.23.4-test.10';
 // [테스트 버전] 실제 데이터와 분리된 /test/ 앱. 구글캘린더는 읽기만 하고, 마인드맵 연동(연결 파일)을 시험함
 const TEST = true;
 const CFG = window.DIARY_CONFIG || {};
@@ -731,9 +731,26 @@ function pencilLayer(w, h) {
   if (scratchCv.width < w || scratchCv.height < h) { scratchCv.width = Math.max(scratchCv.width, Math.ceil(w)); scratchCv.height = Math.max(scratchCv.height, Math.ceil(h)); pats(); }
   return scratchCtx;
 }
+/* 다 그린 연필 획은 결과 그림을 획마다 저장해 두고 다시 씀 (연필은 흑연 점이 많아 꽉 찬 쪽을 다시 그리면 느려짐).
+   확대율·색(테마)·필기 설정·점 개수가 같을 때만 다시 쓰고, 쓰는 중인 획은 저장하지 않음. 전체 1,200만 픽셀을 넘으면 오래된 것부터 버림 */
+const pencilCache = new Map(); let pencilPx = 0;
+function pencilCacheGet(s, key) {
+  const e = pencilCache.get(s); if (!e) return null;
+  if (e.key === key && e.n === s.length) return e;
+  pencilCache.delete(s); pencilPx -= e.cv.width * e.cv.height; e.cv.width = 0; return null;
+}
+function pencilCachePut(s, key, bx, by, bw, bh) {
+  if (bw * bh > 2e6 || bw < 1 || bh < 1) return;
+  const cv = document.createElement('canvas'); cv.width = bw; cv.height = bh;
+  cv.getContext('2d').drawImage(scratchCv, 0, 0, bw, bh, 0, 0, bw, bh);
+  pencilCache.set(s, {key, n: s.length, cv, bx, by}); pencilPx += bw * bh;
+  while (pencilPx > 12e6 && pencilCache.size) { const [k0, e0] = pencilCache.entries().next().value; pencilCache.delete(k0); pencilPx -= e0.cv.width * e0.cv.height; e0.cv.width = 0; }
+}
 function drawStroke(ctx, s, k, inkf) {
   const t = typeOf(s), z = sizeOf(s);
   if (t === 5) { drawStamp(ctx, s[4], s[2] * k, s[3] * k, stampRadius(z) * k, inkf(s[0])); return; }
+  const ckey = t === 2 && s !== live ? k + '|' + inkf(s[0]) + '|' + JSON.stringify(ink) : null;
+  if (ckey) { const e = pencilCacheGet(s, ckey); if (e) { ctx.save(); ctx.globalAlpha = 1; ctx.drawImage(e.cv, e.bx, e.by); ctx.restore(); return; } }
   const g = strokeGeom(s), {n, x, y, p, tl} = g;
   if (!n) return;
   const r = new Float64Array(n), pq = new Float64Array(n), gma = PRESS_G[ink.press] || 1, floor = z * 1.1 * 0.2 * ink.minW; let aSum = 0, tSum = 0;
@@ -768,6 +785,7 @@ function drawStroke(ctx, s, k, inkf) {
     ctx.fillStyle = pat; ctx.fillRect(bx, by, bw, bh); ctx.restore();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     out.save(); out.globalAlpha = t === 2 ? 1 : aSum / n; out.drawImage(scratchCv, 0, 0, bw, bh, bx, by, bw, bh); out.restore();
+    if (ckey) pencilCachePut(s, ckey, bx, by, bw, bh);
   };
   ctx.save(); ctx.fillStyle = inkf(s[0]); ctx.globalAlpha = out ? 1 : aSum / n;
   if (t === 2) {                                               // 연필: 흑연 점을 촘촘히 찍어 쌓음 — 겹칠수록 진하고 가장자리가 부서짐 (Procreate 연필류 방식)
@@ -778,7 +796,7 @@ function drawStroke(ctx, s, k, inkf) {
       ctx.beginPath(); ctx.ellipse(cx + ux * o, cy + uy * o, q, q * (0.75 + h3 * 0.25), h3 * 3, 0, 7); ctx.fill();
     };
     let ux = 0, uy = -1;
-    if (n === 1) dab(x[0] * k, y[0] * k, r[0], pq[0], tl[0], 0, 0);
+    if (n === 1) { const m = Math.max(1, Math.round(2 * r[0] / Math.max(0.15, r[0] * 0.22))); for (let j = 0; j < m; j++) dab(x[0] * k, y[0] * k, r[0], pq[0], tl[0], 0, 0); }   // 톡 찍은 점: 이어 그은 획만큼 겹쳐 찍어 같은 진하기로
     for (let i = 0; i < n - 1; i++) {
       const ax = x[i] * k, ay = y[i] * k, bx2 = x[i + 1] * k, by2 = y[i + 1] * k, seg = Math.hypot(bx2 - ax, by2 - ay);
       if (seg > 1e-6) { ux = -(by2 - ay) / seg; uy = (bx2 - ax) / seg; }
