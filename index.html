@@ -169,7 +169,10 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
 .prow{display:flex;align-items:center;gap:2px}
 .palette.h{width:max-content;max-width:calc((100vw - 8px) / var(--ps,1))}   /* 자리 때문에 찌그러지지 않고 제 폭을 지킴 → palPlace가 화면 안으로 밀어 넣음 */
 .palette.h .prow,.palette.h .pens{flex-wrap:wrap}   /* 폰처럼 좁으면 도구 상자가 줄을 바꿔 화면 안에 들어감 */
-.palette.h .r2{margin-top:2px}
+.palette.h{display:flex;flex-wrap:wrap;align-items:center;gap:2px}   /* 가로: 한 줄 (아이패드 세로 820px에도 들어가는 폭) */
+.palette.h .r2{border-left:1px solid var(--line);padding-left:2px}
+.palette.h .colorsHome{display:none}   /* 색은 현재 색 버튼 하나 → 눌러서 팝업 */
+.palette.h .colorbtn{display:grid!important}
 .grip{display:grid;grid-template-columns:repeat(2,3px);gap:3px;padding:8px 5px;cursor:grab;touch-action:none;border-radius:6px}
 .grip i{width:3px;height:3px;border-radius:50%;background:var(--mut)}
 .grip:active{cursor:grabbing;background:var(--ev)}
@@ -195,6 +198,20 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
 .flycolors #swatchList{display:contents}
 .pmenu{display:grid;gap:4px;min-width:150px}
 .pmenu button{width:100%;padding:0 10px;font-size:14px;justify-content:start;display:flex;align-items:center}
+.pdock{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.pmenu .pdock button{justify-content:center;font-size:13px;padding:0 6px}
+.pmenu .pdock button.on{background:var(--ink);color:var(--bg)}
+/* 붙여 놓은 도구 상자: 페이지 옆에 자리를 차지하고 스크롤해도 화면에 붙어 따라옴 */
+.pad.docked .palette{position:sticky;top:0;left:auto!important;transform:none;zoom:var(--ps,1);max-width:none;box-shadow:0 1px 3px #0001}
+.pad.dock-top .palette{width:auto}
+.pad.dock-left,.pad.dock-right{display:grid;gap:8px;align-items:start}
+.pad.dock-left{grid-template-columns:auto minmax(0,1fr)}
+.pad.dock-right{grid-template-columns:minmax(0,1fr) auto}
+.pad.dock-left>.palette{grid-column:1;grid-row:1/span 2}
+.pad.dock-left>:not(.palette){grid-column:2}
+.pad.dock-right>.palette{grid-column:2;grid-row:1/span 2}
+.pad.dock-right>:not(.palette){grid-column:1}
+.dockhint{position:fixed;z-index:39;border:2px dashed var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent);border-radius:12px;pointer-events:none;display:none}
 .pscale{display:flex;align-items:center;justify-content:space-between}
 .pscale button{width:36px!important;justify-content:center!important}
 .pscale span{font-size:13px;font-variant-numeric:tabular-nums}
@@ -641,6 +658,7 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
             <div class="flycolors" id="flyColors" hidden></div>
             <div class="stampbar" id="stampBar" hidden></div>
             <div class="pmenu" id="pMenuPanel" hidden>
+              <div class="pdock" id="pDock" role="group" aria-label="도구 상자 자리" title="손잡이를 화면 위·왼쪽·오른쪽 끝으로 끌어도 붙음"><button data-d="float">떠 있기</button><button data-d="top">위에 붙이기</button><button data-d="left">왼쪽</button><button data-d="right">오른쪽</button></div>
               <button id="pOrient">세로로 놓기</button>
               <div class="pscale"><button id="pSmaller" aria-label="작게">−</button><span id="pScaleV">100%</span><button id="pBigger" aria-label="크게">+</button></div>
               <button id="pFold">접기</button>

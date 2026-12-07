@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.22.1';
+const APP_VERSION = '1.23.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2423,17 +2423,24 @@ $('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
 const pal = $('palette');
 let palSt = {x: null, y: null, o: 'h', s: 1, f: false, ...(ls.get('palette') || {})};
 let flyPanel = null;
+const DOCKS = ['top', 'left', 'right'], padEl = pal.parentElement;
+const palDock = () => DOCKS.includes(palSt.d) ? palSt.d : null;
+const palO = () => palDock() === 'top' ? 'h' : palDock() ? 'v' : palSt.o;   // 위에 붙이면 가로, 옆에 붙이면 세로
 function palApply() {
-  pal.classList.toggle('h', palSt.o === 'h'); pal.classList.toggle('v', palSt.o === 'v'); pal.classList.toggle('folded', !!palSt.f);
+  const d = palDock(), o = palO();
+  pal.classList.toggle('h', o === 'h'); pal.classList.toggle('v', o === 'v'); pal.classList.toggle('folded', !!palSt.f);
+  padEl.classList.toggle('docked', !!d); DOCKS.forEach(k => padEl.classList.toggle('dock-' + k, d === k));
+  $('pDock').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.d === (d || 'float')));
+  $('pOrient').hidden = !!d;
   pal.style.setProperty('--ps', palSt.s);
   $('pOrient').textContent = palSt.o === 'h' ? '세로로 놓기' : '가로로 놓기';
   $('pFold').textContent = palSt.f ? '펼치기' : '접기';
   $('pScaleV').textContent = Math.round(palSt.s * 100) + '%';
-  if (palSt.o === 'h' && flyPanel === 'colors') flyClose();
   palPlace(); flyPlace();
 }
 function palPlace() {
   if ($('note').hidden) return;
+  if (palDock()) { pal.style.left = pal.style.top = ''; return; }   // 붙어 있으면 자리는 CSS가 정함
   const r = pal.getBoundingClientRect(); if (!r.width) return;
   if (palSt.x == null) {                                    // 처음: 오른쪽 끝, 상단 메뉴 바로 아래
     const nav = $('pnav')?.getBoundingClientRect();
@@ -2461,12 +2468,13 @@ function flyPlace() {
   const f = $('pFly'); if (f.hidden) return;
   const r = pal.getBoundingClientRect(), s = palSt.s;
   f.style.left = f.style.right = f.style.top = f.style.bottom = '';
-  if (palSt.o === 'v') {                                    // 기둥 옆으로 (화면 오른쪽 절반이면 왼쪽에)
+  if (palO() === 'v') {                                     // 기둥 옆으로 (화면 오른쪽 절반이면 왼쪽에)
     if (r.left + r.width / 2 > window.innerWidth / 2) f.style.right = 'calc(100% + 6px)'; else f.style.left = 'calc(100% + 6px)';
     f.style.top = '0';
   } else {                                                  // 막대 아래로 (화면 아래쪽이면 위로)
     if (r.bottom + 220 * s > window.innerHeight) f.style.bottom = 'calc(100% + 6px)'; else f.style.top = 'calc(100% + 6px)';
-    if (r.left + r.width / 2 > window.innerWidth / 2) f.style.right = '0'; else f.style.left = '0';
+    const btn = $({colors: 'colorBtn', stamp: 'stampBtn', menu: 'pMenu'}[flyPanel]);   // 누른 버튼 바로 아래 (한 줄이라 막대가 길어서)
+    f.style.left = Math.max(0, Math.min(btn.offsetLeft + btn.offsetWidth / 2 - f.offsetWidth / 2, pal.clientWidth - f.offsetWidth)) + 'px';
   }
 }
 $('colorBtn').onclick = () => flyPanel === 'colors' ? flyClose() : flyOpen('colors');
@@ -2474,20 +2482,42 @@ $('pMenu').onclick = () => flyPanel === 'menu' ? flyClose() : flyOpen('menu');
 $('swatchList').addEventListener('click', () => { if (flyPanel === 'colors') setTimeout(flyClose, 150); });
 document.addEventListener('pointerdown', e => { if (flyPanel && !pal.contains(e.target)) { if (flyPanel !== 'stamp') flyClose(); else if (!e.target.closest('.sheet')) flyClose(); } }, true);
 $('pMini').onclick = () => { palSt.f = false; palApply(); palSave(); };
+/* 손잡이로 끌기: 화면 위·왼쪽·오른쪽 끝에 놓으면 붙고, 붙은 상자를 끌어내면 다시 떠 있음 */
 let palDrag = null;
+const EDGE = 48, dockHint = document.body.appendChild(Object.assign(document.createElement('div'), {className: 'dockhint'}));
+const dockZone = e => e.clientY < EDGE ? 'top' : e.clientX < EDGE ? 'left' : e.clientX > window.innerWidth - EDGE ? 'right' : null;
+function showDockHint(z) {
+  if (!z) { dockHint.style.display = 'none'; return; }
+  const p = padEl.getBoundingClientRect(), top = Math.max(4, p.top), S = 56;
+  Object.assign(dockHint.style, {display: 'block',
+    left: (z === 'right' ? p.right - S : p.left) + 'px', top: top + 'px',
+    width: (z === 'top' ? p.width : S) + 'px', height: (z === 'top' ? S : window.innerHeight - top - 4) + 'px'});
+}
 $('pGrip').addEventListener('pointerdown', e => {
   e.preventDefault(); try { $('pGrip').setPointerCapture(e.pointerId); } catch {}
-  palDrag = {px: e.clientX, py: e.clientY, x: palSt.x, y: palSt.y}; palSt.r = false;
+  palDrag = {px: e.clientX, py: e.clientY, x: palSt.x, y: palSt.y, docked: !!palDock()}; palSt.r = false;
 });
 $('pGrip').addEventListener('pointermove', e => {
   if (!palDrag) return; e.preventDefault();
+  if (palDrag.docked) {                                     // 붙은 상자: 조금 끌면 떼어 내서 손가락 밑에 띄움
+    if (Math.hypot(e.clientX - palDrag.px, e.clientY - palDrag.py) < 10) return;
+    flyClose(); palSt.d = null; palSt.x = e.clientX - 14; palSt.y = e.clientY - 14; palApply();
+    palDrag = {px: e.clientX, py: e.clientY, x: palSt.x, y: palSt.y};
+  }
   palSt.x = palDrag.x + e.clientX - palDrag.px; palSt.y = palDrag.y + e.clientY - palDrag.py; palPlace(); flyPlace();
+  showDockHint(palDrag.zone = dockZone(e));
 });
 const palDrop = () => {
-  if (!palDrag) return; palDrag = null;
-  palSt.r = window.innerWidth - pal.getBoundingClientRect().right <= 24;   // 오른쪽 끝 가까이 놓으면 오른쪽에 붙임
+  if (!palDrag) return; const z = palDrag.zone, was = palDrag.docked; palDrag = null; showDockHint(null);
+  if (was) return;                                          // 붙은 채로 톡 누르기만 함
+  if (z) { palSt.d = z; flyClose(); palApply(); }
+  else palSt.r = window.innerWidth - pal.getBoundingClientRect().right <= 24;   // 오른쪽 끝 가까이 놓으면 오른쪽에 붙임
   palSave();
 };
+$('pDock').addEventListener('click', e => {
+  const b = e.target.closest('button[data-d]'); if (!b) return;
+  palSt.d = b.dataset.d === 'float' ? null : b.dataset.d; flyClose(); palApply(); palSave();
+});
 $('pGrip').addEventListener('pointerup', palDrop); $('pGrip').addEventListener('pointercancel', palDrop);
 $('pOrient').onclick = () => { palSt.o = palSt.o === 'h' ? 'v' : 'h'; flyClose(); palApply(); palSave(); };
 $('pFold').onclick = () => { palSt.f = !palSt.f; flyClose(); palApply(); palSave(); };
