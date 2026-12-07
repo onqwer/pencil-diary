@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.4-test.2';
+const APP_VERSION = '1.23.4-test.3';
 // [테스트 버전] 실제 데이터와 분리된 /test/ 앱. 구글캘린더는 읽기만 하고, 마인드맵 연동(연결 파일)을 시험함
 const TEST = true;
 const CFG = window.DIARY_CONFIG || {};
@@ -2681,7 +2681,7 @@ function openSettings() {
   renderStylePicker(); renderFontPick(); renderPalmPick(); renderRoutines();
   if (!$('settings').open) $('settings').showModal();
 }
-const diagUI = () => { $('diagBtn').textContent = diagOn ? '입력 진단 끄기' : '입력 진단 켜기'; if (!diagOn) $('diag').hidden = true; };
+const diagUI = () => { $('diagBtn').classList.toggle('on', !!diagOn); $('diagBtn').setAttribute('aria-pressed', String(!!diagOn)); if (!diagOn) $('diag').hidden = true; };   // [테스트] 스위치 모양
 $('diagBtn').onclick = () => { diagOn = !diagOn; ls.set('diag', diagOn); diagLines.length = 0; diagUI(); diag('진단 켜짐 · 펜으로 긋고 손가락으로 확대·톡 해 보세요'); };
 diagUI();
 function renderPalmPick() {
@@ -2692,6 +2692,17 @@ $('palmPick').addEventListener('click', e => { const b = e.target.closest('butto
 $('openSet').onclick = openSettings;
 $('openSet2').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').close();
+// 설정 창이 열린 채 설정 단추(⚙) 자리를 다시 누르면 닫기 — 창은 화면을 덮는 모달이라 단추 대신 어두운 배경이 눌림
+$('settings').addEventListener('click', e => {
+  const dlg = $('settings'); if (e.target !== dlg) return;
+  const r = dlg.getBoundingClientRect(), x = e.clientX, y = e.clientY;
+  if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return;   // 창 안(여백)
+  for (const id of ['openSet', 'openSet2']) {
+    const b = $(id); if (!b || !b.offsetParent) continue;
+    const q = b.getBoundingClientRect();
+    if (x >= q.left - 8 && x <= q.right + 8 && y >= q.top - 8 && y <= q.bottom + 8) { dlg.close(); return; }
+  }
+});
 $('autoCal').onchange = e => { ls.set('autoCal', e.target.checked); renderCalStat(); if (e.target.checked) calRun(); };
 $('gConnect').onclick = () => connect(false);
 $('gSync').onclick = async () => { await flush(); await syncAll(); openSettings(); };
