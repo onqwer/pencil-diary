@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.23.1';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2429,7 +2429,8 @@ const palO = () => palDock() === 'top' ? 'h' : palDock() ? 'v' : palSt.o;   // �
 function palApply() {
   const d = palDock(), o = palO();
   pal.classList.toggle('h', o === 'h'); pal.classList.toggle('v', o === 'v'); pal.classList.toggle('folded', !!palSt.f);
-  padEl.classList.toggle('docked', !!d); DOCKS.forEach(k => padEl.classList.toggle('dock-' + k, d === k));
+  pal.classList.toggle('dtop', d === 'top'); padEl.classList.toggle('dock-left', d === 'left'); padEl.classList.toggle('dock-right', d === 'right');
+  palTopSpace();
   $('pDock').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.d === (d || 'float')));
   $('pOrient').hidden = !!d;
   pal.style.setProperty('--ps', palSt.s);
@@ -2452,6 +2453,9 @@ function palPlace() {
   pal.style.left = palSt.x + 'px'; pal.style.top = palSt.y + 'px';
 }
 const palSave = () => ls.set('palette', palSt);
+/* 위에 붙인 막대 높이만큼 노트 화면을 내림 (막대 높이가 바뀌면 따라서) */
+function palTopSpace() { $('note').style.paddingTop = palDock() === 'top' ? Math.ceil(pal.getBoundingClientRect().height) + 'px' : ''; }
+new ResizeObserver(() => palTopSpace()).observe(pal);
 /* 작은 팝업: 색(세로일 때) · 도장 · 도구 상자 설정 */
 function flyOpen(name) {
   flyPanel = name;
@@ -2489,6 +2493,7 @@ const dockZone = e => e.clientY < EDGE ? 'top' : e.clientX < EDGE ? 'left' : e.c
 function showDockHint(z) {
   if (!z) { dockHint.style.display = 'none'; return; }
   const p = padEl.getBoundingClientRect(), top = Math.max(4, p.top), S = 56;
+  if (z === 'top') { Object.assign(dockHint.style, {display: 'block', left: '0px', top: '0px', width: window.innerWidth + 'px', height: S + 'px'}); return; }
   Object.assign(dockHint.style, {display: 'block',
     left: (z === 'right' ? p.right - S : p.left) + 'px', top: top + 'px',
     width: (z === 'top' ? p.width : S) + 'px', height: (z === 'top' ? S : window.innerHeight - top - 4) + 'px'});
