@@ -167,7 +167,7 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap}
 .palette button{min-height:34px;min-width:34px;padding:0;border-radius:8px;border:0;background:none;display:grid;place-items:center}
 .palette button.on{background:var(--ink);color:var(--bg)}
 .prow{display:flex;align-items:center;gap:2px}
-.palette.h{max-width:calc((100vw - 8px) / var(--ps,1))}
+.palette.h{width:max-content;max-width:calc((100vw - 8px) / var(--ps,1))}   /* 자리 때문에 찌그러지지 않고 제 폭을 지킴 → palPlace가 화면 안으로 밀어 넣음 */
 .palette.h .prow,.palette.h .pens{flex-wrap:wrap}   /* 폰처럼 좁으면 도구 상자가 줄을 바꿔 화면 안에 들어감 */
 .palette.h .r2{margin-top:2px}
 .grip{display:grid;grid-template-columns:repeat(2,3px);gap:3px;padding:8px 5px;cursor:grab;touch-action:none;border-radius:6px}
