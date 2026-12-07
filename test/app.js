@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.4-test.6';
+const APP_VERSION = '1.23.4-test.7';
 // [테스트 버전] 실제 데이터와 분리된 /test/ 앱. 구글캘린더는 읽기만 하고, 마인드맵 연동(연결 파일)을 시험함
 const TEST = true;
 const CFG = window.DIARY_CONFIG || {};
@@ -2330,7 +2330,7 @@ function linkDayHtml(k) {
     if (x.e === k) rows.push([0, '⚑ 오늘 마감', x, 'due']);
     else if (x.s === k) rows.push([1, x.t ? '▷ ' + x.t : '▷ 예정', x, 'plan']);
     else if (k === today && x.e && x.e < k && !x.done) rows.push([-1, '지난 마감 ' + md2(x.e), x, 'late']);
-    if (x.e && x.e > k && x.e <= ahead && !x.done && x.s !== k) rows.push([2, `D-${Math.round((parse(x.e) - parse(k)) / 864e5)} ⚑ ${md2(x.e)}`, x, 'soon']);
+    if (x.e && x.e > k && x.e <= ahead && !x.done) rows.push([2, `D-${Math.round((parse(x.e) - parse(k)) / 864e5)} ⚑ ${md2(x.e)}`, x, 'soon']);
   }
   rows.sort((a, b) => a[0] - b[0] || (a[2].e || a[2].s || '').localeCompare(b[2].e || b[2].s || ''));
   return rows.map(([, lab, x, c]) => `<li class="lkrow ${c}${x.done ? ' done' : ''}"><span class="t">${esc(lab)}</span><button class="s lkgo" data-map="${esc(x.map)}" data-node="${esc(x.node || '')}" title="마인드맵에서 열기">${x.done ? '✓ ' : ''}${esc(x.path)}</button></li>`).join('');

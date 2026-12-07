@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.23.7';
+const APP_VERSION = '1.23.8';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -128,7 +128,7 @@ async function listRemote() {
   do {
     const q = new URLSearchParams({spaces: 'appDataFolder', fields: 'nextPageToken,files(id,name,appProperties)', pageSize: '1000', ...(pt ? {pageToken: pt} : {})});
     const r = await api(DRIVE + '?' + q);
-    for (const f of r.files || []) if (/^note-(\d{4}-\d{2}-\d{2}|w\d{4}-\d{2}-\d{2}|[mh]\d{4}-\d{2}|todo)\.json$|^(roadmap|routines)\.json$/.test(f.name)) {
+    for (const f of r.files || []) if (/^note-(\d{4}-\d{2}-\d{2}|w\d{4}-\d{2}-\d{2}|[mh]\d{4}-\d{2}|todo)\.json$|^(roadmap|routines)\.json$|^link-(dates|events)\.json$/.test(f.name)) {
       const v = {id: f.id, u: +(f.appProperties?.u || 0)}, old = out.get(f.name);
       if (!old || v.u > old.u) out.set(f.name, v);   // 같은 이름이 여럿이면(예전 버전이 routines.json을 고칠 때마다 새로 만듦) 가장 최근 것
     }
@@ -167,7 +167,7 @@ async function syncAll0() {
         if (now && now.u === n.u) await idb.put('notes', {...now, synced: true, fid: id});
       }
     }
-    await syncRoad(remote); await syncRoutines(remote);
+    await syncRoad(remote); await syncRoutines(remote); await syncLinks(remote).catch(() => {});
     for (const [name, r] of remote) {
       if (!name.startsWith('note-')) continue;
       const d = name.slice(5, -5), l = lmap.get(d);
@@ -216,7 +216,7 @@ let evReq = 0;
 let evBandSig = '';
 function redrawEvBands() {
   if (!cur || kindOf(cur) !== 'day') return;
-  const sig = cur + JSON.stringify((byDay[cur] || []).filter(e => !e.allDay).map(e => [e.sm, e.em, e.title]));
+  const sig = cur + JSON.stringify((byDay[cur] || []).filter(e => !e.allDay).concat(linkBands(cur)).map(e => [e.sm, e.em, e.title]));
   if (sig === evBandSig) return; evBandSig = sig;
   papers.forEach((p, i) => { if (ptype(p) === 'daily') redrawPage(i); });
 }
@@ -317,6 +317,7 @@ function renderCal() {
     const k = ymd(d), evs = byDay[k] || [], inMonth = d.getMonth() === view.getMonth(), ix = inMonth ? index[k] : null;
     const hn = holOf(k), cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 || hn ? 'sun' : d.getDay() === 6 ? 'sat' : '', hn ? 'hol' : '', k === t ? 'today' : ''].join(' ');
     h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${hn && inMonth ? `<small class="hn">${esc(hn)}</small>` : ''}${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너" aria-label="${isoWeekNum(d)}주차 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix && (ix.i || ix.p) ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>` + (ix?.s ? sumHtml(ix.s) : '')
+      + linkOn(k).slice(0, 2).map(x => `<div class="ev lkev${x.done ? ' done' : ''}" title="마인드맵 · ${esc(x.path)}">${x.e === k ? '⚑' : '▷'} ${esc(x.path.split(' › ').pop())}</div>`).join('')
       + evs.slice(0, 3).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')
       + (evs.length > 3 ? `<div class="more">+${evs.length - 3}개</div>` : '')
       + (ix && ix.p ? `<div class="prev">${esc(ix.p)}</div>` : '') + '</div>';
@@ -422,11 +423,11 @@ window.addEventListener('hashchange', route);
 /* 이날 일정 */
 function renderDayEv() {
   const evs = byDay[cur] || [], on = wasConnected();
-  $('dayEv').innerHTML = !on ? '<li class="empty">구글을 연결하면 일정이 보입니다 (설정)</li>'
+  $('dayEv').innerHTML = linkDayHtml(cur) + (!on ?'<li class="empty">구글을 연결하면 일정이 보입니다 (설정)</li>'
     : evs.length ? evs.map((e, i) => { const linked = e.desc.includes(TAG_A);
         const act = e.auto ? '<span class="t">자동</span>' : `<button class="lk${linked ? ' done' : ''}" data-link="${i}" title="이 일정 설명에 다이어리 링크와 글 메모 넣기">${linked ? '링크 갱신' : '링크 넣기'}</button><button data-id="${esc(e.id)}" aria-label="일정 삭제" title="삭제">×</button>`;
         return `<li><span class="t">${esc(e.time)}</span><span class="s">${esc(e.title)}</span>${act}</li>`; }).join('')
-    : '<li class="empty">일정 없음</li>';
+    : '<li class="empty">일정 없음</li>');
   $('addForm').hidden = !on;
   renderCalStat();
 }
@@ -1794,18 +1795,19 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     }
     if (ctlSink) tgSink = {x0: 500, x1: hx, y0: y, rh, rows, h0: 6};
     // 구글 캘린더 시간 일정을 반투명 띠로 (겹치면 가로로 나눔, 최대 3열)
-    const evs = d && kindOf(d) === 'day' ? (byDay[d] || []).filter(e => !e.allDay && e.em > 360 && e.sm < 1440).sort((a, b) => a.sm - b.sm || b.em - a.em) : [];
+    const evs = d && kindOf(d) === 'day' ? (byDay[d] || []).filter(e => !e.allDay && e.em > 360 && e.sm < 1440).concat(linkBands(d)).sort((a, b) => a.sm - b.sm || b.em - a.em) : [];
     const lanes = [], laneOf = new Map();
     for (const e of evs) { let l = lanes.findIndex(end => end <= e.sm); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = e.em; laneOf.set(e, l); }
     const nl = Math.min(3, lanes.length || 1), lw2 = (960 - hx - 4) / nl;
     for (const e of evs) {
       const l = laneOf.get(e); if (l >= 3) continue;
       const t0 = y + (Math.max(e.sm, 360) - 360) / 60 * rh, t1 = y + (Math.min(e.em, 1440) - 360) / 60 * rh, x = hx + 2 + l * lw2, h2 = Math.max(t1 - t0 - 2, 16);
-      rbox(x, t0 + 1, lw2 - 3, h2, 5, acc(dark ? .5 : .45), acc(dark ? .2 : .12), lw);
-      rbox(x, t0 + 1, 4, h2, [5, 0, 0, 5], null, acc(.85));
+      const vio = a => `rgba(112,72,232,${a})`, ec = e.mm ? vio : acc;   // 마인드맵 주제 띠는 보라
+      rbox(x, t0 + 1, lw2 - 3, h2, 5, ec(dark ? .5 : .45), ec(dark ? .2 : .12), lw);
+      rbox(x, t0 + 1, 4, h2, [5, 0, 0, 5], null, ec(.85));
       const maxCh = Math.max(4, Math.floor((lw2 - 16) / 11)), tt = e.title.length > maxCh ? e.title.slice(0, maxCh - 1) + '…' : e.title;
-      text(tt, x + 10, t0 + 15, 11, {bold: true, color: accent, alpha: .95});
-      if (h2 > 30) text(e.time, x + 10, t0 + 29, 9, {color: accent, alpha: .7});
+      text(tt, x + 10, t0 + 15, 11, {bold: true, color: e.mm ? '#5b3fc4' : accent, alpha: .95});
+      if (h2 > 30) text(e.time, x + 10, t0 + 29, 9, {color: e.mm ? '#5b3fc4' : accent, alpha: .7});
     }
     vl(hx, y, 1360, lw, soft);
     for (let c = 1; c < 6; c++) vl(hx + c * cw, y, 1360, lw, c === 3 ? soft : acc(.08), c === 3 ? null : [2, 3]);
@@ -2305,6 +2307,79 @@ $('rtAdd').onclick = async () => {
   renderRoutines(); msg(`'${title}' 추가 · ${rtDesc(r)}`);
   if (cur && kindOf(cur) === 'day' && ready && await applyRoutines(cur, true)) { papers.forEach((p, i) => { if (ptype(p) === 'daily') redrawPage(i); }); changed(); }   // 열린 오늘 데일리에도 바로
 };
+/* ================= 마인드맵 연동 =================
+   - 마인드맵이 드라이브 앱 폴더에 쓴 link-dates.json(날짜 단 주제 목록)을 읽어 달력·그날 일정·로드맵에 표시 (읽기만)
+   - 다이어리는 구글캘린더 일정(오늘 -7일 ~ +62일)을 link-events.json 에 써 둠 → 마인드맵 '다이어리 일정 불러오기'가 읽음
+     (마인드맵은 캘린더 권한이 없으므로 다이어리를 거쳐서 봄) */
+const MM_URL = location.hostname.endsWith('github.io') ? '/mindmap/' : 'http://localhost:8766/';
+const LINK_DATES = 'link-dates.json', LINK_EVENTS = 'link-events.json';
+var linkCache = null;   // var·함수 선언: 이 줄보다 먼저 실행되는 달력 그리기에서도 부를 수 있게
+async function linkData() { if (!linkCache) linkCache = (await idb.get('kv', 'linkDates').catch(() => null)) || {items: [], u: 0}; return linkCache; }
+function linkItems() { return (linkCache?.items || []).filter(x => x && typeof x.path === 'string' && typeof x.map === 'string'); }
+function linkOn(k) { return linkItems().filter(x => x.s === k || x.e === k); }
+function openMindmap(map, node) { window.open(MM_URL + (node ? '?n=' + encodeURIComponent(node) : '') + '#m-' + encodeURIComponent(map), '_blank', 'noopener'); }
+var LINK_AHEAD = 3;   // [아이디어 1] 그날부터 며칠 뒤 마감까지 미리 보여 줄지
+function linkDayHtml(k) {
+  if (!k || kindOf(k) !== 'day') return '';
+  const today = ymd(new Date()), rows = [], ahead = addDays(k, LINK_AHEAD || 3), md2 = s => (+s.slice(5, 7)) + '/' + (+s.slice(8));
+  for (const x of linkItems()) {
+    if (x.e === k) rows.push([0, '⚑ 오늘 마감', x, 'due']);
+    else if (x.s === k) rows.push([1, x.t ? '▷ ' + x.t : '▷ 예정', x, 'plan']);
+    else if (k === today && x.e && x.e < k && !x.done) rows.push([-1, '지난 마감 ' + md2(x.e), x, 'late']);
+    if (x.e && x.e > k && x.e <= ahead && !x.done) rows.push([2, `D-${Math.round((parse(x.e) - parse(k)) / 864e5)} ⚑ ${md2(x.e)}`, x, 'soon']);
+  }
+  rows.sort((a, b) => a[0] - b[0] || (a[2].e || a[2].s || '').localeCompare(b[2].e || b[2].s || ''));
+  return rows.map(([, lab, x, c]) => `<li class="lkrow ${c}${x.done ? ' done' : ''}"><span class="t">${esc(lab)}</span><button class="s lkgo" data-map="${esc(x.map)}" data-node="${esc(x.node || '')}" title="마인드맵에서 열기">${x.done ? '✓ ' : ''}${esc(x.path)}</button></li>`).join('');
+}
+// [아이디어 2] 데일리 타임 트래커에 그릴 마인드맵 주제 띠: 그날 예정이고 시각(t)이 있는 주제, 길이 1시간
+function linkBands(d) {
+  return linkItems().filter(x => x.s === d && /^\d{2}:\d{2}$/.test(x.t || '')).map(x => {
+    const sm = +x.t.slice(0, 2) * 60 + +x.t.slice(3);
+    return {mm: true, title: '◆ ' + x.path.split(' › ').pop(), time: x.t + ' · 마인드맵', sm, em: sm + 60};
+  });
+}
+$('dayEv').addEventListener('click', e => { const b = e.target.closest('.lkgo'); if (b) { e.stopPropagation(); openMindmap(b.dataset.map, b.dataset.node); } }, true);
+// 로드맵: 마인드맵의 '중심 주제 › 첫 단계 가지'마다 막대 하나 (기간 = 그 가지 아래 날짜들의 처음~끝, 진행률 = 완료 비율)
+function linkRoadItems() {
+  const g = new Map();
+  for (const x of linkItems()) {
+    const segs = x.path.split(' › '), key = x.map + '|' + (segs[1] || segs[0]);
+    const a = x.s || x.e, b = x.e || x.s; if (!a) continue;
+    const o = g.get(key) || {id: 'lk:' + key, map: x.map, title: segs.slice(0, 2).join(' › '), start: a, end: b, color: '#7048e8', n: 0, done: 0, note: ''};
+    if (a < o.start) o.start = a; if (b > o.end) o.end = b; o.n++; if (x.done) o.done++;
+    g.set(key, o);
+  }
+  return [...g.values()].map(o => ({...o, prog: Math.round(o.done / o.n * 100)}));
+}
+async function syncLinks(remote) {
+  const r = remote.get(LINK_DATES), l = await linkData();
+  if (r && r.u > (l.u || 0)) {
+    const c = await api(`${DRIVE}/${r.id}?alt=media`), data = typeof c === 'string' ? JSON.parse(c) : c;
+    linkCache = {items: Array.isArray(data.items) ? data.items : [], u: r.u};
+    await idb.put('kv', linkCache, 'linkDates');
+    renderCal(); if (cur) { renderDayEv(); redrawEvBands(); } if (viewMode === 'road' && !cur) renderRoad();
+  }
+  if (Date.now() - (ls.get('linkEvAt') || 0) > 30 * 60000) await pushLinkEvents(remote.get(LINK_EVENTS));
+}
+async function pushLinkEvents(r) {
+  const a = new Date(); a.setHours(0, 0, 0, 0); a.setDate(a.getDate() - 7);
+  const b = new Date(a); b.setDate(b.getDate() + 69);
+  let all = [], pt = '';
+  do {
+    const q = new URLSearchParams({singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeMin: a.toISOString(), timeMax: b.toISOString(), ...(pt ? {pageToken: pt} : {})});
+    const x = await api(CAL + '?' + q); all = all.concat(x.items || []); pt = x.nextPageToken || '';
+  } while (pt);
+  const evs = all.filter(e => e.status !== 'cancelled' && !e.extendedProperties?.private?.[AUTO_KEY]).map(e => {
+    const s = e.start || {}, en = e.end || {}, t = e.summary || '(제목 없음)', link = e.htmlLink || '';
+    if (s.date) { const last = en.date ? addDays(en.date, -1) : s.date; return {id: e.id, t, s: s.date, e: last > s.date ? last : '', tm: '', link}; }
+    const st = new Date(s.dateTime); return {id: e.id, t, s: ymd(st), e: '', tm: `${pad(st.getHours())}:${pad(st.getMinutes())}`, link};
+  });
+  const u = Date.now();
+  await uploadJson(LINK_EVENTS, {v: 1, u, from: ymd(a), to: ymd(b), events: evs}, u, r?.id);
+  ls.set('linkEvAt', u);
+}
+linkData().then(() => { renderCal(); if (cur) renderDayEv(); });
+
 let roadCache = null;
 async function roadData() { if (!roadCache) roadCache = (await idb.get('kv', 'roadmap').catch(() => null)) || {items: [], u: 0}; return roadCache; }
 async function roadItems() { return (await roadData()).items || []; }
@@ -2316,7 +2391,8 @@ async function renderRoad() {
   
   const y0 = new Date(roadYear, 0, 1), y1 = new Date(roadYear + 1, 0, 1), span = y1 - y0;
   const pos = s => Math.min(1, Math.max(0, (parse(s) - y0) / span));
-  const items = (await roadItems()).filter(it => it.start < `${roadYear + 1}-01-01` && it.end >= `${roadYear}-01-01`).sort((a, b) => a.start.localeCompare(b.start));
+  await linkData();
+  const items = (await roadItems()).concat(linkRoadItems()).filter(it => it.start < `${roadYear + 1}-01-01` && it.end >= `${roadYear}-01-01`).sort((a, b) => a.start.localeCompare(b.start));
   if (viewMode !== 'road') return;   // 기다리는 사이 다른 보기로 바뀌었으면 제목을 덮어쓰지 않음
   const t = new Date(), thisYear = t.getFullYear() === roadYear, tp = thisYear ? (t - y0) / span : -1;
   const done = items.filter(it => +it.prog >= 100).length;
@@ -2324,14 +2400,14 @@ async function renderRoad() {
   const md = s => `${+s.slice(5, 7)}.${+s.slice(8, 10)}`;
   const quarters = [1, 2, 3, 4].map(q => `<span>Q${q}</span>`).join('');
   const months = Array.from({length: 12}, (_, i) => `<span${thisYear && i === t.getMonth() ? ' class="on"' : ''}>${MONTHS_EN[i].slice(0, 3)}</span>`).join('');
-  $('roadGrid').innerHTML = `<div class="rtitles"><div class="rh"><span>항목</span></div>${items.map(it => `<button class="rt" data-id="${esc(it.id)}" style="--c:${esc(it.color)}"><i></i><span><b>${esc(it.title)}</b><small>${it.start === it.end ? '◆ ' + md(it.start) : md(it.start) + ' – ' + md(it.end)}</small></span></button>`).join('')}</div>
+  $('roadGrid').innerHTML = `<div class="rtitles"><div class="rh"><span>항목</span></div>${items.map(it => `<button class="rt${it.map ? ' lk' : ''}" data-id="${esc(it.id)}"${it.map ? ` data-map="${esc(it.map)}" title="마인드맵에서 온 항목 (누르면 마인드맵 열기)"` : ''} style="--c:${esc(it.color)}"><i></i><span><b>${it.map ? '🧠 ' : ''}${esc(it.title)}</b><small>${it.start === it.end ? '◆ ' + md(it.start) : md(it.start) + ' – ' + md(it.end)}</small></span></button>`).join('')}</div>
     <div class="rtracks">${thisYear ? `<div class="rcur" style="left:${(t.getMonth() / 12 * 100).toFixed(3)}%"></div>` : ''}<div class="rh"><div class="rq">${quarters}</div><div class="rmonths">${months}</div></div>
     ${items.map(it => { const a = pos(it.start), b = Math.max(pos(addDays(it.end, 1)), a + 0.004), ms = it.start === it.end, p = Math.min(100, +it.prog || 0);
-      return `<div class="rtrack"><button class="rbar${ms ? ' ms' : ''}${p >= 100 ? ' done' : ''}" data-id="${esc(it.id)}" style="left:${(a * 100).toFixed(2)}%;width:${((b - a) * 100).toFixed(2)}%;--c:${esc(it.color)}" title="${esc(it.title)} ${esc(it.start)} ~ ${esc(it.end)} · ${p}%" aria-label="${esc(it.title)} ${p}%"><i style="width:${p}%"></i><span>${ms ? '' : (b - a > 0.09 ? esc(it.title) + ' · ' : '') + p + '%'}</span></button></div>`; }).join('')}
+      return `<div class="rtrack"><button class="rbar${ms ? ' ms' : ''}${p >= 100 ? ' done' : ''}${it.map ? ' lk' : ''}" data-id="${esc(it.id)}"${it.map ? ` data-map="${esc(it.map)}"` : ''} style="left:${(a * 100).toFixed(2)}%;width:${((b - a) * 100).toFixed(2)}%;--c:${esc(it.color)}" title="${esc(it.title)} ${esc(it.start)} ~ ${esc(it.end)} · ${p}%" aria-label="${esc(it.title)} ${p}%"><i style="width:${p}%"></i><span>${ms ? '' : (b - a > 0.09 ? esc(it.title) + ' · ' : '') + p + '%'}</span></button></div>`; }).join('')}
     ${tp >= 0 ? `<div class="rtoday" style="left:${(tp * 100).toFixed(2)}%"><b>오늘</b></div>` : ''}</div>`;
   $('roadEmpty').hidden = items.length > 0;
 }
-$('roadGrid').addEventListener('click', async e => { const b = e.target.closest('[data-id]'); if (!b) return; const it = (await roadItems()).find(x => x.id === b.dataset.id); if (it) editRoad(it); });
+$('roadGrid').addEventListener('click', async e => { const b = e.target.closest('[data-id]'); if (!b) return; if (b.dataset.map) { openMindmap(b.dataset.map); return; } const it = (await roadItems()).find(x => x.id === b.dataset.id); if (it) editRoad(it); });
 $('roadAdd').onclick = () => { const t = ymd(new Date()); editRoad(null, roadYear === new Date().getFullYear() ? t : `${roadYear}-01-01`); };
 let roadEditing = null;
 function editRoad(it, start) {

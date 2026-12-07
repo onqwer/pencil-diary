@@ -559,6 +559,16 @@ body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--pa
 .fonts button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
 .fonts button{min-width:0}.fonts b{font-size:15px}.fonts span{font-size:13px;color:var(--mut);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려져 x높이를 다른 글꼴에 맞춤 */
+/* ===== 마인드맵 연동 ===== */
+.ev.lkev{background:#efeafd;color:#5b3fc4;border-left-color:#7048e8}
+.ev.lkev.done{text-decoration:line-through;opacity:.6}
+#dayEv li.lkrow .t{color:#5b3fc4;font-weight:600;white-space:nowrap}
+#dayEv li.lkrow.due .t,#dayEv li.lkrow.late .t{color:#d6336c}
+#dayEv li.lkrow.soon .t{color:#e8590c}
+#dayEv li.lkrow .lkgo{all:unset;cursor:pointer;color:#5b3fc4;background:#efeafd;border-radius:6px;padding:2px 8px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+#dayEv li.lkrow.done .lkgo{text-decoration:line-through;opacity:.6}
+.rt.lk b{color:#5b3fc4}
+.rbar.lk{outline:1.5px dashed #7048e8;outline-offset:-1.5px}
 /* ===== 설정 창 정리 (마인드맵 메뉴처럼 묶음·아이콘·스위치) ===== */
 #settings{padding:0;width:min(540px,calc(100vw - 24px));max-height:min(90vh,900px);overflow:auto;overscroll-behavior:contain}
 #settings .sethead{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;padding:14px 16px 12px;background:var(--paper);border-bottom:1px solid var(--line)}
