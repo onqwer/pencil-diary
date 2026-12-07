@@ -555,6 +555,32 @@ body[data-cal=modern] .rbar i{background:color-mix(in srgb,var(--c) 55%,var(--pa
 .fonts button.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-m)}
 .fonts button{min-width:0}.fonts b{font-size:15px}.fonts span{font-size:13px;color:var(--mut);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려져 x높이를 다른 글꼴에 맞춤 */
+/* ===== 설정 창 정리 (마인드맵 메뉴처럼 묶음·아이콘·스위치) ===== */
+#settings{padding:0;width:min(540px,calc(100vw - 24px));max-height:min(90vh,900px);overflow:auto;overscroll-behavior:contain}
+#settings .sethead{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;padding:14px 16px 12px;background:var(--paper);border-bottom:1px solid var(--line)}
+#settings .sethead h2{margin:0;flex:1;font-size:20px}
+#settings .setx{width:36px;height:36px;min-height:36px;border-radius:50%;padding:0;font-size:15px}
+#settings .sgrp{border-top:0;border-bottom:1px solid var(--line);padding:12px 16px 14px;display:flex;flex-direction:column;gap:6px}
+#settings .sgrp:last-child{border-bottom:0}
+#settings .sgrp h5{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.03em}
+#settings .sgrp h5 svg{width:15px;height:15px}
+#settings svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#settings .srow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 8px;border:0;border-radius:10px;background:none;font:inherit;color:inherit;min-height:46px;cursor:pointer}
+#settings button.srow:hover,#settings label.srow:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+#settings .srow.nohov{cursor:default;padding-bottom:2px}
+#settings .srow>i{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc)}
+#settings .srow>i svg{width:18px;height:18px}
+#settings .srow>span{flex:1;min-width:0;display:flex;flex-direction:column;font-size:15px;font-weight:600}
+#settings .srow small{font-size:12px;font-weight:400;color:var(--mut);margin-top:2px;line-height:1.4}
+#settings .srow .go{color:var(--mut);font-size:20px;font-weight:400}
+#settings .slab{font-size:14px;font-weight:600;margin:4px 0 0}
+#settings .slab small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
+#settings .sdesc{font-size:12.5px;margin:0}
+#settings .srow.sw input[type=checkbox],#settings .srow.sw .tg{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;border-radius:13px;background:#ced4da;position:relative;margin:0;transition:background .2s;display:block}
+#settings .srow.sw input[type=checkbox]::after,#settings .srow.sw .tg::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003;transition:transform .2s}
+#settings .srow.sw input[type=checkbox]:checked,#settings .srow.sw.on .tg{background:var(--acc)}
+#settings .srow.sw input[type=checkbox]:checked::after,#settings .srow.sw.on .tg::after{transform:translateX(18px)}
+#settings #palmPick{margin-left:50px}
 </style>
 </head>
 <body>
@@ -675,37 +701,27 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
 </div>
 
 <dialog id="settings">
-  <h2>설정</h2>
-  <section>
-    <strong>달력 디자인</strong>
-    <p>월·주·로드맵 화면의 모양과 포인트 색을 고릅니다. 플래너 양식의 포인트 색도 함께 바뀝니다.</p>
+  <div class="sethead"><h2>설정</h2><button id="closeSet" class="setx" aria-label="닫기" title="닫기">✕</button></div>
+  <section class="sgrp"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5S14 15 15.5 15H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></svg>디자인</h5>
+    <div class="slab">달력 디자인<small>월·주·로드맵 화면 모양과 포인트 색 (플래너 포인트 색도 함께)</small></div>
     <div class="cstyles" id="calStyles" role="radiogroup" aria-label="달력 디자인"></div>
     <div class="row cacc" id="calAccents" role="radiogroup" aria-label="포인트 색"></div>
-  </section>
-  <section>
-    <strong>글꼴</strong>
-    <p>달력·메뉴와 플래너 서식 글씨에 함께 적용됩니다.</p>
+    <div class="slab">글꼴<small>달력·메뉴와 플래너 서식 글씨</small></div>
     <div class="fonts" id="fontPick" role="radiogroup" aria-label="글꼴"></div>
   </section>
-  <section>
-    <strong>구글 계정 (캘린더 · 드라이브 백업)</strong>
-    <p id="gInfo">연결하면 구글캘린더 일정을 보고 추가할 수 있고, 필기가 내 구글드라이브의 앱 전용 공간에 백업됩니다.</p>
-    <div class="row"><button id="gConnect">구글 연결</button><button id="gSync">지금 동기화</button><button id="gOff">연결 해제</button></div>
-    <label class="chk"><input type="checkbox" id="autoCal" checked> 메모·필기를 쓰면 구글캘린더에 '다이어리' 종일 일정으로 자동 등록 (필기는 이미지로 첨부)</label>
-    <p id="scopeInfo"></p>
-  </section>
-  <section>
-    <strong>필기</strong>
-    <p>떨림 보정, 모서리 살리기, 압력 감도, 최소 굵기를 조절하고 시험 패드에 써 볼 수 있습니다. 새 노트와 새 쪽은 마지막으로 고른 종이 양식과 색을 그대로 씁니다.</p>
-    <div class="row"><button id="inkSet">필기 설정</button><button id="diagBtn">입력 진단 켜기</button></div>
-    <p style="margin:10px 0 4px"><b>손바닥 무시 감도</b></p>
+  <section class="sgrp"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5z"/></svg>펜슬·필기</h5>
+    <button id="inkSet" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5z"/></svg></i><span>필기 설정<small>떨림 보정·모서리 살리기·압력 감도·최소 굵기, 시험 패드</small></span><b class="go">›</b></button>
+    <div class="srow nohov"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V11M16 11V8a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.5L7 13"/></svg></i><span>손바닥 무시 감도<small class="msg" id="palmInfo"></small></span></div>
     <div class="seg" id="palmPick" role="group" aria-label="손바닥 무시 감도"><button data-pl="low">약하게</button><button data-pl="mid">보통</button><button data-pl="high">강하게</button></div>
-    <p class="msg" id="palmInfo"></p>
-    <p class="msg">입력 진단: 화면 왼쪽 아래에 터치·펜 처리 기록이 나옵니다. 멈출 때 화면을 캡처해 보내 주세요.</p>
   </section>
-  <section>
-    <strong>반복 할 일</strong>
-    <p>정해 둔 날의 데일리를 처음 열 때 할 일 빈 줄에 자동으로 들어갑니다 (오늘과 이후 날짜만).</p>
+  <section class="sgrp"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>구글 계정</h5>
+    <p id="gInfo" class="sdesc">연결하면 구글캘린더 일정을 보고 추가할 수 있고, 필기가 내 구글드라이브의 앱 전용 공간에 백업됩니다.</p>
+    <div class="row"><button id="gConnect">구글 연결</button><button id="gSync">지금 동기화</button><button id="gOff">연결 해제</button></div>
+    <label class="srow sw"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></i><span>캘린더에 자동 등록<small>메모·필기를 쓰면 '다이어리' 종일 일정으로 (필기는 이미지로 첨부)</small></span><input type="checkbox" id="autoCal" checked></label>
+    <p id="scopeInfo" class="sdesc"></p>
+  </section>
+  <section class="sgrp"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>반복 할 일</h5>
+    <p class="sdesc">정해 둔 날의 데일리를 처음 열 때 할 일 빈 줄에 자동으로 들어갑니다 (오늘과 이후 날짜만).</p>
     <ul class="rtlist" id="rtList"></ul>
     <div class="rtform">
       <input type="text" id="rtTitle" placeholder="예: 운동 30분" maxlength="40">
@@ -716,15 +732,15 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
     </div>
     <p class="msg" id="rtMsg"></p>
   </section>
-  <section>
-    <strong>백업 파일</strong>
-    <p>모든 노트를 파일 하나로 내보내거나, 내보낸 파일을 다시 가져옵니다. 같은 날짜는 더 최근에 고친 쪽이 남습니다.</p>
-    <div class="row"><button id="exportBtn">내보내기</button><button id="importBtn">가져오기</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+  <section class="sgrp"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg>저장·백업</h5>
+    <button id="exportBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></i><span>백업 파일 내보내기<small>모든 노트를 파일 하나로</small></span></button>
+    <button id="importBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 14v5h14v-5"/></svg></i><span>백업 파일 가져오기<small>같은 날짜는 더 최근에 고친 쪽이 남습니다</small></span></button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
     <p class="msg" id="fileMsg"></p>
   </section>
-  <section>
-    <p id="verInfo" style="white-space:pre-line;font-size:12px"></p>
-    <div class="row"><button id="closeSet">닫기</button></div>
+  <section class="sgrp"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>도움말·진단</h5>
+    <button id="diagBtn" class="srow sw" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></i><span>입력 진단<small>화면 왼쪽 아래에 터치·펜 처리 기록. 멈출 때 캡처해서 보내 주세요</small></span><em class="tg" aria-hidden="true"></em></button>
+    <p id="verInfo" class="sdesc" style="white-space:pre-line;font-size:12px"></p>
   </section>
 </dialog>
 
