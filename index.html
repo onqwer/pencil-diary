@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Nanum+Pen+Script&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Nanum+Myeongjo:wght@400;700&family=Gowun+Dodum&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: 조용한 개인 노트, 종이 위에 쓰는 느낌
@@ -20,7 +21,7 @@
    PICTURE: 달력 격자 자체, 날짜를 누르면 줄 노트에 펜슬로 씀
    COLOUR and TYPE: 흰 종이 + 짙은 잉크, 파란 잉크 하나, 일정은 연한 파랑 띠 / 손글씨체 제목 + Plex Sans KR
    LAYOUT: 달력 전체 화면, 노트는 왼쪽 일정·메모 칸 + 오른쪽 큰 필기 종이, 좁으면 쌓기 */
-:root{color-scheme:light dark;--uf:"IBM Plex Sans KR";--tf:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",var(--uf);--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mut:light-dark(#6c717a,#9aa0a8);--line:light-dark(#e3e6ea,#2b3036);--rule:light-dark(#dfe7f3,#24303d);--blue:light-dark(#2347d6,#7d98ff);--ev:light-dark(#e6ecff,#1f2a4d);--evi:light-dark(#1b2f8a,#c9d5ff);--sun:light-dark(#c8333a,#ff8a8f);--margin:light-dark(#f0b8b8,#5a2e33)}
+:root{color-scheme:light dark;--uf:"Pretendard Variable",Pretendard,"IBM Plex Sans KR";--tf:var(--uf);--bg:light-dark(#ffffff,#121417);--paper:light-dark(#ffffff,#181b1f);--ink:light-dark(#16181c,#eceef1);--mut:light-dark(#6c717a,#9aa0a8);--line:light-dark(#e3e6ea,#2b3036);--rule:light-dark(#dfe7f3,#24303d);--blue:light-dark(#2347d6,#7d98ff);--ev:light-dark(#e6ecff,#1f2a4d);--evi:light-dark(#1b2f8a,#c9d5ff);--sun:light-dark(#c8333a,#ff8a8f);--margin:light-dark(#f0b8b8,#5a2e33)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--uf),system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -621,6 +622,20 @@ body.fpen{font-size-adjust:.5}   /* 손글씨 글꼴은 글자가 작게 그려�
 .sheet{border:0;border-radius:6px;box-shadow:0 1px 2px rgba(60,50,30,.08),0 12px 32px -12px rgba(60,50,30,.22)}
 .palette{border:0;border-radius:24px;background:var(--pill,rgba(255,255,255,.85));box-shadow:0 0 0 .5px rgba(17,20,28,.08),0 4px 16px rgba(17,20,28,.08);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);padding:4px 6px}
 .palette button{border-radius:16px}
+/* ===== v1.25 디자인 1단계: 기준값·글꼴 (전수조사 D-01·04~07·75) — 강조 코랄 #D9706A =====
+   글꼴 Pretendard · 강조는 --acc 하나(플래너 포인트 색, 기본 코랄) · 시스템 파랑은 토요일 글자에만 · 책상 #EEE8DC + 점 · 다크는 따뜻한 갈색 계열 */
+:root{--bg:light-dark(#ffffff,#1c1a17);--paper:light-dark(#ffffff,#23201c);--ink:light-dark(#2b2622,#efe9e1);--mut:light-dark(#6f675e,#a39a8f);--line:light-dark(#e6dfd3,#35302a);--sun:light-dark(#c8473f,#f19a94);--desk:light-dark(#eee8dc,#1c1a17);--deskDot:light-dark(#d9d1c3,#2c2823)}
+#note{background:var(--desk) radial-gradient(var(--deskDot) 1.1px,transparent 1.3px) 0 0/22px 22px}
+#note,#cal{--pill:light-dark(rgba(255,253,248,.86),rgba(44,40,35,.84))}
+button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visible{outline-color:var(--acc)}
+.cell.today .n span{background:var(--acc)}
+.size input,.sizebox input{accent-color:var(--acc)}
+.wday.today{border-top-color:var(--acc)}.wday.today .wh span{color:var(--acc)}
+.dockhint{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.ptile.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 7%,transparent)}.ptile.on span{color:var(--acc)}
+.pcol.on{border-color:var(--acc)}
+#note .pnav button.on,#note .pnav button[aria-current]{background:var(--acc);color:#fff}
+.cell.sat:not(.today) .n span,.cell.sat:not(.today) .n{color:light-dark(#3b6fb6,#8db4ea)} /* 토요일은 강조색이 아니라 파랑 (일요일 빨강과 구분) */
 </style>
 </head>
 <body>

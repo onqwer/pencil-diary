@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.24.1';
+const APP_VERSION = '1.25.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -600,6 +600,7 @@ async function syncImages(d, pgs, old, ps, ws = []) {
 /* ================= 필기 ================= */
 const W = 1000, H = 1400;                     // 종이 한 장의 논리 크기
 const ZCAP = 2600;                             // 확대 때 캔버스 가로 픽셀 상한
+const SEL_C = '#d9706a'; // 올가미·선택·영역 지우개 표시색 (잉크 색 COLORS와 별개) — v1.25 코랄
 const COLORS = [null, '#2347d6', '#d63a3a', '#f5d90a', '#1f8a4c'];
 // 획 형식: [색, 펜정보(종류*16+두께), x,y,압력, x,y,압력, ...]
 //  색: 0~4 기본 팔레트, 16 이상은 사용자 색(16 + RGB 정수)   펜정보 0은 예전 획(볼펜 3, 노랑이면 형광펜 5)
@@ -882,7 +883,7 @@ $('pdGroups').addEventListener('click', e => { const b = e.target.closest('[data
 $('pdColors').addEventListener('click', e => { const b = e.target.closest('[data-pcolor]'); if (b && ready) setPaper(paperTarget, paperVal(ptype(papers[paperTarget]), b.dataset.pcolor)); });
 $('pdThemes').addEventListener('click', e => { const b = e.target.closest('[data-ptheme]'); if (!b) return; ptheme = b.dataset.ptheme; ls.set('ptheme', ptheme); applyAccent(); if (cur) sizeSheets(); else refreshView(); renderPaperDlg(); });
 // 양식 글꼴(세리프)이 늦게 받아지면 다시 그림
-document.fonts?.load && Promise.all(['700 40px "Playfair Display"', 'italic 400 30px "Playfair Display"', '700 40px "Nanum Myeongjo"'].map(f => document.fonts.load(f, f.includes('Nanum') ? '가나다' : 'Ab1'))).then(() => { if (cur) sizeSheets(); }).catch(() => {});
+document.fonts?.load && Promise.all(['700 40px "Playfair Display"', 'italic 400 30px "Playfair Display"', '700 40px "Nanum Myeongjo"', '400 20px "Pretendard Variable"', '600 20px "Pretendard Variable"'].map(f => document.fonts.load(f, /Nanum|Pretendard/.test(f) ? '가나다 오늘의 우선순위 할 일 다음 주 기분 날씨 물 메모 감사 일정 0123456789' : 'Ab1'))).then(() => { if (cur) sizeSheets(); }).catch(() => {});
 $('pdAll').onclick = () => { if (!ready) return; const v = papers[paperTarget], vt = ptype(v), vc = pcolor(v);
   papers = papers.map(p => CAL_PLANS.has(ptype(p)) || CAL_PLANS.has(vt) ? paperVal(ptype(p), vc) : v); ls.set('paper', v); buildSheets(); changed(); renderPaperDlg(); };
 $('pdClose').onclick = () => $('paperDlg').close();
@@ -998,7 +999,7 @@ function drawEraserRing(i, x, y) {                              // 부분 지우
   const ctx = liveOf(i); if (!ctx) return; const k = scale * dpr;
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   if (x == null) return;
-  ctx.save(); ctx.strokeStyle = '#2347d6'; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1, k); ctx.setLineDash([4 * k, 3 * k]);
+  ctx.save(); ctx.strokeStyle = SEL_C; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1, k); ctx.setLineDash([4 * k, 3 * k]);
   ctx.beginPath(); ctx.arc(x * k, y * k, eraseR() * k, 0, 7); ctx.stroke(); ctx.restore();
 }
 function drawLive() {                                          // 쓰는 중인 획: 위 겹 캔버스에 매 프레임 통째로 다시 그림
@@ -1348,7 +1349,7 @@ function penUI(full = true) {
   if (stampSel >= 0 && !$('stampBar').hidden) renderStampBar();
   $('pMini').style.background = erasing ? 'repeating-linear-gradient(45deg,#ccc 0 3px,#fff 3px 6px)' : swatchBg(pen.c);
   $('colorBtnDot').style.background = swatchBg(pen.c); $('stampBtn').classList.toggle('on', stampSel >= 0);
-  dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = erasing === 'area' ? '#2347d6' : swatchBg(pen.c);
+  dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = erasing === 'area' ? SEL_C : swatchBg(pen.c);
   ls.set('pen', pen);
 }
 $('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; lassoOn = false; selClear(); flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
@@ -1555,7 +1556,7 @@ function selSet(i, idx) {
 function drawSel() {
   if (!sel) return; const ctx = liveOf(sel.i); if (!ctx) return; const k = scale * dpr, {x0, y0, x1, y1} = sel.b;
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.save(); ctx.strokeStyle = '#2347d6'; ctx.lineWidth = Math.max(1, 1.2 * k); ctx.setLineDash([6 * k, 4 * k]);
+  ctx.save(); ctx.strokeStyle = SEL_C; ctx.lineWidth = Math.max(1, 1.2 * k); ctx.setLineDash([6 * k, 4 * k]);
   ctx.strokeRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
   ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x1 * k, y1 * k, 9 * k, 0, 7); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo((x1 - 4) * k, (y1 + 4) * k); ctx.lineTo((x1 + 4) * k, (y1 - 4) * k); ctx.stroke();
@@ -1564,7 +1565,7 @@ function drawSel() {
 function drawLassoPath() {
   const ctx = liveOf(livePage); if (!ctx || !lassoPath) return; const k = scale * dpr;
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.save(); ctx.strokeStyle = '#2347d6'; ctx.fillStyle = '#2347d610'; ctx.lineWidth = Math.max(1, 1.4 * k); ctx.setLineDash([5 * k, 4 * k]);
+  ctx.save(); ctx.strokeStyle = SEL_C; ctx.fillStyle = SEL_C + '10'; ctx.lineWidth = Math.max(1, 1.4 * k); ctx.setLineDash([5 * k, 4 * k]);
   ctx.beginPath(); lassoPath.forEach(([x, y], n) => n ? ctx.lineTo(x * k, y * k) : ctx.moveTo(x * k, y * k)); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
 }
 // 말풍선 메뉴: 'sel' 선택 메뉴 · 'paste' 붙여넣기 · 'circle' 동그라미 올가미
@@ -1662,15 +1663,15 @@ function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * FS
    - 머리말: 큰 날짜 숫자 + 이탤릭 세리프 월 이름 + 작은 보조 글, 오른쪽 미니 달력, 아래 물결 구분선
    - 칸: 연한 색 띠에 제목을 넣은 둥근 상자, 아주 얇은 선, 작은 글씨는 자간을 넓혀 차분하게
    - 색: 포인트 색 하나(테마)와 그 옅은 색만 */
-const PTHEMES = {navy: ['네이비', '#3d4f73'], sage: ['세이지', '#5c7a63'], mocha: ['모카', '#8a6a55'], rose: ['로즈', '#a35d6c'], ink: ['먹색', '#44464b']};
-let ptheme = PTHEMES[ls.get('ptheme')] ? ls.get('ptheme') : 'navy';
+const PTHEMES = {coral: ['코랄', '#d9706a'], navy: ['네이비', '#3d4f73'], sage: ['세이지', '#5c7a63'], mocha: ['모카', '#8a6a55'], rose: ['로즈', '#a35d6c'], ink: ['먹색', '#44464b']};
+let ptheme = PTHEMES[ls.get('ptheme')] ? ls.get('ptheme') : 'coral'; // v1.25 기본 코랄 (고른 적 있으면 그 색 그대로)
 function applyAccent() {   // 플래너 포인트 색을 달력·주·로드맵 화면에도 씀 (다크는 밝게 섞음)
   const h = PTHEMES[ptheme][1], n = parseInt(h.slice(1), 16), lite = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * .5));
   document.documentElement.style.setProperty('--acc', `light-dark(${h}, rgb(${lite.join(',')}))`);
 }
 applyAccent();
 /* 글꼴: 앱 화면과 플래너 서식 글씨에 함께 적용 (영문 큰 숫자·제목은 Playfair 유지) */
-const FONTS = {plex: ['기본', '"IBM Plex Sans KR"', 1], gowun: ['고운돋움', '"Gowun Dodum"', 1], myeongjo: ['나눔명조', '"Nanum Myeongjo"', 1], batang: ['고운바탕', '"Gowun Batang"', 1], pen: ['나눔펜 손글씨', '"Nanum Pen Script"', 1.3]};
+const FONTS = {plex: ['기본', '"Pretendard Variable", Pretendard', 1], gowun: ['고운돋움', '"Gowun Dodum"', 1], myeongjo: ['나눔명조', '"Nanum Myeongjo"', 1], batang: ['고운바탕', '"Gowun Batang"', 1], pen: ['나눔펜 손글씨', '"Nanum Pen Script"', 1.3]};
 let fontKey = FONTS[ls.get('font')] ? ls.get('font') : 'plex';
 const PF = () => `${FONTS[fontKey][1]}, "IBM Plex Sans KR", system-ui, sans-serif`, FS = () => FONTS[fontKey][2];
 function applyFont(redraw) {

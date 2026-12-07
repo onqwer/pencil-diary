@@ -1,5 +1,5 @@
 // 앱 파일을 저장해 두어 오프라인에서도 열리게 함. 앱을 고치면 VERSION을 올릴 것.
-const VERSION = 'diary-v1.24.1';
+const VERSION = 'diary-v1.25.0';
 const SHELL = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -22,7 +22,7 @@ self.addEventListener('fetch', e => {
     }).catch(() => caches.match(e.request, {ignoreSearch: true}).then(r => r || caches.match('index.html'))));
     return;
   }
-  if (/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) {
+  if (/fonts\.(googleapis|gstatic)\.com$|cdn\.jsdelivr\.net$/.test(u.hostname)) {
     e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
       const cp = r.clone(); caches.open(VERSION).then(c => c.put(e.request, cp)); return r;
     })));
