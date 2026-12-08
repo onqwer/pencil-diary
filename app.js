@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.32.0';
+const APP_VERSION = '1.33.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1671,7 +1671,7 @@ function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * FS
    - 머리말: 큰 날짜 숫자 + 이탤릭 세리프 월 이름 + 작은 보조 글, 오른쪽 미니 달력, 아래 물결 구분선
    - 칸: 연한 색 띠에 제목을 넣은 둥근 상자, 아주 얇은 선, 작은 글씨는 자간을 넓혀 차분하게
    - 색: 포인트 색 하나(테마)와 그 옅은 색만 */
-const PTHEMES = {coral: ['코랄', '#d9706a'], navy: ['네이비', '#3d4f73'], sage: ['세이지', '#5c7a63'], mocha: ['모카', '#8a6a55'], rose: ['로즈', '#a35d6c'], ink: ['먹색', '#44464b']};
+const PTHEMES = {coral: ['코랄', '#d9706a'], navy: ['네이비', '#3d4f73'], sage: ['세이지', '#5c7a63'], mocha: ['모카', '#8a6a55'], rose: ['로즈', '#a35d6c'], ink: ['먹색', '#44464b'], terra: ['테라코타', '#c0623b']};
 let ptheme = PTHEMES[ls.get('ptheme')] ? ls.get('ptheme') : 'coral'; // v1.25 기본 코랄 (고른 적 있으면 그 색 그대로)
 function applyAccent() {   // 플래너 포인트 색을 달력·주·로드맵 화면에도 씀 (다크는 밝게 섞음)
   const h = PTHEMES[ptheme][1], n = parseInt(h.slice(1), 16), lite = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * .5));
@@ -2899,5 +2899,21 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
   document.addEventListener('pointerdown', e => { if (N.classList.contains('side-open') && !SD.contains(e.target) && !S.contains(e.target) && !e.target.closest?.('.palette')) setSide(false); }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && N.classList.contains('side-open')) setSide(false); });
   $('back').addEventListener('click', () => setSide(false));
+}
+
+/* v1.33 메뉴 테마 3종: 모양(body[data-mt]) + 포인트 색 + 도구 상자 자리. 고른 뒤 포인트 색·자리를 따로 바꿔도 모양은 유지 */
+{
+  const MT = [['tab', '색인 탭', '코랄 리넨', 'coral', 'top'], ['rail', '세로 레일', '샌드 테라코타', 'terra', 'left'], ['chip', '라벨 칩', '세이지 크림', 'sage', 'top']];
+  const mt = () => MT.some(m => m[0] === ls.get('menuTheme')) ? ls.get('menuTheme') : 'tab';
+  const renderMT = () => { const el = $('mtPick'); if (el) el.innerHTML = MT.map(([k, n, c]) => `<button role="radio" aria-checked="${mt() === k}" class="${mt() === k ? 'on' : ''}" data-mtk="${k}"><span class="pv pv-${k}"><i></i><i></i><i></i></span><b>${n}</b><small>${c}</small></button>`).join(''); };
+  document.documentElement.dataset.mt = mt(); renderMT();
+  $('mtPick')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-mtk]'); if (!b) return;
+    const m = MT.find(x => x[0] === b.dataset.mtk); if (!m) return;
+    ls.set('menuTheme', m[0]); document.documentElement.dataset.mt = m[0];
+    ptheme = m[3]; ls.set('ptheme', ptheme); applyAccent(); renderStylePicker();
+    palSt.d = m[4]; palSt.o = m[4] === 'left' ? 'v' : 'h'; palSt.f = false; palApply(); palSave();
+    renderMT(); if (cur) sizeSheets(); else refreshView();
+  });
 }
 }

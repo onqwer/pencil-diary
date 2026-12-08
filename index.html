@@ -752,6 +752,35 @@ body[data-cal=minimal] .cell.today .n span::after{content:"";position:absolute;l
 .schemeSeg{display:inline-flex;background:color-mix(in srgb,var(--ink) 8%,transparent);border-radius:12px;padding:3px;gap:2px;margin:4px 0 8px}
 .schemeSeg button{border:0;background:none;min-height:36px;padding:0 16px;border-radius:9px;font-weight:500;color:var(--mut)}
 .schemeSeg button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* v1.33 메뉴 테마 3종 — D1 색인 탭(코랄 리넨) · D2 세로 레일(샌드 테라코타) · D3 라벨 칩(세이지 크림). 설정 > 디자인 > 메뉴 테마 */
+.mtPick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 8px}
+.mtPick button{display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:8px;border:1.5px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);text-align:left;min-height:0}
+.mtPick button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.mtPick b{font-size:13.5px;font-weight:600}.mtPick small{font-size:11.5px;color:var(--mut)}
+.mtPick .pv{height:40px;border-radius:10px;position:relative;margin-bottom:4px;overflow:hidden}
+.mtPick .pv i{position:absolute;display:block}
+.pv-tab{background:#f4ede3}.pv-tab i{bottom:0;height:14px;width:22px;border-radius:6px 6px 0 0;background:#fffdf9}.pv-tab i:nth-child(1){left:8px;background:#d9706a}.pv-tab i:nth-child(2){left:33px}.pv-tab i:nth-child(3){left:58px}
+.pv-rail{background:#efe7dc}.pv-rail i{left:6px;width:12px;height:8px;border-radius:3px;background:#f9f4ed}.pv-rail i:nth-child(1){top:5px;background:#f3ddd0;box-shadow:inset 0 0 0 1.5px #c0623b}.pv-rail i:nth-child(2){top:16px}.pv-rail i:nth-child(3){top:27px}
+.pv-chip{background:#eef0e6}.pv-chip i{top:13px;height:14px;width:24px;border-radius:7px;background:#fbfbf5;box-shadow:inset 0 0 0 1px #cfd6c4}.pv-chip i:nth-child(1){left:6px;background:#5c7a63;box-shadow:none}.pv-chip i:nth-child(2){left:34px}.pv-chip i:nth-child(3){left:62px}
+html[data-mt="tab"]{--desk:light-dark(#f4ede3,#1c1a17)}
+html[data-mt="tab"] .chead .seg{background:none;box-shadow:none;border-radius:0;padding:0;gap:3px;border-bottom:2px solid var(--acc);align-items:flex-end}
+html[data-mt="tab"] .chead .seg button{border-radius:11px 11px 0 0;background:var(--pill,rgba(255,253,248,.86));color:var(--mut);min-height:34px}
+html[data-mt="tab"] .chead .seg button.on{background:var(--acc);color:var(--paper)}
+html[data-mt="tab"] .palette{border-radius:16px}
+html[data-mt="tab"] .palette button.on:not(.sw):not(.colorbtn):not([style*="background"]){background:var(--acc);color:var(--paper)}
+html[data-mt="rail"]{--desk:light-dark(#efe7dc,#1c1a17)}
+html[data-mt="rail"] .palette{border-radius:18px}
+html[data-mt="rail"] .palette button{border-radius:11px}
+html[data-mt="rail"] .palette button.on:not(.sw):not(.colorbtn):not([style*="background"]){background:var(--acc-m);color:var(--acc);box-shadow:inset 0 0 0 1.5px var(--acc)}
+html[data-mt="rail"] .chead .seg button.on{background:var(--acc-m);color:var(--acc)}
+html[data-mt="chip"]{--desk:light-dark(#eef0e6,#1a1d18)}
+html[data-mt="chip"] .chead .seg{background:none;box-shadow:none;padding:0;gap:6px}
+html[data-mt="chip"] .chead .seg button{border:1px solid var(--line);background:var(--paper);border-radius:999px}
+html[data-mt="chip"] .chead .seg button.on{background:var(--acc);border-color:var(--acc);color:var(--paper)}
+html[data-mt="chip"] .palette{border-radius:999px}
+html[data-mt="chip"] .palette.v{border-radius:24px}
+html[data-mt="chip"] .palette button.on:not(.sw):not(.colorbtn):not([style*="background"]){background:var(--acc);color:var(--paper);border-radius:999px}
 </style>
 </head>
 <body>
@@ -877,6 +906,8 @@ body[data-cal=minimal] .cell.today .n span::after{content:"";position:absolute;l
     <div class="row cacc" id="calAccents" role="radiogroup" aria-label="포인트 색"></div>
     <div class="slab">화면 모드<small>이 기기에서만 · 자동은 아이패드 설정을 따름</small></div>
     <div class="seg schemeSeg" id="schemeSeg" role="radiogroup" aria-label="화면 모드"><button data-sc="auto">자동</button><button data-sc="light">밝게</button><button data-sc="dark">어둡게</button></div>
+    <div class="slab">메뉴 테마<small>보기 단추·도구 상자 모양과 색 · 이 기기에서만</small></div>
+    <div class="mtPick" id="mtPick" role="radiogroup" aria-label="메뉴 테마"></div>
     <div class="slab">글꼴<small>달력·메뉴와 플래너 서식 글씨</small></div>
     <div class="fonts" id="fontPick" role="radiogroup" aria-label="글꼴"></div>
   </section>
