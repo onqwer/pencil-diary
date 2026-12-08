@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.31.0';
+const APP_VERSION = '1.32.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -641,7 +641,11 @@ const pcolor = v => { const c = String(v || '').split(':')[1]; return PAPER_COLO
 const paperVal = (t, c) => c === 'white' ? t : `${t}:${c}`;
 // 새 노트·새 쪽은 마지막으로 고른 양식과 색을 그대로 씀
 const defPaper = () => { const v = ls.get('paper'); return v ? paperVal(CAL_PLANS.has(ptype(v)) ? 'lined' : ptype(v), pcolor(v)) : 'lined'; };
-const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+const scheme = () => ['light', 'dark'].includes(ls.get('scheme')) ? ls.get('scheme') : 'auto';   // v1.32 화면 모드 (D-76)
+const isDark = () => scheme() === 'dark' || (scheme() === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+function applyScheme() { document.documentElement.style.colorScheme = scheme() === 'auto' ? '' : scheme(); $('schemeSeg')?.querySelectorAll('[data-sc]').forEach(b => b.classList.toggle('on', b.dataset.sc === scheme())); }
+applyScheme();
+$('schemeSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (!b) return; ls.set('scheme', b.dataset.sc); applyScheme(); if (cur) sizeSheets(); else refreshView(); });
 function paperLook(v, forExport) {
   const c = pcolor(v);
   if (c === 'dark' || (c === 'white' && !forExport && isDark()))
@@ -1303,23 +1307,25 @@ $('delPage').onclick = () => {
 /* 펜 색: 기본 5색 + 직접 고른 색(최대 4개)
    - 무지개 버튼으로 고르는 동안에는 한 칸만 바뀜 (고를 때마다 늘어나지 않음)
    - 선택된 사용자 색을 한 번 더 누르면 ×로 바뀌고, 그때 또 누르면 삭제 */
-const PALETTE = [0, 1, 2, 4, 3], MAX_CUSTOM = 4;
+const INK_CORAL = 16 + 0xc8564f;   // v1.32 코랄 잉크 — 사용자 색 인코딩이라 예전 버전 기기에서도 같은 색 (선택 표시 코랄과는 조금 다른 톤)
+const PALETTE = [0, 1, 2, 4, INK_CORAL, 3], MAX_CUSTOM = 4;
 const swatchBg = c => c === 0 ? 'var(--ink)' : colorCss(c, {ink0: '#16181c'});
-const customColors = () => [...new Set((ls.get('recentColors') || []).filter(c => c >= 16))].slice(0, MAX_CUSTOM);
+const customColors = () => [...new Set((ls.get('recentColors') || []).filter(c => c >= 16 && !PALETTE.includes(c)))].slice(0, MAX_CUSTOM);
 let pickSlot = null, delArmed = null, delTimer = null;
 function renderSwatches() {
   $('swatchList').innerHTML = [...PALETTE, ...customColors()].map(c => {
-    const custom = c >= 16, armed = custom && delArmed === c;
+    const custom = c >= 16 && !PALETTE.includes(c), armed = custom && delArmed === c;
     return `<button class="sw${armed ? ' del' : ''}" data-c="${c}" aria-label="${armed ? '이 색 삭제' : '색 ' + (custom ? swatchBg(c) : c)}"${custom ? ' title="한 번 더 누르면 삭제할 수 있습니다"' : ''}>${armed ? '<b>×</b>' : `<b style="background:${swatchBg(c)}"></b>`}</button>`;
   }).join('');
 }
 $('swatchList').addEventListener('click', e => {
   const b = e.target.closest('button[data-c]'); if (!b) return;
   const c = +b.dataset.c; clearTimeout(delTimer);
-  if (c >= 16 && delArmed === c) {                                   // 삭제
+  const isCustom = c >= 16 && !PALETTE.includes(c);
+  if (isCustom && delArmed === c) {                                   // 삭제
     ls.set('recentColors', customColors().filter(x => x !== c)); delArmed = null;
     if (pen.c === c) pen.c = 0;
-  } else if (c >= 16 && pen.c === c && !erasing && stampSel < 0) {    // 선택된 색을 다시 누름 → 삭제 대기
+  } else if (isCustom && pen.c === c && !erasing && stampSel < 0) {    // 선택된 색을 다시 누름 → 삭제 대기
     delArmed = c; delTimer = setTimeout(() => { delArmed = null; renderSwatches(); penUI(); }, 3000);
   } else { delArmed = null; pen.c = c; erasing = false; }
   renderSwatches(); penUI();
@@ -2201,6 +2207,11 @@ async function renderReview() {
   const card = (v, l) => `<div class="rv-card"><b>${v}</b><span>${l}</span></div>`;
   const dist = (cnt, names, cols) => { const mx = Math.max(1, ...cnt); return '<div class="rv-dist">' + names.map((nm2, i) => `<div class="rv-row"><span>${nm2}</span><em><s style="width:${cnt[i] / mx * 100}%;background:${cols[i]}"></s></em><b>${cnt[i]}</b></div>`).join('') + '</div>'; };
   const short = revMode === 'month';
+  if (!rows && !hSlots && !waDays && !mig && !recDays && !md.some(Boolean) && !wx.some(Boolean)) {
+    $('revInfo').textContent = '';   // v1.32 빈 회고: 고장처럼 보이지 않게 안내 (D-34)
+    $('revBody').innerHTML = `<div class="rv-empty"><b>아직 돌아볼 기록이 없어요</b><span>데일리에 할 일·기분·날씨를 적으면 ${revMode === 'week' ? '이번 주' : '이번 달'} 회고가 여기에 모입니다.</span><button id="rvToday" class="pri">오늘 데일리 쓰기</button></div>`;
+    $('rvToday').onclick = () => openNote(ymd(new Date())); return;
+  }
   $('revBody').innerHTML = `<div class="rv-cards">${card(pct(done, rows), `할 일 완료 (${done}/${rows})`)}${card(mig, '내일로 넘긴 할 일')}${card(pct(hDone, hSlots), '습관 달성률')}${card(waDays ? Math.round(waSum / waDays * 250) + 'ml' : '—', '하루 평균 물')}${card(`${recDays}/${days.length}`, '기록한 날')}</div>`
     + `<div class="rv-sec"><h3>날마다 할 일 완료율</h3><div class="rv-bars">${bars.map(x => { const r = x.t ? x.t[0] / x.t[1] : 0; return `<div class="rv-bar" data-d="${x.k}" title="${x.d.getMonth() + 1}/${x.d.getDate()} ${x.t ? x.t[0] + '/' + x.t[1] : '기록 없음'}"><i class="${x.t ? '' : 'none'}" style="height:${x.t ? Math.max(4, r * 100) : 3}%"></i><small>${short ? (x.d.getDate() % 5 === 1 ? x.d.getDate() : '') : DOW[x.d.getDay()] + ' ' + x.d.getDate()}</small></div>`; }).join('')}</div></div>`
     + `<div class="rv-two"><div class="rv-sec"><h3>기분</h3>${dist(md, MD_NAME, MOOD_COL)}</div><div class="rv-sec"><h3>날씨</h3>${dist(wx, WX_NAME, WX_COL)}</div></div>`;
@@ -2861,6 +2872,9 @@ if (wasConnected() && CFG.clientId && navigator.onLine) {
   else if (!ls.get('needInteractive')) connect(true);   // 만료되면 조용히 다시 받기
 }
 if (tokenOk()) ls.del('needInteractive');
+/* ===== v1.32 연간 공휴일 목록: 눌러서 펼치기·접기 (D-33) ===== */
+$('yearLegend').addEventListener('click', () => $('yearLegend').classList.toggle('open'));
+new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains('open')) L.classList.toggle('more', L.scrollHeight > 52); }).observe($('yearLegend'));   // 넘칠 때만 '모두 보기'
 /* ===== v1.27 펜슬로 쓰는 동안 도구 막대를 흐리게 ===== */
 {
   const off = () => document.body.classList.remove('inking');

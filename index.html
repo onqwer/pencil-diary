@@ -711,6 +711,47 @@ html,body{background:var(--desk) radial-gradient(var(--deskDot) 1.1px,transparen
 .rempty{background:none!important;border:0!important;padding:56px 20px!important;text-align:center}
 .rempty b{font-style:normal!important;font-family:var(--tf)!important;font-size:17px!important;font-weight:600!important;color:var(--ink)!important}
 .rempty span{font-family:var(--tf)!important;font-size:14px!important;color:var(--mut)!important}
+/* ===== v1.32 남은 항목: 달력 스타일·주·연간·회고 (D-22~29·32·33·35·37) ===== */
+/* 모던 카드 스타일: 무거운 강조색 머리 띠·오늘 칸 채움 → 가벼운 머리, 오늘은 숫자 원 */
+body[data-cal=modern] #cal{background:none}
+body[data-cal=modern] .dow{background:none;border-radius:0;margin-bottom:4px}
+body[data-cal=modern] .dow div,body[data-cal=modern] .dow div:first-child{color:var(--mut)}
+body[data-cal=modern] .dow div:first-child{color:var(--sun)}
+body[data-cal=modern] .cell.today{background:var(--paper);color:inherit}
+body[data-cal=modern] .cell.today .n span{background:var(--acc);color:light-dark(#fff,#111);border-radius:999px;padding:0 7px}
+body[data-cal=modern] .cell.today .ev{background:var(--acc-m)}
+body[data-cal=modern] .cell.today :is(.prev,.ink,.wk){color:var(--mut)}
+body[data-cal=modern] .rh,body[data-cal=modern] .rtitles .rh{background:none;border-bottom:1px solid var(--line)}
+body[data-cal=modern] .rtitles .rh,body[data-cal=modern] .rq span,body[data-cal=modern] .rmonths span{color:var(--mut)}
+body[data-cal=modern] .rmonths span.on{color:var(--acc)}
+body[data-cal=modern] .wday.today .wh{background:none;border-bottom:2px solid var(--acc)}
+body[data-cal=modern] .wday.today .wh *{color:var(--acc)!important}
+/* 미니멀: 오늘 밑줄 → 숫자 아래 점 */
+body[data-cal=minimal] .cell.today .n span{box-shadow:none;position:relative}
+body[data-cal=minimal] .cell.today .n span::after{content:"";position:absolute;left:50%;bottom:-5px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--acc)}
+/* 주 보기: 자간 줄이기, 오늘 열은 숫자만 강조, 주말 바탕·빈 줄 옅게, 로드맵 띠 바탕 없앰 */
+.wh .wd{letter-spacing:.04em}
+.wday.today .wh{background:none}
+.wday.sat,.wday.sun{background:none}
+.wb{background-image:repeating-linear-gradient(to bottom,transparent 0 27px,color-mix(in srgb,var(--line) 55%,transparent) 27px 28px)}
+.weekroad{background:none!important}
+/* 연간: 공휴일 목록은 접힌 한 줄(펼치면 전체) */
+.ylegend.more{max-height:44px;overflow:hidden;position:relative;cursor:pointer}.ylegend.more.open{max-height:none}
+.ylegend.open{max-height:none}
+.ylegend.more:not(.open)::after{content:"공휴일 모두 보기 ›";position:absolute;right:0;bottom:0;background:var(--paper);padding:2px 0 2px 16px;color:var(--acc);font-weight:600}
+/* 회고: 첫 카드를 크게, 빈 상태 */
+.rv-card,.rv-sec{border:0;background:light-dark(#faf7f1,#2a2622);border-radius:16px}
+.rv-cards .rv-card:first-child{grid-column:span 2}
+.rv-cards .rv-card:first-child b{font-size:40px}
+.rv-sec h3{letter-spacing:0;font-size:14px}
+.rv-bar i.none{height:3px!important;background:color-mix(in srgb,var(--line) 80%,transparent)}
+.rv-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:72px 20px;text-align:center}
+.rv-empty b{font:600 18px/1.3 var(--tf),sans-serif;color:var(--ink)}
+.rv-empty span{font-size:14px;color:var(--mut);max-width:360px}
+.rv-empty button{margin-top:10px;min-height:44px;border:0;border-radius:999px;padding:0 20px;background:var(--acc);color:#fff;font-weight:600}
+.schemeSeg{display:inline-flex;background:color-mix(in srgb,var(--ink) 8%,transparent);border-radius:12px;padding:3px;gap:2px;margin:4px 0 8px}
+.schemeSeg button{border:0;background:none;min-height:36px;padding:0 16px;border-radius:9px;font-weight:500;color:var(--mut)}
+.schemeSeg button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 </style>
 </head>
 <body>
@@ -834,6 +875,8 @@ html,body{background:var(--desk) radial-gradient(var(--deskDot) 1.1px,transparen
     <div class="slab">달력 디자인<small>월·주·로드맵 화면 모양과 포인트 색 (플래너 포인트 색도 함께)</small></div>
     <div class="cstyles" id="calStyles" role="radiogroup" aria-label="달력 디자인"></div>
     <div class="row cacc" id="calAccents" role="radiogroup" aria-label="포인트 색"></div>
+    <div class="slab">화면 모드<small>이 기기에서만 · 자동은 아이패드 설정을 따름</small></div>
+    <div class="seg schemeSeg" id="schemeSeg" role="radiogroup" aria-label="화면 모드"><button data-sc="auto">자동</button><button data-sc="light">밝게</button><button data-sc="dark">어둡게</button></div>
     <div class="slab">글꼴<small>달력·메뉴와 플래너 서식 글씨</small></div>
     <div class="fonts" id="fontPick" role="radiogroup" aria-label="글꼴"></div>
   </section>
