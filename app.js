@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.30.0';
+const APP_VERSION = '1.31.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -309,7 +309,7 @@ function setTitle(num, en, ko, aria) {   // 큰 세리프 숫자 + 기울인 영
 }
 function renderCal() {
   if (viewMode !== 'month') { if (viewMode === 'week' && !cur) renderWeek(); return; }
-  setTitle(pad(view.getMonth()+1), MONTHS_EN[view.getMonth()], `${view.getFullYear()} · ${view.getMonth()+1}월`, `${view.getFullYear()}년 ${view.getMonth()+1}월`);
+  setTitle(pad(view.getMonth()+1), MONTHS_EN[view.getMonth()], `${view.getFullYear()}`, `${view.getFullYear()}년 ${view.getMonth()+1}월`);
   const start = new Date(view); start.setDate(1 - view.getDay());
   const t = ymd(new Date()); let h = '';
   for (let i = 0; i < 42; i++) {
@@ -635,7 +635,7 @@ const PAPERS = {lined: '줄 노트', grid: '모눈', dot: '점', blank: '무지'
 const PAPER_GROUPS = [['기본 노트', ['lined', 'grid', 'dot', 'blank', 'cornell']], ['기록', ['diary', 'gratitude', 'study', 'meeting']]];
 const CAL_PLANS = new Set(['daily', 'weekly', 'monthly', 'todo', 'habit']);   // 달력 메뉴의 플래너 (종이 양식 목록에는 없음)
 const PLANNERS = new Set(['daily', 'weekly', 'monthly', 'todo', 'study', 'diary', 'gratitude', 'habit', 'meeting']);
-const PAPER_COLORS = {white: ['흰색', null], ivory: ['아이보리', '#fbf6e9'], yellow: ['연노랑', '#fff8d6'], sky: ['연하늘', '#eaf3fc'], mint: ['연민트', '#eaf7f0'], pink: ['연분홍', '#fdeef0'], gray: ['연회색', '#f1f2f4'], dark: ['검정', '#1e2126']};
+const PAPER_COLORS = {white: ['흰색', null], ivory: ['아이보리', '#fbf6e9'], yellow: ['연노랑', '#fff8d6'], sky: ['연하늘', '#eaf3fc'], mint: ['연민트', '#eaf7f0'], pink: ['연분홍', '#fdeef0'], gray: ['연회색', '#f1f2f4'], dark: ['검정', '#24211d']};
 const ptype = v => { const t = String(v || '').split(':')[0]; return PAPERS[t] ? t : 'lined'; };
 const pcolor = v => { const c = String(v || '').split(':')[1]; return PAPER_COLORS[c] ? c : 'white'; };
 const paperVal = (t, c) => c === 'white' ? t : `${t}:${c}`;
@@ -645,9 +645,10 @@ const isDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 function paperLook(v, forExport) {
   const c = pcolor(v);
   if (c === 'dark' || (c === 'white' && !forExport && isDark()))
-    return {bg: c === 'dark' ? '#1e2126' : '#181b1f', ink0: '#eceef1', rule: '#34404e', margin: '#5a2e33'};
+    return {bg: c === 'dark' ? '#24211d' : '#1f1c19', ink0: '#efe9e1', rule: '#3e3730', margin: '#5a3530'};   // v1.31 따뜻한 다크
   if (c === 'white') return {bg: '#ffffff', ink0: '#16181c', rule: '#d6e0f0', margin: '#f0b8b8'};
-  return {bg: PAPER_COLORS[c][1], ink0: '#16181c', rule: 'rgba(40,70,120,.2)', margin: 'rgba(210,90,90,.35)'};
+  const warm = c === 'ivory' || c === 'yellow';   // v1.31 따뜻한 종이엔 갈색 줄 (D-65)
+  return {bg: PAPER_COLORS[c][1], ink0: '#16181c', rule: warm ? 'rgba(120,88,50,.22)' : 'rgba(40,70,120,.2)', margin: 'rgba(210,90,90,.35)'};
 }
 const colorCss = (c, look) => c === 0 ? look.ink0 : c < 16 ? (COLORS[c] || '#16181c') : '#' + (c - 16).toString(16).padStart(6, '0');
 function drawPaper(ctx, type, k, rule, margin, d, txt) {
@@ -1704,7 +1705,7 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   const hex2 = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   const rgba = (h, a) => `rgba(${hex2(h).join(',')},${a})`;
   const base = PTHEMES[ptheme][1], accent = dark ? `rgb(${hex2(base).map(v => Math.round(v + (255 - v) * .5)).join(',')})` : base;
-  const acc = a => dark ? rgba('#c8d0e0', a) : rgba(base, a);
+  const acc = a => dark ? rgba('#e2d6c6', a) : rgba(base, a);   // v1.31 다크 선·띠도 따뜻한 색
   const tint = acc(dark ? .12 : .07), inkLine = rgba(txt, dark ? .45 : .5), soft = rgba(txt, dark ? .16 : .13);
   const sunC = dark ? '#ff9a9f' : '#b8404a', satC = accent;
   const SERIF = '"Playfair Display", "Nanum Myeongjo", Georgia, serif';
