@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.33.0';
+const APP_VERSION = '1.34.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1671,8 +1671,9 @@ function paperFont(ctx, px, k, bold) { ctx.font = `${bold ? 600 : 400} ${px * FS
    - 머리말: 큰 날짜 숫자 + 이탤릭 세리프 월 이름 + 작은 보조 글, 오른쪽 미니 달력, 아래 물결 구분선
    - 칸: 연한 색 띠에 제목을 넣은 둥근 상자, 아주 얇은 선, 작은 글씨는 자간을 넓혀 차분하게
    - 색: 포인트 색 하나(테마)와 그 옅은 색만 */
-const PTHEMES = {coral: ['코랄', '#d9706a'], navy: ['네이비', '#3d4f73'], sage: ['세이지', '#5c7a63'], mocha: ['모카', '#8a6a55'], rose: ['로즈', '#a35d6c'], ink: ['먹색', '#44464b'], terra: ['테라코타', '#c0623b']};
-let ptheme = PTHEMES[ls.get('ptheme')] ? ls.get('ptheme') : 'coral'; // v1.25 기본 코랄 (고른 적 있으면 그 색 그대로)
+const PTHEMES = {deeprose: ['딥로즈', '#b04a6a'], coral: ['코랄', '#d9706a'], navy: ['네이비', '#3d4f73'], sage: ['세이지', '#5c7a63'], mocha: ['모카', '#8a6a55'], rose: ['로즈', '#a35d6c'], ink: ['먹색', '#44464b'], terra: ['테라코타', '#c0623b']};
+if (!ls.get('ptMig134') && ls.get('menuTheme') !== 'tab' && (!ls.get('ptheme') || ls.get('ptheme') === 'coral')) { ls.set('ptheme', 'deeprose'); } ls.set('ptMig134', 1); // v1.34 기본 강조 = 딥로즈 (코랄 기본값 사용자도 한 번 옮김, 다른 색을 고른 사람은 그대로)
+let ptheme = PTHEMES[ls.get('ptheme')] ? ls.get('ptheme') : 'deeprose';
 function applyAccent() {   // 플래너 포인트 색을 달력·주·로드맵 화면에도 씀 (다크는 밝게 섞음)
   const h = PTHEMES[ptheme][1], n = parseInt(h.slice(1), 16), lite = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * .5));
   document.documentElement.style.setProperty('--acc', `light-dark(${h}, rgb(${lite.join(',')}))`);
@@ -2903,8 +2904,8 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
 
 /* v1.33 메뉴 테마 3종: 모양(body[data-mt]) + 포인트 색 + 도구 상자 자리. 고른 뒤 포인트 색·자리를 따로 바꿔도 모양은 유지 */
 {
-  const MT = [['tab', '색인 탭', '코랄 리넨', 'coral', 'top'], ['rail', '세로 레일', '샌드 테라코타', 'terra', 'left'], ['chip', '라벨 칩', '세이지 크림', 'sage', 'top']];
-  const mt = () => MT.some(m => m[0] === ls.get('menuTheme')) ? ls.get('menuTheme') : 'tab';
+  const MT = [['std', '기본', '딥로즈 · 로즈 크림', 'deeprose', 'top'], ['tab', '색인 탭', '코랄 리넨', 'coral', 'top'], ['rail', '세로 레일', '샌드 테라코타', 'terra', 'left'], ['chip', '라벨 칩', '세이지 크림', 'sage', 'top']];
+  const mt = () => MT.some(m => m[0] === ls.get('menuTheme')) ? ls.get('menuTheme') : 'std'; // v1.34 기본 = 1단계 기준
   const renderMT = () => { const el = $('mtPick'); if (el) el.innerHTML = MT.map(([k, n, c]) => `<button role="radio" aria-checked="${mt() === k}" class="${mt() === k ? 'on' : ''}" data-mtk="${k}"><span class="pv pv-${k}"><i></i><i></i><i></i></span><b>${n}</b><small>${c}</small></button>`).join(''); };
   document.documentElement.dataset.mt = mt(); renderMT();
   $('mtPick')?.addEventListener('click', e => {
@@ -2915,5 +2916,22 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
     palSt.d = m[4]; palSt.o = m[4] === 'left' ? 'v' : 'h'; palSt.f = false; palApply(); palSave();
     renderMT(); if (cur) sizeSheets(); else refreshView();
   });
+}
+
+/* ===== v1.34 글자 기호 단추 → 선 아이콘 (‹ › ✕ × + −) — 1단계 아이콘 한 벌 ===== */
+{
+  const P = {'‹': '<path d="M15 18l-6-6 6-6"/>', '›': '<path d="M9 18l6-6-6-6"/>', '✕': '<path d="M6 6l12 12M18 6L6 18"/>', '×': '<path d="M6 6l12 12M18 6L6 18"/>', '+': '<path d="M12 5v14M5 12h14"/>', '−': '<path d="M5 12h14"/>'};
+  const L = {'‹': '이전', '›': '다음', '✕': '닫기', '×': '닫기', '+': '더하기', '−': '빼기'};
+  const fix = root => {
+    for (const b of (root.querySelectorAll ? root.querySelectorAll('button') : [])) {
+      const t = b.textContent.trim();
+      if (b.children.length || !P[t] || b.closest('#swatchList')) continue;
+      if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', b.title || L[t]);
+      b.innerHTML = `<svg class="gic" viewBox="0 0 24 24" aria-hidden="true">${P[t]}</svg>`;
+    }
+  };
+  fix(document);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) fix(n.tagName === 'BUTTON' ? (n.parentElement || n) : n); })
+    .observe(document.body, {childList: true, subtree: true});
 }
 }
