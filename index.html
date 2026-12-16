@@ -1023,6 +1023,12 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .trailmenu p{margin:4px 10px 6px;font-size:12px;color:var(--mut)}
 .trailmenu button{all:unset;cursor:pointer;padding:10px 12px;border-radius:10px;font-size:14px}
 .trailmenu button:hover,.trailmenu button:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+
+/* v1.70 내보내기 화질·양식 넣기 */
+.expmore{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:10px 0 0}
+.expmore[hidden]{display:none}
+.expmore .fgRow{display:flex;align-items:center;gap:10px}
+.expchk{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -1325,6 +1331,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 <button class="expopt" data-k="png" role="radio"><b>그림</b><small>이 노트 · 쪽마다 PNG</small></button>
 </div>
 <div id="expPrev" class="expprev"></div>
+<div id="expMore" class="expmore" hidden><div class="fgRow"><span>화질</span><div class="seg" id="expQSeg" role="radiogroup" aria-label="화질"><button data-eq="s">작게</button><button data-eq="m">보통</button><button data-eq="l">크게</button></div></div><label class="expchk"><input type="checkbox" id="expTplChk"> 종이 양식(줄·칸) 넣기</label></div>
 <p id="expSum" class="expsum"></p>
 <div class="expbtns"><button id="expGo" class="exppri">내보내기</button></div></dialog>
 <dialog id="impDlg" class="keysdlg expdlg" aria-labelledby="impTitle"><div class="khead"><h2 id="impTitle">가져오기</h2><button id="impClose" class="gbtn" aria-label="닫기 (건너뛰기)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
