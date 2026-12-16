@@ -1010,6 +1010,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .wpast[hidden]{display:none}.wpast span{flex:1 1 auto}
 .wpast button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg,transparent);color:inherit;cursor:pointer}
 .wpast button[data-wp="today"]{border-color:var(--acc);color:var(--acc);font-weight:600}
+.fgRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 8px 26px;font-size:13px}.fgRow>span{min-width:96px;opacity:.8}.fgRow .seg button{font-size:12.5px}
 </style>
 </head>
 <body>
@@ -1284,6 +1285,8 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
     <label class="chk"><input type="checkbox" id="inkShape"> 도형 자동 보정 — 그린 뒤 펜을 잠깐 멈추면 직선·원·사각형·삼각형으로 반듯하게. 필기를 동그라미로 두르고 멈추면 "선택하기"가 나옵니다</label>
     <label class="chk"><input type="checkbox" id="inkScribble"> 문질러 지우기 — 글씨 위를 지그재그로 문지르면 그 글씨가 지워짐</label>
     <label class="chk"><input type="checkbox" id="inkFinger"> 두 손가락 톡 = 되돌리기, 세 손가락 톡 = 다시 실행</label>
+    <div class="fgRow"><span>되돌리기 손동작</span><div class="seg" id="tapUndoSeg" role="radiogroup" aria-label="되돌리기 손동작"><button data-tu="1">두 손가락 한 번 톡</button><button data-tu="2">두 손가락 두 번 톡</button></div></div>
+    <div class="fgRow"><span>세 손가락 톡</span><div class="seg" id="tapRedoSeg" role="radiogroup" aria-label="세 손가락 톡"><button data-tr="1">다시 하기</button><button data-tr="0">끔</button></div></div>
     <label class="chk"><input type="checkbox" id="gTipsChk"> 버튼으로 할 때 손동작 팁 한 줄 보기 (하루 1번, 같은 팁은 3번까지)</label>
     <p class="msg">펜슬은 쓰기, 손가락은 스크롤·확대·링크 누르기, 손바닥은 무시합니다. 펜슬이 닿아 있거나 막 뗐을 때, 넓게 닿은 터치, 펜 끝 아래쪽에 놓인 손은 손바닥으로 봅니다.</p>
   </section>

@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.61.0';
+const APP_VERSION = '1.62.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1241,8 +1241,11 @@ function onTouch(e) {
     if (!all.length && palm.gest) {   // 모든 손가락을 뗌: 짧게 톡 친 손가락 수로 되돌리기·다시 실행
       const g = palm.gest; palm.gest = null;
       if (e.type === 'touchend' && ink.fingerTap && !g.palm && !g.moved && now - g.t < 350 && ready && !live) {
-        if (g.n === 2) { doUndo(); gUsed('undo2'); }
-        else if (g.n === 3) doRedo();
+        if (g.n === 2) {   // v1.62 한 번 톡(기본) / 두 번 톡: 두 번이면 0.45초 안에 한 번 더 쳐야 되돌림 → 실수로 되돌리는 일이 줄어듦
+          if (ls.get('tapUndo') === 2) { if (now - (onTouch.two || 0) < 450) { onTouch.two = 0; doUndo(); gUsed('undo2'); } else onTouch.two = now; }
+          else { doUndo(); gUsed('undo2'); }
+        }
+        else if (g.n === 3 && ls.get('tapRedo') !== 0) doRedo();
       }
     }
   }
@@ -1455,7 +1458,7 @@ function doRedo() {
   if (!undoRedo(redoStack, undoStack)) return;
   undoUi(); undoToast(`다시 했어요 · ${desc}`, false);
 }
-$('undo').onclick = () => { doUndo(); if (ink.fingerTap) gTip('undo2', '두 손가락으로 화면을 한 번 톡 쳐도 되돌릴 수 있어요'); };   // v1.49 느린 방법일 때만 팁
+$('undo').onclick = () => { doUndo(); if (ink.fingerTap) gTip('undo2', `두 손가락으로 화면을 ${ls.get('tapUndo') === 2 ? '두 번' : '한 번'} 톡 쳐도 되돌릴 수 있어요`); };   // v1.49 느린 방법일 때만 팁
 $('redo').onclick = () => doRedo();
 $('uToastRedo').onclick = () => { $('uToast').hidden = true; doRedo(); };
 $('hpUndo').onclick = () => doUndo();
@@ -3378,7 +3381,7 @@ navChips();
 const KEYS = [
   ['어디서나', [['⌘ /', '단축키 목록 열기'], ['?', '단축키 목록 열기'], ['T', '오늘로 가기'], ['⌘ ← / ⌘ →', '이전·다음 (달·주·하루, 노트에선 이전·다음 플래너)']]],
   ['쓰는 화면', [['P', '펜으로 돌아가기'], ['E', '획 지우개'], ['L', '올가미'], ['⌘ Z', '되돌리기'], ['⇧ ⌘ Z', '다시 하기'], ['Esc', '열린 창 닫기']]],
-  ['손가락', [['두 손가락 톡', '되돌리기'], ['세 손가락 톡', '다시 하기']]]];
+  ['손가락', [['두 손가락 톡 (설정에서 두 번 톡으로)', '되돌리기'], ['세 손가락 톡 (끌 수 있음)', '다시 하기']]]];
 function keysOpen() {
   const d = $('keysDlg'); if (!d) return;
   $('keysBody').innerHTML = KEYS.map(([h, rows]) => `<h3>${h}</h3><dl>${rows.map(([k, v]) => `<dt>${/손가락/.test(k) ? k : k.split(' ').map(x => x === '/' ? x : `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${v}</dd>`).join('')}</dl>`).join('');
@@ -3757,6 +3760,28 @@ async function pastAll(kind, list) {
     if (cur && ready) buildSheets(); else if (typeof renderWeek === 'function' && viewMode === 'week') renderWeek();
     flashStat(darkPair ? '어두운 종이에서 진한 색을 밝게 보여 줘요' : '어두운 종이에서도 고른 색 그대로 보여 줘요');
   });
+  apply();
+}
+
+/* ================= v1.62 필기 설정 › 되돌리기 손동작: 두 손가락 한 번 톡(기본) / 두 번 톡 · 세 손가락 톡: 다시 하기(기본) / 끔 ================= */
+{
+  const apply = () => {
+    const tu = ls.get('tapUndo') === 2 ? 2 : 1, tr = ls.get('tapRedo') === 0 ? 0 : 1;
+    $('tapUndoSeg')?.querySelectorAll('[data-tu]').forEach(b => b.classList.toggle('on', +b.dataset.tu === tu));
+    $('tapRedoSeg')?.querySelectorAll('[data-tr]').forEach(b => b.classList.toggle('on', +b.dataset.tr === tr));
+    const off = !ink.fingerTap; for (const id of ['tapUndoSeg', 'tapRedoSeg']) { const el = $(id); if (el) el.parentNode.style.opacity = off ? .45 : ''; }
+  };
+  $('tapUndoSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-tu]'); if (!b) return;
+    ls.set('tapUndo', +b.dataset.tu); apply();
+    flashStat(+b.dataset.tu === 2 ? '두 손가락으로 두 번 톡 치면 되돌려요' : '두 손가락으로 한 번 톡 치면 되돌려요');
+  });
+  $('tapRedoSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-tr]'); if (!b) return;
+    ls.set('tapRedo', +b.dataset.tr); apply();
+    flashStat(+b.dataset.tr ? '세 손가락 톡으로 다시 해요' : '세 손가락 톡은 쓰지 않아요');
+  });
+  $('inkFinger')?.addEventListener('change', apply);
   apply();
 }
 }
