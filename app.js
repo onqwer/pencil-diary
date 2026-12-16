@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.58.0';
+const APP_VERSION = '1.59.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1322,7 +1322,7 @@ $('delPage').onclick = () => {
    - 무지개 버튼으로 고르는 동안에는 한 칸만 바뀜 (고를 때마다 늘어나지 않음)
    - 선택된 사용자 색을 한 번 더 누르면 ×로 바뀌고, 그때 또 누르면 삭제 */
 const INK_CORAL = 16 + 0xc8564f;   // v1.32 코랄 잉크 — 사용자 색 인코딩이라 예전 버전 기기에서도 같은 색 (선택 표시 코랄과는 조금 다른 톤)
-const PALETTE = [0, 1, 2, 4, INK_CORAL, 3], MAX_CUSTOM = 4;
+const PALETTE = [0, 1, 2, 4, INK_CORAL, 3], MAX_CUSTOM = 5;   // v1.59 최근 고른 색 5개
 const swatchBg = c => c === 0 ? 'var(--ink)' : colorCss(c, {ink0: '#16181c'});
 const customColors = () => [...new Set((ls.get('recentColors') || []).filter(c => c >= 16 && !PALETTE.includes(c)))].slice(0, MAX_CUSTOM);
 let pickSlot = null, delArmed = null, delTimer = null;
@@ -3700,5 +3700,22 @@ async function pastAll(kind, list) {
     flashStat(kind === 'drop' ? `지난 할 일 ${moved}개를 버림으로 표시했어요 · 줄 왼쪽을 누르면 되돌릴 수 있어요`
       : `지난 할 일 ${moved}개를 오늘로 옮겼어요${skipped ? ' · ' + skipped : ''}`);
   } finally { wtBusy = false; if (viewMode === 'week') renderWeek(); }
+}
+
+/* ================= v1.59 설정 › 펜슬·필기 › 펜 색 개수: 기본 6색(기본) / 12색. 늘어난 6색은 사용자 색 인코딩이라 예전 버전 기기에서도 같은 색 ================= */
+{
+  const EXTRA = [0x2f8f5b, 0x7a5cc4, 0xe0892e, 0x2a8c9c, 0xd2559a, 0x8a6248].map(h => 16 + h);
+  const n12 = () => ls.get('palCount') === 12;
+  const apply = () => {
+    PALETTE.length = 6; if (n12()) PALETTE.push(...EXTRA);
+    $('palCountSeg')?.querySelectorAll('[data-pc]').forEach(b => b.classList.toggle('on', +b.dataset.pc === (n12() ? 12 : 6)));
+    renderSwatches(); penUI();
+  };
+  $('palCountSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-pc]'); if (!b) return;
+    ls.set('palCount', +b.dataset.pc); apply();
+    flashStat(+b.dataset.pc === 12 ? '펜 색을 12개로 늘렸어요 · 초록·보라·주황·청록·분홍·갈색' : '펜 색을 기본 6개로 돌렸어요');
+  });
+  apply();
 }
 }
