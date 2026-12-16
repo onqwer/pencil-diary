@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.95.1';
+const APP_VERSION = '1.95.2';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -4253,8 +4253,8 @@ function bookMenuOpen(card) {
 }
 async function bookDlgOpen(mode, k) {   // mode: new · cover
   const dl = $('newBookDlg'), all = await bookAll(), now = new Date();
-  const last = all.find(n => !n.bk.del && n.bk.c)?.bk.c || null;
-  const st = {mode, k, n: `${now.getFullYear()}년 ${now.getMonth() + 1}월 공책`, c: BOOK_COLORS.find(c => c !== last), pp: 'lined'};
+  const last = all.find(n => !n.bk.del && n.bk.c)?.bk.c || null, avoid = last || BOOK_COLORS[0];   // 공책이 없으면 다이어리 표지색(첫 색)을 피함
+  const st = {mode, k, n: `${now.getFullYear()}년 ${now.getMonth() + 1}월 공책`, c: BOOK_COLORS.find(c => c !== avoid), pp: 'lined'};
   if (mode === 'cover') { const n = all.find(x => x.d === k); if (!n) return; Object.assign(st, {n: n.bk.n, c: n.bk.c, pp: n.bk.pp}); }
   $('nbH').textContent = mode === 'cover' ? '표지 바꾸기' : '새 공책'; $('nbGo').textContent = mode === 'cover' ? '바꾸기' : '만들기';
   $('nbNameRow').hidden = $('nbPaperRow').hidden = mode === 'cover';
