@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.34.0';
+const APP_VERSION = '1.35.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -117,7 +117,7 @@ function gStat() {
   else if (syncErr) { cls = 'err'; txt = '동기화 실패 · ' + syncErr; }
   else { cls = 'ok'; txt = '구글 연결됨' + (lastSync ? ' · 백업 ' + hm(lastSync) : ''); }
   c.className = 'chip ' + cls; c.title = txt + ' (누르면 설정)';
-  s.textContent = cls === 'ok' && lastSync ? '백업 ' + hm(lastSync) : txt;   // 상단 메뉴가 넘치지 않게 짧게
+  s.textContent = cls === 'ok' && lastSync ? '백업 ' + hm(lastSync) : (!CFG.clientId || !wasConnected()) ? '이 기기에만 저장' : txt;   // v1.35 시안 버전은 글자 칩으로 보임   // 상단 메뉴가 넘치지 않게 짧게
 }
 $('gStat').onclick = () => { if (CFG.clientId && wasConnected() && !tokenOk() && navigator.onLine) connect(false); else openSettings('google'); };
 
@@ -315,7 +315,7 @@ function renderCal() {
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const k = ymd(d), evs = byDay[k] || [], inMonth = d.getMonth() === view.getMonth(), ix = inMonth ? index[k] : null;
-    const hn = holOf(k), cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 || hn ? 'sun' : d.getDay() === 6 ? 'sat' : '', hn ? 'hol' : '', k === t ? 'today' : ''].join(' ');
+    const hn = holOf(k), cls = ['cell', inMonth ? '' : 'out', d.getDay() === 0 || hn ? 'sun' : d.getDay() === 6 ? 'sat' : '', hn ? 'hol' : '', k === t ? 'today' : '', ix?.a ? 'a' + (ix.a >= 120 ? 3 : ix.a >= 30 ? 2 : 1) : ''].join(' ');
     h += `<div class="${cls}" tabindex="0" data-d="${k}"><div class="n"><span>${d.getDate()}</span>${hn && inMonth ? `<small class="hn">${esc(hn)}</small>` : ''}${d.getDay() === 1 ? `<button class="wk" data-w="${weekKey(d)}" title="이 주 주간 플래너" aria-label="${isoWeekNum(d)}주차 주간 플래너">W${isoWeekNum(d)}</button>` : ''}${ix && (ix.i || ix.p) ? '<em class="ink" title="메모 있음">✎</em>' : ''}</div>` + (ix?.s ? sumHtml(ix.s) : '')
       + linkOn(k).slice(0, 2).map(x => `<div class="ev lkev${x.done ? ' done' : ''}" title="마인드맵 · ${esc(x.path)}">${x.e === k ? '⚑' : '▷'} ${esc(x.path.split(' › ').pop())}</div>`).join('')
       + evs.slice(0, 3).map(e => `<div class="ev">${esc(e.label)}</div>`).join('')
@@ -329,7 +329,7 @@ async function loadIndex() {
   try {
     const ns = await idb.range('notes', mk + '-01', mk + '-31');
     if (mk !== monthKey(view)) return;
-    index = {}; for (const n of ns) { const s = daySum(n); if (n.i || n.p || s) index[n.d] = {p: n.p, i: n.i, s}; }
+    index = {}; for (const n of ns) { const s = daySum(n), a = (n.pages || []).reduce((t, pg) => t + (Array.isArray(pg) ? pg.length : 0), 0); if (n.i || n.p || s || a) index[n.d] = {p: n.p, i: n.i, s, a}; }   // a = 획 수 (v1.35 월 칸 기록량)
   } catch { index = {}; }
   renderCal();
 }
@@ -2122,7 +2122,7 @@ function refreshView() {
   else if (viewMode === 'review') renderReview();
   else renderRoad();
 }
-$('viewSeg').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setView(b.dataset.v); });
+$('viewSeg').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; if (b.dataset.v === 'day') { openNote(ymd(new Date())); return; } setView(b.dataset.v); });   // v1.35 '일' = 오늘 데일리
 function shiftView(dir) {
   if (viewMode === 'month') { view.setMonth(view.getMonth() + dir); monthChanged(); }
   else if (viewMode === 'week') { wk.setDate(wk.getDate() + 7 * dir); refreshView(); }
@@ -2934,4 +2934,64 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) fix(n.tagName === 'BUTTON' ? (n.parentElement || n) : n); })
     .observe(document.body, {childList: true, subtree: true});
 }
+}
+
+/* ===== v1.35 디자인 버전: 한 번에 바꾸는 묶음 (메뉴 테마·달력 디자인·포인트 색·글꼴·바탕·글자 크기·월 칸) =====
+   이 기기 localStorage(diary:dver 등)에만 저장. 노트·필기 데이터는 건드리지 않음. 고른 뒤 세부 조정은 따로 바꿀 수 있음 */
+{
+  const DV = {
+    base:    ['기본', '지금 앱 그대로 · 딥로즈 로즈 크림', {mt: 'std', cal: 'classic', pt: 'deeprose', font: 'plex', bg: 'dot', ts: 'm', cs: 'basic'}, ['#F6E6E3', '#EBD6D2', '#ffffff', '#b04a6a']],
+    sian:    ['펜슬 시안', '채널 시안 · 저장 칩·일 보기·기록량 칸', {mt: 'std', cal: 'classic', pt: 'deeprose', font: 'plex', bg: 'dot', ts: 'm', cs: 'amount'}, ['#F4E6E4', '#E6D0CD', '#ffffff', '#A8475F']],
+    paper:   ['종이 노트', '크림 종이 · 줄 바탕 · 손글씨 달력', {mt: 'tab', cal: 'paper', pt: 'mocha', font: 'batang', bg: 'line', ts: 'm', cs: 'basic'}, ['#EFE6D6', '#E2D5BF', '#FBF7EE', '#8a6a55'], 1],
+    minimal: ['미니멀', '흰 바탕 · 먹색 · 가는 선', {mt: 'std', cal: 'minimal', pt: 'ink', font: 'plex', bg: 'plain', ts: 'm', cs: 'basic'}, ['#F6F6F4', 'transparent', '#ffffff', '#44464b']],
+    modern:  ['모던 카드', '회청 책상 · 둥근 카드 · 네이비', {mt: 'chip', cal: 'modern', pt: 'navy', font: 'plex', bg: 'plain', ts: 'm', cs: 'basic'}, ['#EEF1F5', 'transparent', '#ffffff', '#3d4f73']],
+    rail:    ['세로 레일', '샌드 테라코타 · 도구 상자 왼쪽', {mt: 'rail', cal: 'classic', pt: 'terra', font: 'gowun', bg: 'dot', ts: 'm', cs: 'basic'}, ['#efe7dc', '#e2d6c6', '#fffdf9', '#c0623b']],
+    night:   ['밤 서재', '어두운 따뜻한 종이 · 세이지', {mt: 'std', cal: 'classic', pt: 'sage', font: 'plex', bg: 'dot', ts: 'm', cs: 'basic', scheme: 'dark'}, ['#191814', '#2a2822', '#2a2622', '#9bb5a0']],
+  };
+  const root = document.documentElement;
+  const dver = () => DV[ls.get('dver')] ? ls.get('dver') : 'base';
+  const BG = ['dot', 'line', 'plain'], TS = ['s', 'm', 'l'], CS = ['amount', 'basic', 'none'];
+  const pick = (k, list, def) => list.includes(ls.get(k)) ? ls.get(k) : def;
+  const applyDv = () => {
+    root.dataset.dv = dver(); root.dataset.bg = pick('dbg', BG, 'dot'); root.dataset.ts = pick('dts', TS, 'm'); root.dataset.cs = pick('dcs', CS, 'basic');
+    $('bgSeg')?.querySelectorAll('[data-bgv]').forEach(b => b.classList.toggle('on', b.dataset.bgv === root.dataset.bg));
+    $('tsSeg')?.querySelectorAll('[data-tsv]').forEach(b => b.classList.toggle('on', b.dataset.tsv === root.dataset.ts));
+    document.querySelectorAll('#csSeg [data-csv],#cshowBar [data-csv]').forEach(b => { b.classList.toggle('on', b.dataset.csv === root.dataset.cs); b.setAttribute('aria-checked', b.dataset.csv === root.dataset.cs); });
+  };
+  const renderDv = () => {
+    const el = $('dvPick'); if (!el) return;
+    el.innerHTML = Object.entries(DV).map(([k, [n, d, , c, ln]]) => `<button role="radio" aria-checked="${dver() === k}" class="${dver() === k ? 'on' : ''}" data-dv="${k}"><span class="dpv${ln ? ' ln' : ''}" style="--d:${c[0]};--dd:${c[1]};--p:${c[2]};--a:${c[3]}" aria-hidden="true"><em></em><em></em><i></i></span><b>${n}</b><small>${d}</small></button>`).join('');
+  };
+  const clickIf = sel => { const b = document.querySelector(sel); if (b && !b.classList.contains('on')) b.click(); };
+  function setDv(k) {
+    const prev = dver(), p = DV[k][2];
+    renderStylePicker(); renderFontPick();
+    if ((ls.get('menuTheme') || 'std') !== p.mt) document.querySelector(`#mtPick [data-mtk="${p.mt}"]`)?.click();   // 메뉴 테마 (도구 상자 자리도 테마 기본으로)
+    clickIf(`#calStyles [data-cs="${p.cal}"]`);
+    if (ptheme !== p.pt) document.querySelector(`#calAccents [data-pt="${p.pt}"]`)?.click();
+    if (fontKey !== p.font) document.querySelector(`#fontPick [data-f="${p.font}"]`)?.click();
+    if (p.scheme) document.querySelector(`#schemeSeg [data-sc="${p.scheme}"]`)?.click();
+    else if (DV[prev][2].scheme) document.querySelector('#schemeSeg [data-sc="auto"]')?.click();   // 밤 서재에서 나오면 화면 모드 자동으로
+    ls.set('dver', k); ls.set('dbg', p.bg); ls.set('dts', p.ts); ls.set('dcs', p.cs);
+    applyDv(); renderDv(); if (cur) sizeSheets(); else refreshView();
+  }
+  applyDv(); renderDv();
+  $('dvPick')?.addEventListener('click', e => { const b = e.target.closest('[data-dv]'); if (b) setDv(b.dataset.dv); });
+  $('bgSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-bgv]'); if (b) { ls.set('dbg', b.dataset.bgv); applyDv(); } });
+  $('tsSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-tsv]'); if (b) { ls.set('dts', b.dataset.tsv); applyDv(); if (!cur) refreshView(); } });
+  document.addEventListener('click', e => { const b = e.target.closest('#csSeg [data-csv],#cshowBar [data-csv]'); if (b) { ls.set('dcs', b.dataset.csv); applyDv(); } });
+}
+
+/* ===== v1.35 필기 쪽 위 메뉴 따라오기: 뒤로·제목·설정 줄과 플래너 이동 줄을 한 덩어리(.nhead)로 묶어 화면 위에 붙임.
+   위에 붙인 도구 상자는 이 덩어리 바로 아래 (palPlace가 pnav 아래로 계산) — 아래로 늘어난 쪽에서도 메뉴·도구를 바로 씀 ===== */
+{
+  const N = $('note'), bar = N.querySelector(':scope > .bar'), nav = $('pnav');
+  if (bar && nav) {
+    const h = document.createElement('div'); h.className = 'nhead'; h.id = 'nhead';
+    N.insertBefore(h, bar); h.append(bar, nav);
+    const setH = () => { document.documentElement.style.setProperty('--nheadH', h.offsetHeight + 'px'); if (!N.hidden) palPlace(); };
+    new ResizeObserver(setH).observe(h);
+    const onScroll = () => h.classList.toggle('stuck', !N.hidden && window.scrollY > 6);
+    window.addEventListener('scroll', onScroll, {passive: true}); onScroll();
+  }
 }

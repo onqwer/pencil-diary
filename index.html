@@ -792,6 +792,64 @@ html[data-mt="std"] .palette{border-radius:22px}
 .mtPick{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 .pv-std{background:#F6E6E3}.pv-std i{top:13px;width:22px;height:14px;border-radius:7px;background:#FFFBFA}.pv-std i:nth-child(1){left:8px;background:#F2E0E2;box-shadow:inset 0 0 0 1.5px #B04A6A}.pv-std i:nth-child(2){left:34px}.pv-std i:nth-child(3){left:60px;background:#2E2626}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+/* ===== v1.35 디자인 버전 — 설정 > 디자인 > 디자인 버전. html[data-dv] + 바탕(data-bg)·글자 크기(data-ts)·월 칸(data-cs) ===== */
+.dvPick{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;margin:4px 0 8px}
+.dvPick button{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:8px;border:1.5px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);text-align:left;min-height:0}
+.dvPick button.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.dvPick b{font-size:13.5px;font-weight:600}.dvPick small{font-size:11.5px;color:var(--mut);line-height:1.35}
+.dvPick .dpv{height:56px;border-radius:10px;position:relative;margin-bottom:5px;overflow:hidden;background:var(--d) radial-gradient(var(--dd) 1px,transparent 1.2px) 0 0/8px 8px}
+.dvPick .dpv.ln{background:var(--d) repeating-linear-gradient(to bottom,transparent 0 7px,var(--dd) 7px 8px)}
+.dvPick .dpv em{position:absolute;left:10px;top:5px;width:34px;height:8px;border-radius:4px;background:var(--a)}
+.dvPick .dpv em+em{left:50px;width:18px;opacity:.35}
+.dvPick .dpv i{position:absolute;left:10px;right:10px;top:18px;bottom:-6px;background:var(--p);border-radius:7px 7px 0 0;box-shadow:0 1px 3px #0002}
+.dvPick .dpv i::before{content:"";position:absolute;left:8px;top:8px;width:15px;height:15px;border-radius:50%;background:var(--a)}
+.dvPick .dpv i::after{content:"";position:absolute;left:30px;right:10px;top:13px;height:5px;border-radius:3px;background:var(--a);opacity:.28}
+.dvNote{font-size:12px;color:var(--mut);margin:-2px 0 6px}
+.dvSub{font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.03em;margin:10px 0 0}
+/* 바탕: 점(기본) · 줄 · 민무늬 */
+html[data-bg="line"],html[data-bg="line"] body,html[data-bg="line"] #note{background:var(--desk) repeating-linear-gradient(to bottom,transparent 0 21px,var(--deskDot) 21px 22px)}
+html[data-bg="plain"],html[data-bg="plain"] body,html[data-bg="plain"] #note{background:var(--desk)}
+/* 글자 크기: 달력 칸 글씨 (종이 노트 달력은 손글씨라 그대로) */
+html[data-ts="s"] body:not([data-cal=paper]) #grid .cell .n{font-size:12.5px}
+html[data-ts="s"] #grid .ev{font-size:11.5px}html[data-ts="s"] #grid .prev{font-size:11px}html[data-ts="s"] #monthView .dow div{font-size:11px!important}
+html[data-ts="l"] body:not([data-cal=paper]) #grid .cell .n{font-size:17px}
+html[data-ts="l"] #grid .ev{font-size:14px}html[data-ts="l"] #grid .prev{font-size:13.5px}html[data-ts="l"] #monthView .dow div{font-size:13.5px!important}
+html[data-ts="l"] .wm{font-size:15px}
+/* 월 칸에 보이기: 기록량(쓴 만큼 칸을 진하게) · 기본(날씨·기분·할 일) · 없음 */
+html[data-cs="amount"] #grid .cell.a1{background:color-mix(in srgb,var(--acc) 6%,var(--paper))}
+html[data-cs="amount"] #grid .cell.a2{background:color-mix(in srgb,var(--acc) 12%,var(--paper))}
+html[data-cs="amount"] #grid .cell.a3{background:color-mix(in srgb,var(--acc) 20%,var(--paper))}
+html[data-cs="none"] #grid .cell :is(.dsum,.prev,.ink){display:none}
+.cshow{display:none;align-items:center;gap:10px;padding:4px 12px 6px;font-size:13px;color:var(--mut)}
+.cshow .seg{display:inline-flex;background:color-mix(in srgb,var(--ink) 7%,transparent);border-radius:999px;padding:3px;gap:2px}
+.cshow .seg button{border:0;background:none;min-height:30px;padding:0 12px;border-radius:999px;font-size:13px;color:var(--mut)}
+.cshow .seg button.on{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.cshow .lg{margin-left:auto;display:none;align-items:center;gap:6px;font-size:12px}
+.cshow .lg i{display:inline-block;width:12px;height:12px;border-radius:3px;background:color-mix(in srgb,var(--acc) 6%,var(--paper));box-shadow:inset 0 0 0 1px var(--line)}
+.cshow .lg i+i,.cshow .lg i.b{background:color-mix(in srgb,var(--acc) 20%,var(--paper))}
+html[data-cs="amount"] .cshow .lg{display:flex}
+/* 펜슬 시안: 저장 상태 글자 칩 · '일' 보기 단추 · 월 칸 큰 날짜 · 칸 표시 막대 */
+html:not([data-dv="sian"]) #viewSeg [data-v="day"]{display:none}
+html[data-dv="sian"] .cshow{display:flex}
+html[data-dv="sian"] #gStat{min-width:0;padding:0 12px 0 10px;gap:6px;border-radius:999px;background:var(--pill,rgba(255,255,255,.8));min-height:36px;align-self:center}
+html[data-dv="sian"] #gStat span{display:inline;font-size:13px;font-weight:500;color:var(--ink)}
+html[data-dv="sian"] body:not([data-cal=paper]) #grid .cell .n{font-size:18px}
+html[data-dv="sian"][data-mt]{--desk:light-dark(#F4E6E4,#1c1a17);--deskDot:light-dark(#E6D0CD,#2c2823)}
+/* 버전별 책상 색 */
+html[data-dv="paper"][data-mt]{--desk:light-dark(#EFE6D6,#1c1a17);--deskDot:light-dark(#E2D5BF,#2f2a22)}
+html[data-dv="minimal"][data-mt]{--desk:light-dark(#F6F6F4,#121417);--deskDot:light-dark(#E6E6E2,#24272b);--line:light-dark(#E6E6E3,#2b2f34)}
+html[data-dv="minimal"] #monthView,html[data-dv="minimal"] #weekView,html[data-dv="minimal"] #yearView,html[data-dv="minimal"] #roadView,html[data-dv="minimal"] #reviewView{box-shadow:0 0 0 1px var(--line);border-radius:10px}
+html[data-dv="modern"][data-mt]{--desk:light-dark(#EEF1F5,#0f1216);--deskDot:light-dark(#DDE3EB,#22272e);--line:light-dark(#E3E7ED,#2a3038)}
+html[data-dv="modern"] #monthView,html[data-dv="modern"] #weekView,html[data-dv="modern"] #yearView,html[data-dv="modern"] #roadView,html[data-dv="modern"] #reviewView{border-radius:22px}
+html[data-dv="night"][data-mt]{--desk:light-dark(#F1EEE8,#191814);--deskDot:light-dark(#E3DED4,#2a2822)}
+
+/* ===== v1.35 필기 쪽 위 메뉴(뒤로·제목·설정 + 플래너 이동)가 스크롤해도 화면 위에 붙어 따라옴 — 모든 디자인 버전 ===== */
+#note>.nhead{position:sticky;top:env(safe-area-inset-top,0px);z-index:41;display:flex;flex-direction:column;gap:12px;padding-bottom:4px;border-radius:0 0 16px 16px;transition:background .15s,box-shadow .15s}
+#note>.nhead .pnav{margin-top:-4px}
+#note>.nhead.stuck{background:color-mix(in srgb,var(--desk) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 8px 16px -14px rgba(40,20,20,.45)}
+#note>.nhead.stuck::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:calc(env(safe-area-inset-top,0px) + 14px);background:inherit}
+#note>.nhead.stuck .bar{padding-top:6px}
+.pad.dock-left .palette,.pad.dock-right .palette{top:calc(var(--nheadH,0px) + env(safe-area-inset-top,0px) + 8px)}
 </style>
 </head>
 <body>
@@ -802,7 +860,7 @@ html[data-mt="std"] .palette{border-radius:22px}
         <h1 class="title" id="mLabel">다이어리</h1>
         <span class="grow"></span>
         <div class="nav" role="group" aria-label="이동"><button id="prev" aria-label="이전">‹</button><button id="today">오늘</button><button id="next" aria-label="다음">›</button></div>
-        <div class="seg" id="viewSeg" role="group" aria-label="보기"><button data-v="month">월</button><button data-v="week">주</button><button data-v="road">로드맵</button><button data-v="year">연간</button><button data-v="review">회고</button></div>
+        <div class="seg" id="viewSeg" role="group" aria-label="보기"><button data-v="month">월</button><button data-v="week">주</button><button data-v="road">로드맵</button><button data-v="year">연간</button><button data-v="review">회고</button><button data-v="day" title="오늘 데일리">일</button></div>
         <div class="planwrap" id="planWrap"><button id="planBtn" class="tbtn" aria-haspopup="true" aria-expanded="false">플래너<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><div class="tabs plan" id="planSeg" role="group" aria-label="플래너"><button data-plan="month">월간 계획</button><button data-plan="week">주간 플래너</button><button data-plan="day">데일리</button><button data-plan="habit">습관 트래커</button><button data-plan="todo">할 일</button></div></div>
         <button class="chip" id="gStat" title="구글 연결 설정"><i></i><span>구글 미연결</span></button>
         <button id="openReview" class="tbtn" aria-label="주간·월간 회고" hidden>회고</button>
@@ -811,6 +869,7 @@ html[data-mt="std"] .palette{border-radius:22px}
       </div>
     </header>
     <div id="monthView" class="mview">
+      <div class="cshow" id="cshowBar"><span>칸에 보이기</span><div class="seg" role="radiogroup" aria-label="칸에 보이기"><button data-csv="amount">기록량</button><button data-csv="basic">기분·할 일</button><button data-csv="none">없음</button></div><span class="lg">조금 <i></i> 많이 <i class="b"></i></span></div>
       <div class="dow"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
       <div class="grid" id="grid"></div>
     </div>
@@ -912,6 +971,15 @@ html[data-mt="std"] .palette{border-radius:22px}
 <dialog id="settings">
   <div class="sethead"><div class="shrow"><h2>설정</h2><button id="closeSet" class="setx" aria-label="닫기" title="닫기">✕</button></div><nav class="stabs" id="setTabs" role="tablist" aria-label="설정 묶음"></nav></div>
   <section class="sgrp" data-k="design"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5S14 15 15.5 15H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></svg>디자인</h5>
+    <div class="slab">디자인 버전<small>고르면 아래 달력 디자인·색·메뉴·글꼴이 한 번에 바뀌어요 · 이 기기에서만 · 쓴 기록은 그대로</small></div>
+    <div class="dvPick" id="dvPick" role="radiogroup" aria-label="디자인 버전"></div>
+    <div class="slab">바탕</div>
+    <div class="seg schemeSeg" id="bgSeg" role="radiogroup" aria-label="바탕"><button data-bgv="dot">점</button><button data-bgv="line">줄</button><button data-bgv="plain">민무늬</button></div>
+    <div class="slab">글자 크기<small>달력 칸 글씨</small></div>
+    <div class="seg schemeSeg" id="tsSeg" role="radiogroup" aria-label="글자 크기"><button data-tsv="s">작게</button><button data-tsv="m">보통</button><button data-tsv="l">크게</button></div>
+    <div class="slab">월 칸에 보이기<small>기록량은 그날 쓴 만큼 칸이 진해져요</small></div>
+    <div class="seg schemeSeg" id="csSeg" role="radiogroup" aria-label="월 칸에 보이기"><button data-csv="amount">기록량</button><button data-csv="basic">기분·할 일</button><button data-csv="none">없음</button></div>
+    <div class="dvSub">세부 조정</div>
     <div class="slab">달력 디자인<small>월·주·로드맵 화면 모양과 포인트 색 (플래너 포인트 색도 함께)</small></div>
     <div class="cstyles" id="calStyles" role="radiogroup" aria-label="달력 디자인"></div>
     <div class="row cacc" id="calAccents" role="radiogroup" aria-label="포인트 색"></div>
