@@ -1106,6 +1106,9 @@ html:not([data-dv="sian"]) .pdTap{display:none}
 .nbc.on{box-shadow:0 0 0 2.5px var(--ink)}
 .nbnone{min-height:36px;border-radius:999px;border:1.5px dashed var(--line);background:none;color:var(--ink);padding:0 12px;font:inherit;font-size:13px}.nbnone.on{border-style:solid;border-color:var(--ink)}
 #nbClose{min-height:40px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink);padding:0 16px;font:inherit}
+.bookdlg .nbc{background:var(--bc)!important}.bookdlg .nbc.on{box-shadow:0 0 0 2.5px var(--ink)!important}
+.bookdlg .nbname input{border:0!important;box-shadow:none!important;outline:0;background:none!important}.bookdlg .nbname:focus-within{border-color:var(--acc)}
+.bookdlg .nbname button{border:0!important;background:none!important;box-shadow:none!important}
 @media (max-width:560px){.nbbody{grid-template-columns:1fr}.bkcover.big{width:110px}}
 /* v1.94 시안 C6: Safari 탭으로 열었을 때만 홈 화면 추가 안내 띠 + 설정 › 저장·백업 저장 공간 줄 (펜슬 시안 버전에서만) */
 .homeBand{position:fixed;left:50%;bottom:calc(116px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:121;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);padding:8px 8px 8px 16px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line);color:var(--ink);box-shadow:0 6px 20px rgba(0,0,0,.16);font-size:13.5px}
