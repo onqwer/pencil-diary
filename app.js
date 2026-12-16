@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.42.0';
+const APP_VERSION = '1.43.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3314,4 +3314,38 @@ $('navBack')?.addEventListener('click', goBack);
 $('navLast')?.addEventListener('click', goLast);
 $('calLast')?.addEventListener('click', goLast);
 navChips();
+
+
+/* ================= v1.43 단축키와 단축키 목록 (Cmd-/ 또는 ?) — 모든 단축키는 화면 버튼으로도 됨, Safari와 겹치는 Cmd-W·T·N·L은 쓰지 않음 ================= */
+const KEYS = [
+  ['어디서나', [['⌘ /', '단축키 목록 열기'], ['?', '단축키 목록 열기'], ['T', '오늘로 가기'], ['⌘ ← / ⌘ →', '이전·다음 (달·주·하루, 노트에선 이전·다음 플래너)']]],
+  ['쓰는 화면', [['P', '펜으로 돌아가기'], ['E', '획 지우개'], ['L', '올가미'], ['⌘ Z', '되돌리기'], ['⇧ ⌘ Z', '다시 하기'], ['Esc', '열린 창 닫기']]],
+  ['손가락', [['두 손가락 톡', '되돌리기'], ['세 손가락 톡', '다시 하기']]]];
+function keysOpen() {
+  const d = $('keysDlg'); if (!d) return;
+  $('keysBody').innerHTML = KEYS.map(([h, rows]) => `<h3>${h}</h3><dl>${rows.map(([k, v]) => `<dt>${/손가락/.test(k) ? k : k.split(' ').map(x => x === '/' ? x : `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${v}</dd>`).join('')}</dl>`).join('');
+  if (!d.open) d.showModal();
+}
+$('keysClose')?.addEventListener('click', () => $('keysDlg').close());
+$('keysBtn')?.addEventListener('click', () => { $('settings')?.open && $('settings').close(); keysOpen(); });
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+  if (document.querySelector('dialog[open]:not(#keysDlg)')) return;            // 다른 창이 열려 있으면 그 창이 키를 받음
+  const mod = e.metaKey || e.ctrlKey, k = e.key;
+  if ((mod && k === '/') || (!mod && k === '?')) { e.preventDefault(); keysOpen(); return; }
+  if ($('keysDlg')?.open) return;
+  if (mod && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+    e.preventDefault(); const dir = k === 'ArrowLeft' ? -1 : 1;
+    if (!$('note').hidden) document.querySelector(`#pnav .pstep[data-step="${dir}"]`)?.click();
+    else $(dir < 0 ? 'prev' : 'next')?.click();
+    return;
+  }
+  if (mod || e.altKey) return;
+  const c = k.toLowerCase();
+  if (c === 't') { e.preventDefault(); if (!$('note').hidden) closeNote().then(() => $('today').click()); else $('today').click(); return; }
+  if ($('note').hidden) return;
+  if (c === 'p') { e.preventDefault(); document.querySelector(`#types button[data-t="${pen.t}"]`)?.click(); }
+  else if (c === 'e') { e.preventDefault(); $('eraser')?.click(); }
+  else if (c === 'l') { e.preventDefault(); $('lasso')?.click(); }
+});
 }
