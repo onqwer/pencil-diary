@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.84.0';
+const APP_VERSION = '1.85.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2428,6 +2428,7 @@ async function renderYear() {
     const list = [...hol].filter(([k, nm]) => !/ 연휴$/.test(nm)).sort(([a], [b]) => a.localeCompare(b));
     $('yearLegend').innerHTML = list.length ? list.map(([k, nm]) => { const d = parse(k); return `<span><b>${d.getMonth() + 1}.${d.getDate()}</b> ${DOW[d.getDay()]} · ${esc(nm)}</span>`; }).join('') : '';
     $('yearInfo').textContent = (HOL_LUNAR[y] || holGoogle[y]) ? '빨간 날 = 공휴일 · 점 = 기록 있는 날' : '이 해의 설·추석·부처님오신날은 구글 연결 시 표시됩니다';
+    if (!rec.size && document.documentElement.dataset.dv === 'sian') $('yearInfo').textContent = `${y}년은 아직 기록이 없어요 · 날짜를 누르면 그날 데일리가 열려요 · ` + $('yearInfo').textContent;   // v1.85 시안 C2: 기록 없는 해 (펜슬 시안 버전에서만)
   };
   await paint();
   if (holGoogle[y] === undefined) { await loadHolidays(y); if (my === yearReq) paint(); }
