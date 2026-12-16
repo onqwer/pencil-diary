@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.69.0';
+const APP_VERSION = '1.70.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -965,11 +965,11 @@ function redrawPage0(i) {
   pencilCacheOn = live !== 'sel' && live !== 'erase';   // 올가미로 끌거나 지우개로 지우는 중에는 획이 매 프레임 새로 만들어지므로 저장하지 않음
   try { drawAll(ctx, pages[i], k, c => colorCss(c, look)); } finally { pencilCacheOn = false; }
 }
-function renderPng(strokes, paper, d, st, S = 0.8) {
+function renderPng(strokes, paper, d, st, S = 0.8, tpl = true) {
   const c = document.createElement('canvas'); c.width = W * S; c.height = H * S;
   const ctx = c.getContext('2d'), look = paperLook(paper, true);
   ctx.fillStyle = look.bg; ctx.fillRect(0, 0, c.width, c.height);
-  planState = st || null; drawPaper(ctx, ptype(paper), S, look.rule, look.margin, d, look.ink0); planState = null;
+  if (tpl) { planState = st || null; drawPaper(ctx, ptype(paper), S, look.rule, look.margin, d, look.ink0); planState = null; }   // v1.70 양식 빼기
   drawAll(ctx, strokes, S, x => colorCss(x, look));
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
@@ -3440,7 +3440,7 @@ async function expOpen() {
     const job = ++expBusy, n = pages.length;
     $('expPrev').innerHTML = `<p class="expwait">${n}쪽 미리보기를 만드는 중이에요…</p>`;
     const out = [];
-    for (let i = 0; i < n; i++) { const blob = await renderPng(pages[i], papers[i], cur, wstate[i], 1.6); if (job !== expBusy) return; out.push({blob, url: URL.createObjectURL(blob), i}); }
+    for (let i = 0; i < n; i++) { const blob = await renderPng(pages[i], papers[i], cur, wstate[i], expS(), expTpl()); if (job !== expBusy) return; out.push({blob, url: URL.createObjectURL(blob), i}); }
     expImgs = out; expRender();
   }
 }
@@ -3449,13 +3449,15 @@ async function expRender() {
   const d = $('expDlg'); if (!d) return;
   d.querySelectorAll('.expopt').forEach(b => { const on = b.dataset.k === expKind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
   const n = cur ? pages.length : 0, pv = $('expPrev'), sum = $('expSum'), go = $('expGo');
+  { const m = $('expMore'); if (m) m.hidden = expKind === 'json'; expMoreUI(); }
   if (expKind === 'json') {
     const c = await expNoteCount(); if (expKind !== 'json') return;
     pv.innerHTML = `<div class="expjson"><b>${c}</b><span>노트 모두</span><small>손글씨는 획 그대로 들어가서, 다시 가져오면 이어서 고칠 수 있어요</small></div>`;
     sum.innerHTML = `노트 <b>${c}개</b>를 모두 넣어요 · <code>.json</code>`; go.textContent = '파일 내보내기';
   } else {
     if (expImgs.length === n && n) pv.innerHTML = expImgs.map(x => `<figure><img src="${x.url}" alt="${x.i + 1}쪽 미리보기"><figcaption>${x.i + 1}쪽</figcaption></figure>`).join('');
-    sum.innerHTML = expKind === 'pdf' ? `<b>${n}쪽 모두</b> 포함돼요 · 인쇄 창에서 'PDF로 저장'을 고르세요` : `<b>${n}쪽 모두</b> 포함돼요 · 쪽마다 그림 파일(PNG) 1개`;
+    const mb = expImgs.length === n && n ? ` · 약 ${Math.max(0.1, expImgs.reduce((t, x) => t + x.blob.size, 0) / 1048576).toFixed(1)}MB` : '';
+    sum.innerHTML = (expKind === 'pdf' ? `<b>${n}쪽 모두</b> 포함돼요 · 인쇄 창에서 'PDF로 저장'을 고르세요` : `<b>${n}쪽 모두</b> 포함돼요 · 쪽마다 그림 파일(PNG) 1개`) + mb;
     go.textContent = expKind === 'pdf' ? 'PDF 만들기' : '그림 내보내기';
   }
   go.disabled = expKind !== 'json' && expImgs.length !== n;
@@ -3888,4 +3890,15 @@ async function pastAll(kind, list) {
   window.addEventListener('hashchange', close);
   bb.title = '달력으로 · 길게 누르면 지나온 쪽';
 }
+
+/* ================= v1.70 내보내기(PDF·그림): 화질 작게/보통(기본)/크게, 종이 양식 넣기(기본 켬), 예상 크기 ================= */
+function expS() { return {s: 1, m: 1.6, l: 2.4}[ls.get('expQ')] || 1.6; }
+function expTpl() { return ls.get('expTpl') !== 0; }
+function expMoreUI() {
+  const q = ['s', 'l'].includes(ls.get('expQ')) ? ls.get('expQ') : 'm';
+  $('expQSeg')?.querySelectorAll('[data-eq]').forEach(b => b.classList.toggle('on', b.dataset.eq === q));
+  const c = $('expTplChk'); if (c) c.checked = expTpl();
+}
+$('expQSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-eq]'); if (!b) return; ls.set('expQ', b.dataset.eq); expMoreUI(); if (cur) expOpen(); });
+$('expTplChk')?.addEventListener('change', e => { ls.set('expTpl', e.target.checked ? 1 : 0); if (cur) expOpen(); });
 }
