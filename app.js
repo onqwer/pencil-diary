@@ -3704,7 +3704,7 @@ async function pastAll(kind, list) {
 
 /* ================= v1.59 설정 › 펜슬·필기 › 펜 색 개수: 기본 6색(기본) / 12색. 늘어난 6색은 사용자 색 인코딩이라 예전 버전 기기에서도 같은 색 ================= */
 {
-  const EXTRA = [0x2f8f5b, 0x7a5cc4, 0xe0892e, 0x2a8c9c, 0xd2559a, 0x8a6248].map(h => 16 + h);
+  const EXTRA = [0x86b83a, 0x7a5cc4, 0xe0892e, 0x2a8c9c, 0xd2559a, 0x8a6248].map(h => 16 + h);
   const n12 = () => ls.get('palCount') === 12;
   const apply = () => {
     PALETTE.length = 6; if (n12()) PALETTE.push(...EXTRA);
@@ -3714,7 +3714,7 @@ async function pastAll(kind, list) {
   $('palCountSeg')?.addEventListener('click', e => {
     const b = e.target.closest('[data-pc]'); if (!b) return;
     ls.set('palCount', +b.dataset.pc); apply();
-    flashStat(+b.dataset.pc === 12 ? '펜 색을 12개로 늘렸어요 · 초록·보라·주황·청록·분홍·갈색' : '펜 색을 기본 6개로 돌렸어요');
+    flashStat(+b.dataset.pc === 12 ? '펜 색을 12개로 늘렸어요 · 연두·보라·주황·청록·분홍·갈색' : '펜 색을 기본 6개로 돌렸어요');
   });
   apply();
 }
