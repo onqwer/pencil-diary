@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.62.0';
+const APP_VERSION = '1.63.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1518,6 +1518,7 @@ function rdp(P, eps) {                                           // 꼭짓점만
   }
   return P.filter((_, k) => keep[k]);
 }
+const lassoMin = () => ls.get('lassoMin') === 80 ? 0.8 : 0.5;   // v1.63 올가미 선택 기준: 획의 반 넘게(기본) / 80% 넘게
 function inPoly(x, y, poly) {
   let inside = false;
   for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
@@ -1621,7 +1622,7 @@ function onHold() {
   // 동그라미 올가미: 닫힌 도형 안에 필기가 있으면 "선택하기" 말풍선을 띄울 준비
   if (shp.kind !== 'line' && shp.kind !== 'polyline') {
     const poly = shp.V, idx = [];
-    pages[livePage].forEach((s, k) => { if (coverage(s, (x, y) => inPoly(x, y, poly)) >= 0.6) idx.push(k); });
+    pages[livePage].forEach((s, k) => { if (coverage(s, (x, y) => inPoly(x, y, poly)) > lassoMin()) idx.push(k); });   // v1.63 반 넘게(기본) / 거의 다
     pendingCircle = idx.length ? {i: livePage, idx, stroke: live, b: bboxOf(poly)} : null;
   }
   liveRaf ||= requestAnimationFrame(drawLive);
@@ -1766,7 +1767,7 @@ function lassoUp() {
       if (clip && P.length) showMenu('paste', {i, x: P[0][0], y: P[0][1], b: {x0: P[0][0] - 20, y0: P[0][1], x1: P[0][0], y1: P[0][1]}});
       return;
     }
-    const idx = []; pages[i].forEach((s, k) => { if (coverage(s, (x, y) => inPoly(x, y, P)) >= 0.5) idx.push(k); });
+    const idx = []; pages[i].forEach((s, k) => { if (coverage(s, (x, y) => inPoly(x, y, P)) > lassoMin()) idx.push(k); });
     selSet(i, idx); return;
   }
   if (live === 'sel' && sel) { drag = null; selBox(); redrawPage(sel.i); drawSel(); showMenu('sel'); changed(); }
@@ -3782,6 +3783,17 @@ async function pastAll(kind, list) {
     flashStat(+b.dataset.tr ? '세 손가락 톡으로 다시 해요' : '세 손가락 톡은 쓰지 않아요');
   });
   $('inkFinger')?.addEventListener('change', apply);
+  apply();
+}
+
+/* ================= v1.63 설정 › 펜슬·필기 › 올가미 선택 기준: 반 넘게(기본) / 거의 다 ================= */
+{
+  const apply = () => $('lassoMinSeg')?.querySelectorAll('[data-lm]').forEach(b => b.classList.toggle('on', +b.dataset.lm === (lassoMin() === 0.8 ? 80 : 50)));
+  $('lassoMinSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-lm]'); if (!b) return;
+    ls.set('lassoMin', +b.dataset.lm); apply();
+    flashStat(+b.dataset.lm === 80 ? '올가미 안에 거의 다 들어온 획만 골라요' : '올가미 안에 반 넘게 들어온 획을 골라요');
+  });
   apply();
 }
 }
