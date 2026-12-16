@@ -1274,10 +1274,17 @@ html[data-th="navyb"] .palette{border-radius:3px;box-shadow:0 1px 0 var(--line)}
 .thmpv-dock>i:nth-child(1){left:10px;right:10px;bottom:-9px;height:5px}.thmpv-dock>i+i{display:none}
 .thmpv-links{border-width:0 0 1.5px}.thmpv-links>i{top:6px;height:2px;width:10px}.thmpv-links>i:nth-child(1){left:2px}.thmpv-links>i:nth-child(2){left:18px}.thmpv-links>i:nth-child(3){left:34px}
 .sblk{display:contents}
+html[data-th] .grid{grid-auto-rows:minmax(64px,1fr)}
+/* 테마: 종이 노트 달력의 손글씨 글꼴 대신 테마 글꼴 */
+html[data-th] body[data-cal=paper] .title .tn{font-size:clamp(40px,5vw,54px);line-height:1}
+html[data-th] body[data-cal] .title .tn,html[data-th] body[data-cal] .title .te,html[data-th] body[data-cal] .cell .n,html[data-th] body[data-cal] .wh .wn{font-family:var(--th-hf),var(--uf),serif}
+html[data-th] body[data-cal] .dow div{font:600 max(var(--th-min),12px)/1 var(--uf),system-ui,sans-serif;letter-spacing:.03em}
+html[data-th] body[data-cal] .cell .wk,html[data-th] body[data-cal] .wh .wd,html[data-th] body[data-cal] .wm,html[data-th] body[data-cal] .rt b,html[data-th] body[data-cal] .rbar span,html[data-th] body[data-cal] .rempty{font-family:var(--uf),system-ui,sans-serif}
+
 /* T2: 가로 화면 설정은 두 열 (테마를 쓸 때만) */
 @media (orientation:landscape) and (min-width:900px){
   html[data-th] #settings{width:min(1100px,calc(100vw - 48px));max-height:min(90vh,900px)}
-  html[data-th] #settings .sgrp[data-k="design"]{column-count:2;column-gap:32px;column-rule:1px solid var(--line)}
+  html[data-th] #settings .sgrp[data-k="design"]{display:block;column-count:2;column-gap:32px;column-rule:1px solid var(--line)}
   html[data-th] #settings .sgrp[data-k="design"]>h5{column-span:all}
   html[data-th] #settings .sgrp[data-k="design"]>.sblk{display:block;break-inside:avoid;padding-bottom:6px}
 }
