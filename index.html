@@ -947,6 +947,12 @@ body.hand .pages .sheet{touch-action:none}
 .wtr.s1 i{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#111)}.wtr.s1 canvas,.wtr.s1 span{opacity:.45}
 .wtr.s2 i{border-style:dashed;color:var(--mut)}.wtr.s2 canvas{opacity:.5}
 .wtr span{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navchip{height:34px;display:inline-flex;align-items:center;gap:5px;padding:0 12px 0 9px;border-radius:17px;border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;flex:none}
+.navchip[hidden],.lastfab[hidden]{display:none}.navchip svg,.lastfab svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--acc)}
+.bar>button.navchip{background:var(--paper);border-color:var(--line)}
+.lastfab{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 18px);display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 18px 0 14px;border-radius:21px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13.5px;box-shadow:0 6px 20px #0002,0 1px 3px #0001}
+.lastfab b{color:var(--acc);font-weight:700;margin-left:3px}
+@media (max-width:700px){.navchip span{display:none}.navchip{padding:0 9px}}
 </style>
 </head>
 <body>
@@ -988,12 +994,15 @@ body.hand .pages .sheet{touch-action:none}
       <div class="road" id="roadGrid"></div>
       <div class="rempty" id="roadEmpty" hidden><b>이 해에는 아직 항목이 없습니다</b><span>"+ 로드맵 항목"으로 목표나 프로젝트를 기간과 함께 추가하세요. 진행률을 넣으면 막대가 채워집니다.</span></div>
     </div>
+    <button id="calLast" class="lastfab" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><span></span></button>
   </section>
 
   <section id="note" hidden>
     <div class="bar">
       <button id="back" class="gbtn" aria-label="달력으로" title="달력으로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button id="navBack" class="navchip" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l-5 5 5 5M5 12h11a4 4 0 0 1 0 8h-2"/></svg><span></span></button>
       <h1 class="title" id="dLabel"></h1>
+      <button id="navLast" class="navchip" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><span></span></button>
       <span class="grow"></span>
       <button id="penOnly" class="pochip" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><span>펜만 쓰기</span></button>
       <span class="save" id="saveStat"></span>

@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.41.0';
+const APP_VERSION = '1.42.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -366,7 +366,9 @@ async function loadNoteIntoView(d, fromSync) {
 const DEV = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : '기기';
 const savedMsg = n => n.synced ? `이 ${DEV}에 저장됨 · 구글드라이브 백업됨` : `이 ${DEV}에 저장됨`;
 function setSave(txt, cls = '') { const s = $('saveStat'); if (!s) return; s.textContent = txt; s.className = 'save' + (cls ? ' ' + cls : ''); }
+var navStack = [], navPopping = false;                    // v1.42 [뒤로]: 노트에서 노트로 넘어간 길
 async function openNote(d) {
+  if (cur && cur !== d && !navPopping) { navStack = (navStack || []).concat(cur).slice(-20); }
   if (cur && cur !== d) await flush();
   cur = d; ready = false;
   if (location.hash !== '#d-' + d) location.hash = 'd-' + d;
@@ -377,6 +379,7 @@ async function openNote(d) {
   if (kindOf(d) !== 'todo' && monthKey(dt) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
   renderDayEv(); renderPlanNav(); buildSheets(); requestAnimationFrame(palApply);
   await loadNoteIntoView(d);
+  navChips();
 }
 async function closeNote() {
   selClear();
@@ -384,7 +387,7 @@ async function closeNote() {
   if (calPending().size) calRun();
   cur = null; delete document.body.dataset.kind; $('note').hidden = true; $('cal').hidden = false;
   if (/^#d-/.test(location.hash)) location.hash = 'cal';
-  loadIndex(); refreshView();
+  loadIndex(); refreshView(); navStack = []; navChips();
 }
 $('back').onclick = closeNote;
 /* ================= 플래너 이동 막대 (노트 화면) · 달력 메뉴 ================= */
@@ -2828,7 +2831,7 @@ new MutationObserver(() => { if (!$('note').hidden) requestAnimationFrame(() => 
 var slowSave = null, saveFailed = false;   // var: 노트를 처음 열 때 먼저 불릴 수 있어서
 function changed() {
   undoUi();
-  if (!ready) return; dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500);
+  if (!ready) return; markLast(); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500);
   if (!saveFailed) { if ($('saveStat').textContent.startsWith('이 ')) setSave(''); if (!slowSave) slowSave = setTimeout(() => { slowSave = null; if (dirty || saving) setSave('저장 중…', 'busy'); }, 1000); }
 }
 let flushing = Promise.resolve(); var saving = false;
@@ -3268,4 +3271,47 @@ function weekTodos(nmap) {
     });
   });
 }
+
+
+/* ================= v1.42 어느 화면이든 [뒤로]·[마지막으로 쓴 쪽] ================= */
+function shortKey(k) {
+  const t = kindOf(k), dt = dateOf(k);
+  if (t === 'day') return `${dt.getMonth() + 1}월 ${dt.getDate()}일`;
+  if (t === 'week') return `W${isoWeekNum(dt)} 주간`;
+  if (t === 'month') return `${dt.getMonth() + 1}월 월간`;
+  if (t === 'habit') return `${dt.getMonth() + 1}월 습관`;
+  return '할 일';
+}
+function markLast() {
+  if (!cur) return;
+  const i = livePage >= 0 ? livePage : 0, o = ls.get('lastWrite');
+  if (o && o.k === cur && o.i === i && Date.now() - o.t < 60000) return;
+  ls.set('lastWrite', {k: cur, i, t: Date.now()});
+}
+function lastWrite() { const o = ls.get('lastWrite'); return o && (o.k === 'todo' || validKey(o.k)) ? o : null; }
+async function goLast() {
+  const o = lastWrite(); if (!o) return;
+  if (cur !== o.k) await openNote(o.k);
+  requestAnimationFrame(() => {
+    const sh = document.querySelector(`#note .sheet[data-i="${o.i}"]`); if (!sh) return;
+    const top = sh.getBoundingClientRect().top + window.scrollY - (($('nhead') || {}).offsetHeight || 0) - 8;
+    window.scrollTo({top: Math.max(0, top), behavior: 'smooth'});
+  });
+}
+async function goBack() {
+  const k = navStack.pop(); if (!k) return navChips();
+  navPopping = true; try { await openNote(k); } finally { navPopping = false; }
+}
+function navChips() {
+  const b = $('navBack'), l = $('navLast'), f = $('calLast'), o = lastWrite();
+  const prev = navStack[navStack.length - 1];
+  if (b) { b.hidden = !cur || !prev; if (prev) { b.querySelector('span').textContent = shortKey(prev); b.title = `${keyLabel(prev)}(으)로 돌아가기`; } }
+  const page = o ? ` · ${o.i + 1}쪽` : '';
+  if (l) { l.hidden = !cur || !o || o.k === cur || o.k === prev; if (o) { l.querySelector('span').textContent = '마지막으로 쓴 쪽'; l.title = `마지막으로 쓴 쪽: ${keyLabel(o.k)}${page}`; } }
+  if (f) { f.hidden = !!cur || !o; if (o) { f.querySelector('span').innerHTML = `마지막으로 쓴 쪽 <b>${esc(shortKey(o.k))}${page}</b>`; f.title = `${keyLabel(o.k)}${page} 열기`; } }
+}
+$('navBack')?.addEventListener('click', goBack);
+$('navLast')?.addEventListener('click', goLast);
+$('calLast')?.addEventListener('click', goLast);
+navChips();
 }
