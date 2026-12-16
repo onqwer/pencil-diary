@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.71.0';
+const APP_VERSION = '1.72.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3433,14 +3433,17 @@ function expFree() { expImgs.forEach(x => URL.revokeObjectURL(x.url)); expImgs =
 async function expOpen() {
   const d = $('expDlg'); if (!d) return;
   if (!cur) expKind = 'json';
+  if (!expOpen.keep) expRange = 'page'; expOpen.keep = false;
   $('expTitle').textContent = cur ? `내보내기 · ${keyLabel(cur)}` : '내보내기';
   d.querySelectorAll('.expopt').forEach(b => { const need = b.dataset.k !== 'json'; b.disabled = need && !cur; });
   expFree(); expRender(); if (!d.open) d.showModal();
   if (cur) {
-    const job = ++expBusy, n = pages.length;
-    $('expPrev').innerHTML = `<p class="expwait">${n}쪽 미리보기를 만드는 중이에요…</p>`;
+    const job = ++expBusy; expN = null;
+    $('expPrev').innerHTML = `<p class="expwait">미리보기를 만드는 중이에요…</p>`;
+    const list = await expPages(); if (job !== expBusy) return;   // v1.72 기간
+    expN = list.length; $('expPrev').innerHTML = `<p class="expwait">${expN}쪽 미리보기를 만드는 중이에요…</p>`;
     const out = [];
-    for (let i = 0; i < n; i++) { const blob = await renderPng(pages[i], papers[i], cur, wstate[i], expS(), expTpl()); if (job !== expBusy) return; out.push({blob, url: URL.createObjectURL(blob), i}); }
+    for (let j = 0; j < list.length; j++) { const x = list[j], blob = await renderPng(x.p, x.ps, x.d, x.ws, expS(), expTpl()); if (job !== expBusy) return; out.push({blob, url: URL.createObjectURL(blob), i: j, cap: x.cap}); }
     expImgs = out; expRender();
   }
 }
@@ -3448,14 +3451,14 @@ async function expNoteCount() { try { const all = await idb.all('notes'); const 
 async function expRender() {
   const d = $('expDlg'); if (!d) return;
   d.querySelectorAll('.expopt').forEach(b => { const on = b.dataset.k === expKind; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
-  const n = cur ? pages.length : 0, pv = $('expPrev'), sum = $('expSum'), go = $('expGo');
+  const n = cur ? (expN ?? pages.length) : 0, pv = $('expPrev'), sum = $('expSum'), go = $('expGo');
   { const m = $('expMore'); if (m) m.hidden = expKind === 'json'; expMoreUI(); }
   if (expKind === 'json') {
     const c = await expNoteCount(); if (expKind !== 'json') return;
     pv.innerHTML = `<div class="expjson"><b>${c}</b><span>노트 모두</span><small>손글씨는 획 그대로 들어가서, 다시 가져오면 이어서 고칠 수 있어요</small></div>`;
     sum.innerHTML = `노트 <b>${c}개</b>를 모두 넣어요 · <code>.json</code>`; go.textContent = '파일 내보내기';
   } else {
-    if (expImgs.length === n && n) pv.innerHTML = expImgs.map(x => `<figure><img src="${x.url}" alt="${x.i + 1}쪽 미리보기"><figcaption>${x.i + 1}쪽</figcaption></figure>`).join('');
+    if (expImgs.length === n && n) pv.innerHTML = expImgs.map(x => `<figure><img src="${x.url}" alt="${esc(x.cap || x.i + 1 + '쪽')} 미리보기"><figcaption>${esc(x.cap || x.i + 1 + '쪽')}</figcaption></figure>`).join('');
     const mb = expImgs.length === n && n ? ` · 약 ${Math.max(0.1, expImgs.reduce((t, x) => t + x.blob.size, 0) / 1048576).toFixed(1)}MB` : '';
     sum.innerHTML = (expKind === 'pdf' ? `<b>${n}쪽 모두</b> 포함돼요 · 인쇄 창에서 'PDF로 저장'을 고르세요` : `<b>${n}쪽 모두</b> 포함돼요 · 쪽마다 그림 파일(PNG) 1개`) + mb;
     go.textContent = expKind === 'pdf' ? 'PDF 만들기' : '그림 내보내기';
@@ -3467,14 +3470,14 @@ function expPdf() {
   area = document.createElement('div'); area.id = 'printArea';
   area.innerHTML = expImgs.map(x => `<img src="${x.url}" alt="">`).join('');
   document.body.appendChild(area); document.body.classList.add('printing');
-  const t0 = document.title; document.title = expBase(cur);   // v1.71 PDF로 저장할 때 파일 이름
+  const t0 = document.title; document.title = expName();   // v1.71 PDF로 저장할 때 파일 이름
   const done = () => { document.title = t0; document.body.classList.remove('printing'); area.remove(); window.removeEventListener('afterprint', done); expFree(); };
   window.addEventListener('afterprint', done);
   window.print();
   setTimeout(() => { if (document.body.classList.contains('printing') && !matchMedia('print').matches) done(); }, 60000);
 }
 async function expPng() {
-  const base = expBase(cur), files = expImgs.map(x => new File([x.blob], `${base}${expImgs.length > 1 ? `_${x.i + 1}쪽` : ''}.png`, {type: 'image/png'}));
+  const base = expName(), files = expImgs.map(x => new File([x.blob], `${base}${expImgs.length > 1 ? `_${x.i + 1}쪽` : ''}.png`, {type: 'image/png'}));
   try { if (navigator.canShare && navigator.canShare({files})) { await navigator.share({files, title: base}); return true; } } catch (e) { if (e && e.name === 'AbortError') return false; }
   for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); await new Promise(r => setTimeout(r, 400)); }
   return true;
@@ -3899,9 +3902,10 @@ function expMoreUI() {
   const q = ['s', 'l'].includes(ls.get('expQ')) ? ls.get('expQ') : 'm';
   $('expQSeg')?.querySelectorAll('[data-eq]').forEach(b => b.classList.toggle('on', b.dataset.eq === q));
   const c = $('expTplChk'); if (c) c.checked = expTpl();
+  expRangeUI();
 }
-$('expQSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-eq]'); if (!b) return; ls.set('expQ', b.dataset.eq); expMoreUI(); if (cur) expOpen(); });
-$('expTplChk')?.addEventListener('change', e => { ls.set('expTpl', e.target.checked ? 1 : 0); if (cur) expOpen(); });
+$('expQSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-eq]'); if (!b) return; ls.set('expQ', b.dataset.eq); expMoreUI(); if (cur) { expOpen.keep = true; expOpen(); } });
+$('expTplChk')?.addEventListener('change', e => { ls.set('expTpl', e.target.checked ? 1 : 0); if (cur) { expOpen.keep = true; expOpen(); } });
 
 /* ================= v1.71 내보내기 파일 이름을 날짜로: 2026-12-17_하루쪽 · 2026-12-14~20_주간 · 2026-12_월간 ================= */
 function expBase(k) {
@@ -3912,4 +3916,34 @@ function expBase(k) {
   if (t === 'habit') return `${ym}_습관`;
   return '할일';
 }
+
+/* ================= v1.72 내보내기 기간(하루 쪽에서): 이 쪽(기본) / 이번 주 하루 쪽 / 이번 달 하루 쪽 ================= */
+var expN = null, expRange = 'page', expSpan = null;
+async function expPages() {
+  expSpan = null;
+  if (expRange === 'page' || kindOf(cur) !== 'day') return pages.map((p, i) => ({p, ps: papers[i], d: cur, ws: wstate[i], cap: `${i + 1}쪽`}));
+  const dt = parse(cur); let a0, b0;
+  if (expRange === 'week') { a0 = mondayOf(dt); b0 = new Date(a0); b0.setDate(a0.getDate() + 6); }
+  else { a0 = new Date(dt.getFullYear(), dt.getMonth(), 1); b0 = new Date(dt.getFullYear(), dt.getMonth() + 1, 0); }
+  expSpan = [ymd(a0), ymd(b0)];
+  const out = [];
+  for (const d = new Date(a0); d <= b0; d.setDate(d.getDate() + 1)) {
+    const k = ymd(d), md = `${d.getMonth() + 1}/${d.getDate()}`;
+    if (k === cur) { pages.forEach((p, i) => out.push({p, ps: papers[i], d: k, ws: wstate[i], cap: `${md} ${i + 1}쪽`})); continue; }
+    const n = await idb.get('notes', k).catch(() => null);
+    if (!n?.pages?.some(p => Array.isArray(p) && p.length)) continue;
+    const ws = cleanWs(n.ws);
+    n.pages.forEach((p, i) => { if (!Array.isArray(p) || !p.length) return; out.push({p, ps: n.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : 'lined', d: k, ws: ws[i] || {}, cap: `${md} ${i + 1}쪽`}); });
+  }
+  return out;
+}
+function expName() {
+  if (!expSpan) return expBase(cur);
+  const [a0, b0] = expSpan; return `${a0}~${a0.slice(0, 7) === b0.slice(0, 7) ? b0.slice(8) : b0.slice(5)}_하루쪽`;
+}
+function expRangeUI() {
+  const row = $('expRangeRow'); if (row) row.hidden = !cur || kindOf(cur) !== 'day';
+  $('expRangeSeg')?.querySelectorAll('[data-er]').forEach(b => b.classList.toggle('on', b.dataset.er === expRange));
+}
+$('expRangeSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-er]'); if (!b || !cur) return; expRange = b.dataset.er; expRangeUI(); expOpen.keep = true; expOpen(); });
 }
