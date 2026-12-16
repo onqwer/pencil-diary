@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.43.0';
+const APP_VERSION = '1.44.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1352,7 +1352,7 @@ function pickColor(hex, commit) {
 $('colorPick').addEventListener('input', e => pickColor(e.target.value, false));
 $('colorPick').addEventListener('change', e => pickColor(e.target.value, true));
 function penUI(full = true) {
-  document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', !erasing && stampSel < 0 && !lassoOn && +b.dataset.t === pen.t));
+  document.querySelectorAll('#types button').forEach(b => { b.classList.toggle('on', !erasing && stampSel < 0 && !lassoOn && +b.dataset.t === pen.t); b.classList.toggle('cur', +b.dataset.t === pen.t); });   // v1.44 cur: 접힌 도구 상자에 남는 지금 펜
   $('lasso').classList.toggle('on', lassoOn);
   if (sel && selMenu.isConnected && selMenu.dataset.kind === 'sel') showMenu('sel');
   if (full) document.querySelectorAll('#swatchList .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));

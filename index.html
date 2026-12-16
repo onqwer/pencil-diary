@@ -958,6 +958,10 @@ body.hand .pages .sheet{touch-action:none}
 .keysdlg h3{margin:16px 0 6px;font-size:13px;color:var(--acc);letter-spacing:.02em}
 .keysdlg dl{display:grid;grid-template-columns:150px 1fr;gap:8px 16px;margin:0;align-items:center}.keysdlg dt{white-space:nowrap;color:var(--mut);font-size:13px}.keysdlg dd{margin:0;font-size:14px}
 .keysdlg kbd{display:inline-block;min-width:24px;padding:2px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:light-dark(#fff,#2a2826);font:600 12.5px/1.4 system-ui;color:var(--ink);text-align:center}
+/* v1.44 도구 상자를 접어도 지금 펜·획 지우개·되돌리기·다시 하기는 남김 */
+#palette.folded .prow>#types,#palette.folded .prow>#eraser,#palette.folded .prow>#undo,#palette.folded .prow>#redo{display:flex!important}
+#palette.folded #types button:not(.cur){display:none!important}
+#palette.folded.v .prow>#types{flex-direction:column}
 </style>
 </head>
 <body>
