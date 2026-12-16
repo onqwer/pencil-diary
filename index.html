@@ -1160,6 +1160,10 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
     <div class="fonts" id="fontPick" role="radiogroup" aria-label="글꼴"></div>
   </section>
   <section class="sgrp" data-k="pen"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5z"/></svg>펜슬·필기</h5>
+    <div class="srow nohov"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5z"/><path d="M4 4l16 16"/></svg></i><span>펜만 쓰기<small>자동: 펜이 닿으면 손가락으로는 쓰지 않고 페이지만 넘겨요</small></span></div>
+    <div class="seg" id="penModeSeg" role="radiogroup" aria-label="펜만 쓰기"><button data-pm="auto">자동</button><button data-pm="on">켬</button><button data-pm="off">끔</button></div>
+    <div class="srow nohov" id="penRelRow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></i><span>자동 해제<small>펜을 이만큼 쓰지 않으면 손가락으로도 써요</small></span></div>
+    <div class="seg" id="penRelSeg" role="radiogroup" aria-label="자동 해제"><button data-pr="15">15분</button><button data-pr="30">30분</button><button data-pr="0">안 함</button></div>
     <button id="inkSet" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l5 5L9 20H4v-5z"/></svg></i><span>필기 설정<small>떨림 보정·모서리 살리기·압력 감도·최소 굵기, 시험 패드</small></span><b class="go">›</b></button>
     <div class="srow nohov"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V11M16 11V8a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.5L7 13"/></svg></i><span>손바닥 무시 감도<small class="msg" id="palmInfo"></small></span></div>
     <div class="seg" id="palmPick" role="group" aria-label="손바닥 무시 감도"><button data-pl="low">약하게</button><button data-pl="mid">보통</button><button data-pl="high">강하게</button></div>
@@ -1183,7 +1187,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
     <p class="msg" id="rtMsg"></p>
   </section>
   <section class="sgrp" data-k="lock"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>잠금</h5>
-    <label class="srow sw"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></i><span>앱 잠금 (PIN 4자리)<small>앱을 열 때와 다른 앱을 쓰다 돌아올 때 PIN을 물어요</small></span><input type="checkbox" id="lockOn"></label>
+    <label class="srow sw"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></i><span>앱 잠금 (PIN 4자리)<small>앱을 열 때와 다른 앱을 쓰다 돌아올 때 PIN을 물어요 · 이 기기 브라우저에서만 막는 가벼운 잠금이에요</small></span><input type="checkbox" id="lockOn"></label>
     <div class="srow nohov lkrow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></i><span>잠그기까지<small>다른 앱을 쓰다 돌아올 때</small></span>
       <div class="seg" id="lockAfter" role="radiogroup" aria-label="잠그기까지"><button data-la="0">바로</button><button data-la="60">1분</button><button data-la="300">5분</button></div></div>
     <label class="srow sw"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/></svg></i><span>앱 전환 화면에서 내용 가리기<small>여러 앱을 넘겨 볼 때 흐리게만 보여요</small></span><input type="checkbox" id="lockCover"></label>
