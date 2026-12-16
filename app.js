@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.85.0';
+const APP_VERSION = '1.86.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2279,6 +2279,8 @@ async function renderWeek() {
   const items = (await roadItems()).filter(it => it.start <= ymd(end) && it.end >= ymd(wk));
   if (my !== weekReq) return;
   $('weekRoad').innerHTML = items.length ? '<span class="wrl">이번 주 로드맵</span>' + items.map(it => { const p = Math.min(100, +it.prog || 0); return `<span class="wrc" style="--c:${esc(it.color)}"><i></i>${esc(it.title)}<em><s style="width:${p}%"></s></em><b>${p}%</b></span>`; }).join('') : '';
+  if (!items.length && !notes.length && !days.some(d => (byDay[ymd(d)] || []).length) && document.documentElement.dataset.dv === 'sian')   // v1.86 시안 C2: 빈 주 (펜슬 시안 버전에서만)
+    $('weekRoad').innerHTML = '<span class="wrl wkEmpty">이번 주는 아직 비어 있어요 · 날짜 칸을 누르면 그날 데일리가 열려요</span>';
   $('weekGrid').innerHTML = days.map(d => {
     const k = ymd(d), n = nmap.get(k), evs = byDay[k] || [], lines = (n?.t || '').trim().split('\n').filter(Boolean).slice(0, 4);
     return `<div class="wday${k === today ? ' today' : ''}${d.getDay() === 0 || holOf(k) ? ' sun' : d.getDay() === 6 ? ' sat' : ''}" tabindex="0" data-d="${k}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일">
