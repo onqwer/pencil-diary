@@ -997,6 +997,7 @@ body.hand .pages .sheet{touch-action:none}
 .gtip button{background:light-dark(#2b1f22,#efe6e8);color:light-dark(#fff,#1f1c19);padding:0 16px;white-space:nowrap;flex:none}
 .gtip span{line-height:1.35}
 .pal-bot .gtip{bottom:calc(env(safe-area-inset-bottom) + 154px)}
+html[data-hand="left"] #note .side{left:auto;right:16px}
 </style>
 </head>
 <body>
@@ -1241,6 +1242,8 @@ body.hand .pages .sheet{touch-action:none}
 <dialog id="inkDlg">
   <h2>필기 설정</h2>
   <section>
+    <label class="size" style="padding:0">쓰는 손 <select id="inkHand" style="margin-left:auto"><option value="right">오른손 (기본)</option><option value="left">왼손 편집</option></select></label>
+    <p class="msg" style="margin-top:-4px">왼손 편집이면 일정·메모 패널, 옆에 붙인 도구 상자, 선택 메뉴가 오른쪽으로 가요.</p>
     <label class="size" style="padding:0">떨림 보정 <input type="range" id="inkSmooth" min="0" max="3" step="1" style="flex:1;width:auto"><output id="inkSmoothV" style="width:3.5em">약하게</output></label>
     <p>높일수록 매끄럽지만 글씨가 흘려 보일 수 있습니다. 또박또박 쓰려면 "끄기"나 "약하게"를 고르세요.</p>
     <label class="chk"><input type="checkbox" id="inkCorner"> 꺾이는 모서리 살리기 (ㄱ·ㄴ·ㅁ 같은 획을 또렷하게)</label>

@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.49.0';
+const APP_VERSION = '1.50.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1675,7 +1675,8 @@ function showMenu(kind, at) {
   selMenu.dataset.kind = kind; selMenu._at = at;
   const b = kind === 'sel' ? sel.b : at.b, below = (b.y1 + 14) * scale, h = sh.clientHeight;
   sh.appendChild(selMenu);
-  selMenu.style.left = Math.max(4, Math.min(b.x0 * scale, sh.clientWidth - selMenu.offsetWidth - 4)) + 'px';
+  const mx = handL() ? b.x1 * scale - selMenu.offsetWidth : b.x0 * scale;   // v1.50 메뉴는 쓰는 손 반대쪽 끝에 맞춤
+  selMenu.style.left = Math.max(4, Math.min(mx, sh.clientWidth - selMenu.offsetWidth - 4)) + 'px';
   selMenu.style.top = (below + selMenu.offsetHeight < h ? below : Math.max(4, (b.y0 - 14) * scale - selMenu.offsetHeight)) + 'px';
   clearTimeout(menuTimer); if (kind !== 'sel') menuTimer = setTimeout(() => selMenu.remove(), 4000);
 }
@@ -3464,4 +3465,17 @@ function gUsed(id) {
   st[id] = {...(st[id] || {n: 0}), used: true}; ls.set('tipSt', st); $('gTip').hidden = true;
 }
 $('gTipOk').onclick = () => { $('gTip').hidden = true; };
+
+/* v1.50 왼손 편집: 한 설정으로 일정·메모 패널, 붙은 도구 상자, 선택 메뉴를 한꺼번에 반대로 (처음엔 묻지 않음, 오른손 기본) */
+function handL() { return ls.get('hand') === 'left'; }
+function handApply() { document.documentElement.dataset.hand = handL() ? 'left' : 'right'; const h = $('inkHand'); if (h) h.value = handL() ? 'left' : 'right'; }
+handApply();
+$('inkHand').onchange = e => {
+  const was = handL(), now = e.target.value === 'left'; if (was === now) return;
+  ls.set('hand', now ? 'left' : 'right'); handApply();
+  if (palSt.d === 'left' || palSt.d === 'right') palSt.d = palSt.d === 'left' ? 'right' : 'left';     // 옆에 붙은 도구 상자도 반대쪽으로
+  else if (!palDock() && palSt.x != null) palSt.x = Math.max(0, window.innerWidth - palSt.x - pal.offsetWidth);
+  flyClose(); palApply(); palSave();
+  flashStat(now ? '왼손 편집으로 바꿨어요' : '오른손 편집으로 바꿨어요');
+};
 }
