@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.57.0';
+const APP_VERSION = '1.58.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -275,7 +275,7 @@ function daySum(n) {
     if (t === 'daily' && o.todo == null) {                // 할 일: 글씨가 있거나 체크된 줄 수 대비 완료 수
       const rows = new Set();
       for (const s of n.pages[i] || []) { const x = s[2], y = s[3]; if (x >= 86 && x <= 482) { const r = Math.floor((y - DAILY_TODO_Y(0) + 38) / 47); if (r >= 0 && r < 9) rows.add(r); } }
-      let done = 0; for (let r = 0; r < 9; r++) { if (w['c' + r] || w['r' + r]) rows.add(r); if (w['c' + r] === 1) done++; }
+      let done = 0; for (let r = 0; r < 9; r++) { if (w['c' + r] || w['r' + r]) rows.add(r); if (w['c' + r] === 1) done++; if (w['c' + r] === 3) rows.delete(r); }   // 버린 할 일은 완료율에서 뺌
       if (rows.size) o.todo = [done, rows.size];
     }
   });
@@ -1838,7 +1838,8 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     rbox(x, top, s, s, 5, on ? accent : inkLine, on ? acc(dark ? .2 : .12) : null, lw * 1.1);
     if (!id) return;
     ctl(id, x - 12, top - 10, x + s + 12, top + s + 10);
-    if (on === 2) { ctx.save(); ctx.strokeStyle = accent; ctx.lineWidth = Math.max(1.5, 2.2 * k); ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo((x + s * .32) * k, (top + s * .22) * k); ctx.lineTo((x + s * .72) * k, (top + s * .5) * k); ctx.lineTo((x + s * .32) * k, (top + s * .78) * k); ctx.stroke(); ctx.restore(); }   // 넘김 '>'
+    if (on === 3) { ctx.save(); ctx.strokeStyle = inkLine; ctx.lineWidth = Math.max(1.2, 1.8 * k); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo((x + s * .28) * k, (top + s * .28) * k); ctx.lineTo((x + s * .72) * k, (top + s * .72) * k); ctx.moveTo((x + s * .72) * k, (top + s * .28) * k); ctx.lineTo((x + s * .28) * k, (top + s * .72) * k); ctx.stroke(); ctx.restore(); if (strike) strikeLine(...strike); }   // 버림 '×'
+    else if (on === 2) { ctx.save(); ctx.strokeStyle = accent; ctx.lineWidth = Math.max(1.5, 2.2 * k); ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo((x + s * .32) * k, (top + s * .22) * k); ctx.lineTo((x + s * .72) * k, (top + s * .5) * k); ctx.lineTo((x + s * .32) * k, (top + s * .78) * k); ctx.stroke(); ctx.restore(); }   // 넘김 '>'
     else if (on) { tick(x, top, s); if (strike) strikeLine(...strike); }
   };
   const doneCount = re => Object.keys(st).filter(id => re.test(id) && st[id] === 1).length;   // 넘긴 할 일(2)은 완료로 세지 않음
@@ -2263,7 +2264,7 @@ async function renderWeek() {
     planState = cleanWs(n.ws)[pi] || null; drawPaper(ctx, ptype(paper), k * dp, look.rule, look.margin, n.d, look.ink0); planState = null;
     drawAll(ctx, n.pages[pi], k * dp, x => colorCss(x, look));
   });
-  weekTodos(nmap);
+  weekTodos(nmap); weekPast(nmap, days);
 }
 $('weekGrid').addEventListener('click', e => { const c = e.target.closest('.wday'); if (c) openNote(c.dataset.d); });
 $('weekGrid').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('.wday'); if (c) openNote(c.dataset.d); } });
@@ -3302,7 +3303,7 @@ function weekTodos(nmap) {
     const box = document.createElement('div'); box.className = 'wtodo';
     box.setAttribute('aria-label', `데일리 할 일 ${items.length}개 중 ${done}개 완료`);
     box.innerHTML = `<div class="wtl">할 일 <b>${done}/${items.length}</b></div>` + items.map(x =>
-      `<div class="wtr s${x.c}" title="${x.c === 1 ? '완료' : x.c === 2 ? '다음 날로 넘김' : '아직'}"><i aria-hidden="true">${x.c === 1 ? '✓' : x.c === 2 ? '›' : ''}</i>`
+      `<div class="wtr s${x.c}" title="${WT_NAME[x.c] || '아직'}"><i role="button" tabindex="0" data-r="${x.r}" data-pi="${pi}" aria-label="${WT_NAME[x.c] || '아직'} · 눌러서 바꾸기">${WT_MARK[x.c] || ''}</i>`
       + (x.ss.length ? '<canvas></canvas>' : `<span>↻ ${esc(x.rt ? x.rt.title : '')}</span>`) + '</div>').join('');
     const ev = wb.querySelector('.wm'); ev ? wb.insertBefore(box, ev) : wb.appendChild(box);
     const look = paperLook(ps[pi] || 'daily'), dp = Math.min(window.devicePixelRatio || 1, 2);
@@ -3587,5 +3588,117 @@ function dropPick(i, p) {
   const paint = () => seg?.querySelectorAll('[data-ws]').forEach(b => b.classList.toggle('on', b.dataset.ws === (monFirst() ? 'mon' : 'sun')));
   seg?.addEventListener('click', e => { const b = e.target.closest('[data-ws]'); if (!b) return; ls.set('weekStart', b.dataset.ws); paint(); try { renderCal(); } catch {} try { if (cur) sizeSheets(); else refreshView(); } catch {} flashStat(b.dataset.ws === 'mon' ? '달력을 월요일부터 보여 줘요' : '달력을 일요일부터 보여 줘요'); });
   paint();
+}
+
+/* ================= v1.58 주간 할 일: 줄 왼쪽 톡 ○→✓→→ · 지난 할 일 한꺼번에 [모두 오늘로][모두 버리기] (자동 이월 없음) ================= */
+const WT_NAME = ['아직', '완료', '다음 날로 넘김', '버림'], WT_MARK = ['', '✓', '→', '×'];
+// 하루 노트 n의 데일리 pi쪽 r번째 줄 글씨를 toKey 날의 데일리 빈 줄로 복사. 성공하면 {r2}, 아니면 메시지 문자열
+async function copyTodoRow(n, pi, r, toKey) {
+  const from = rowStrokes(n.pages[pi] || [], r), dt = parse(toKey), lab = `${dt.getMonth() + 1}/${dt.getDate()}`;
+  if (!from.length) return null;                                   // 반복 할 일처럼 손글씨가 없는 줄은 표시만 바꿈
+  const t = await idb.get('notes', toKey).catch(() => null);
+  const blank = !t || (!(t.ps || []).length && (t.pages || []).every(p => !p.length));
+  const pg = blank ? [[]] : t.pages.map(p => p.slice()), ps = blank ? [paperVal('daily', pcolor(defPaper()))] : (t.ps || []).slice(), ws = blank ? [{}] : cleanWs(t.ws);
+  const ti = pg.findIndex((_, k) => ptype(ps[k]) === 'daily');
+  if (ti < 0) return `${lab} 노트에 데일리 서식이 없어 넘기지 못했어요`;
+  const w = ws[ti] || {};
+  let r2 = -1; for (let q = 0; q < 9; q++) if (!w['c' + q] && !w['r' + q] && !rowStrokes(pg[ti], q).length) { r2 = q; break; }
+  if (r2 < 0) return `${lab} 할 일 칸이 꽉 찼어요`;
+  const dy = DAILY_TODO_Y(r2) - DAILY_TODO_Y(r);
+  pg[ti].push(...from.map(s => tStroke(s, 1, 0, 0, 0, dy)));
+  while (ws.length < pg.length) ws.push({});
+  await idb.put('notes', summarize({d: toKey, pages: pg, ps, ws, t: t?.t || '', u: Date.now(), synced: false, fid: t?.fid}));
+  return {r2};
+}
+// 넘김을 되돌릴 때: 옮겨 둔 줄의 글씨가 그대로면 지움(손댄 줄은 남김)
+async function uncopyTodoRow(n, pi, r, mv) {
+  const diff = Math.floor(mv / 10), r2 = mv % 10 - 1; if (diff < 1 || r2 < 0) return;
+  const toKey = addDays(n.d, diff), t = await idb.get('notes', toKey).catch(() => null); if (!t) return;
+  const ti = (t.pages || []).findIndex((_, k) => ptype((t.ps || [])[k]) === 'daily'); if (ti < 0) return;
+  const dy = DAILY_TODO_Y(r2) - DAILY_TODO_Y(r), want = new Set(rowStrokes(n.pages[pi] || [], r).map(s => JSON.stringify(tStroke(s, 1, 0, 0, 0, dy))));
+  const pg = t.pages.map(p => p.slice()), keep = pg[ti].filter(s => !want.has(JSON.stringify(s)));
+  if (keep.length === pg[ti].length) return;
+  pg[ti] = keep;
+  await idb.put('notes', summarize({...t, pages: pg, ws: cleanWs(t.ws), u: Date.now(), synced: false}));
+}
+async function saveWs(n, ws) { await idb.put('notes', summarize({...n, ws, u: Date.now(), synced: false})); syncSoon(1500); }
+let wtBusy = false;
+async function weekCycle(d, pi, r) {
+  if (wtBusy) return; wtBusy = true;
+  try {
+    const n = await idb.get('notes', d).catch(() => null); if (!n) return;
+    const ws = cleanWs(n.ws); while (ws.length < (n.pages || []).length) ws.push({});
+    const w = ws[pi] = {...(ws[pi] || {})}, c = w['c' + r] || 0;
+    if (c === 0) { w['c' + r] = 1; flashStat('완료로 표시했어요'); }
+    else if (c === 1) {
+      const to = addDays(d, 1), res = await copyTodoRow(n, pi, r, to);
+      if (typeof res === 'string') { flashStat(res); return; }
+      w['c' + r] = 2; if (res) w['cm' + r] = 10 + res.r2 + 1; else delete w['cm' + r];
+      const dt = parse(to); flashStat(res ? `${dt.getMonth() + 1}/${dt.getDate()} 할 일 ${res.r2 + 1}번째 줄로 넘겼어요` : '다음 날로 넘김 표시했어요');
+    } else {
+      if (c === 2 && w['cm' + r]) await uncopyTodoRow(n, pi, r, w['cm' + r]);
+      delete w['c' + r]; delete w['cm' + r]; flashStat(c === 2 ? '넘김을 되돌렸어요' : '다시 할 일로 돌렸어요');
+    }
+    await saveWs(n, ws);
+  } finally { wtBusy = false; if (viewMode === 'week') renderWeek(); }
+}
+$('weekGrid').addEventListener('click', e => {
+  const b = e.target.closest('.wtr i[data-r]'); if (!b) return;
+  e.stopPropagation(); e.preventDefault();
+  weekCycle(b.closest('.wday').dataset.d, +b.dataset.pi, +b.dataset.r);
+}, true);
+$('weekGrid').addEventListener('keydown', e => {
+  const b = e.target.closest('.wtr i[data-r]'); if (!b || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.stopPropagation(); e.preventDefault();
+  weekCycle(b.closest('.wday').dataset.d, +b.dataset.pi, +b.dataset.r);
+}, true);
+// 이 주에서 오늘보다 앞선 날의 아직(○) 할 일
+function pastTodos(nmap, days) {
+  const today = ymd(new Date()), out = [];
+  days.forEach(dd => {
+    const k = ymd(dd); if (k >= today) return;
+    const n = nmap.get(k); if (!n) return;
+    const ps = n.ps || [], ws = cleanWs(n.ws);
+    (n.pages || []).forEach((pg, pi) => {
+      if (ptype(ps[pi]) !== 'daily') return;
+      const w = ws[pi] || {};
+      for (let r = 0; r < 9; r++) if (!w['c' + r] && (rowStrokes(pg, r).length || w['r' + r])) out.push({d: k, pi, r});
+    });
+  });
+  return out;
+}
+function weekPast(nmap, days) {
+  let bar = $('weekPast');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'weekPast'; bar.className = 'wpast'; $('weekGrid').before(bar); }
+  const list = pastTodos(nmap, days);
+  bar.hidden = !list.length;
+  if (!list.length) { bar.innerHTML = ''; return; }
+  bar.innerHTML = `<span>지난 할 일 <b>${list.length}개</b>가 남았어요</span><button type="button" data-wp="today">모두 오늘로</button><button type="button" data-wp="drop">모두 버리기</button>`;
+  bar.onclick = e => { const b = e.target.closest('button[data-wp]'); if (b) pastAll(b.dataset.wp, list); };
+}
+async function pastAll(kind, list) {
+  if (wtBusy || !list.length) return; wtBusy = true;
+  let moved = 0, skipped = '';
+  try {
+    const today = ymd(new Date()), byDay = new Map();
+    list.forEach(x => { if (!byDay.has(x.d)) byDay.set(x.d, []); byDay.get(x.d).push(x); });
+    for (const [d, xs] of byDay) {
+      const n = await idb.get('notes', d).catch(() => null); if (!n) continue;
+      const ws = cleanWs(n.ws); while (ws.length < (n.pages || []).length) ws.push({});
+      for (const x of xs) {
+        const w = ws[x.pi] = {...(ws[x.pi] || {})}; if (w['c' + x.r]) continue;
+        if (kind === 'drop') { w['c' + x.r] = 3; moved++; continue; }
+        const res = await copyTodoRow(n, x.pi, x.r, today);
+        if (typeof res === 'string') { skipped = res; break; }
+        const diff = Math.round((parse(today) - parse(d)) / 864e5);
+        w['c' + x.r] = 2; if (res && diff >= 1 && diff <= 9) w['cm' + x.r] = diff * 10 + res.r2 + 1; else delete w['cm' + x.r];
+        moved++;
+      }
+      await saveWs(n, ws);
+      if (skipped) break;
+    }
+    flashStat(kind === 'drop' ? `지난 할 일 ${moved}개를 버림으로 표시했어요 · 줄 왼쪽을 누르면 되돌릴 수 있어요`
+      : `지난 할 일 ${moved}개를 오늘로 옮겼어요${skipped ? ' · ' + skipped : ''}`);
+  } finally { wtBusy = false; if (viewMode === 'week') renderWeek(); }
 }
 }

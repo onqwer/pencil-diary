@@ -1001,6 +1001,15 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .pcdrop{display:flex;align-items:center;gap:6px;width:100%;margin:8px 0 2px;padding:7px 10px;border:1px solid var(--line,#e5dcd8);border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}.pcdrop svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}body.dropping .sheet{cursor:crosshair}
 @media (max-width:900px){#palette.h.ers .sizebox{display:none}#palette.h .hlonly{font-size:0;gap:0;padding:0 8px}#palette.h .hlonly i{width:12px}}
 .dow.mf div{color:var(--mut)!important}.dow.mf div:nth-child(6){color:light-dark(#3b6fb6,#8db4ea)!important}.dow.mf div:nth-child(7){color:var(--sun)!important}
+/* v1.58 주간 할 일 톡 · 지난 할 일 */
+.wtr i[data-r]{cursor:pointer;width:18px;height:18px;line-height:16px;font-size:12px;margin:-2px 0;touch-action:manipulation}
+.wtr i[data-r]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wtr.s3 i{border-color:var(--mut);color:var(--mut)}.wtr.s3 canvas,.wtr.s3 span{opacity:.35}
+.wtr.s2 i{color:var(--acc)}
+.wpast{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fbf8f4,#22201e);font-size:13.5px}
+.wpast[hidden]{display:none}.wpast span{flex:1 1 auto}
+.wpast button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg,transparent);color:inherit;cursor:pointer}
+.wpast button[data-wp="today"]{border-color:var(--acc);color:var(--acc);font-weight:600}
 </style>
 </head>
 <body>
