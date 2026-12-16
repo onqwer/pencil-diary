@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.75.0';
+const APP_VERSION = '1.76.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1326,7 +1326,7 @@ box.addEventListener('click', e => {
 });
 $('addPage').onclick = () => {
   if (!ready) return;
-  pages.push([]); papers.push(defPaper()); wstate[pages.length - 1] = {}; buildSheets(); changed();
+  pages.push([]); papers.push(addPaper()); wstate[pages.length - 1] = {}; buildSheets(); changed();
   sheets()[pages.length - 1].scrollIntoView({behavior: 'smooth', block: 'start'});
 };
 $('delPage').onclick = () => {
@@ -3970,5 +3970,18 @@ function scribbleToast(n) {
   if (u) u.onclick = () => { $('uToast').hidden = true; u.hidden = true; doUndo(); };
   const t = $('uToast'); if (t && u) new MutationObserver(() => { if (t.hidden) u.hidden = true; }).observe(t, {attributes: true, attributeFilter: ['hidden']});
   if (c) { c.checked = ls.get('scribbleToast') === 1; c.addEventListener('change', () => { ls.set('scribbleToast', c.checked ? 1 : 0); flashStat(c.checked ? '문질러 지우면 되돌리기 알림을 보여 줘요' : '문질러 지워도 알림 없이 지워요'); }); }
+}
+
+/* ================= v1.76 설정 › 디자인 › "새로 더한 쪽 종이": 마지막 고른 종이(기본) / 앞 쪽과 같게 ================= */
+function addPaper() {
+  if (ls.get('addPaper') !== 'prev' || !papers.length) return defPaper();
+  const v = papers[papers.length - 1], t = ptype(v);
+  return CAL_PLANS.has(t) ? paperVal('lined', pcolor(v)) : v;   // 플래너 양식 다음 쪽은 같은 색 줄 노트
+}
+{
+  const seg = $('addPaperSeg');
+  const apply = () => { const v = ls.get('addPaper') || 'last'; seg?.querySelectorAll('[data-ap]').forEach(b => b.classList.toggle('on', b.dataset.ap === v)); };
+  seg?.addEventListener('click', e => { const b = e.target.closest('[data-ap]'); if (!b) return; ls.set('addPaper', b.dataset.ap); apply(); flashStat(b.dataset.ap === 'prev' ? '새 쪽은 앞 쪽 종이를 따라가요' : '새 쪽은 마지막에 고른 종이로 시작해요'); });
+  apply();
 }
 }
