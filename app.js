@@ -4139,5 +4139,5 @@ function netBandUpdate() {
   el.hidden = !(document.documentElement.dataset.dv === 'sian' && !navigator.onLine && wasConnected());
 }
 window.addEventListener('online', netBandUpdate); window.addEventListener('offline', netBandUpdate);
-setTimeout(netBandUpdate, 700);
+setTimeout(() => { $('netBand').hidden = false; }, 700);
 }
