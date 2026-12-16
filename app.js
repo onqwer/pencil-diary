@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.52.0';
+const APP_VERSION = '1.53.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1031,6 +1031,7 @@ box.addEventListener('pointerdown', e => {
   const i = +sh.dataset.i, p = pt(e, i); livePage = i; lastT = e.timeStamp;
   if (selMenu.dataset.kind !== 'sel') selMenu.remove();          // 붙여넣기·선택하기 말풍선은 다음 필기에 닫힘
   downInfo = {t: e.timeStamp, i, p};
+  if (dropper) { dropPick(i, p); return; }   // v1.53 스포이드
   if (lassoOn) { lassoDown(i, p); return; }
   if (erasing) { pushUndo(i); live = 'erase'; eraseAt(i, p); if (erasing === 'area') drawEraserRing(i, p[0], p[1]); return; }
   if (stampSel >= 0) {
@@ -3462,7 +3463,7 @@ function pageColorsRender() {
   const pg = (cur && pages[pageInView()]) || [], seen = [];
   for (const s of pg) { if (typeOf(s) === 5) continue; const c = s[0]; if (!seen.includes(c)) seen.push(c); if (seen.length >= 8) break; }
   const hint = prevC != null && prevC !== pen.c ? `<p class="pchint">색 버튼을 길게 누르면 바로 전 색 <b style="background:${swatchBg(prevC)}"></b>으로 돌아가요</p>` : '';
-  el.innerHTML = seen.length ? `<p class="pclab">이 쪽에서 쓴 색</p><div class="pcrow">${seen.map(c => `<button class="sw${!erasing && c === pen.c ? ' on' : ''}" data-c="${c}" aria-label="이 쪽에서 쓴 색"><b style="background:${swatchBg(c)}"></b></button>`).join('')}</div>${hint}` : hint;
+  el.innerHTML = `<button class="pcdrop" id="dropBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l5 5-2 2-1-1-7 7H7v-3l7-7-1-1z"/><path d="M4 20l3-3"/></svg>종이에서 색 가져오기</button>` + (seen.length ? `<p class="pclab">이 쪽에서 쓴 색</p><div class="pcrow">${seen.map(c => `<button class="sw${!erasing && c === pen.c ? ' on' : ''}" data-c="${c}" aria-label="이 쪽에서 쓴 색"><b style="background:${swatchBg(c)}"></b></button>`).join('')}</div>${hint}` : hint);
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('#pageColors button[data-c]'); if (!b) return;
@@ -3522,5 +3523,23 @@ function inkWarn() {
     ls.set('inkWarned', [...seen, pen.c].slice(-40));
     flashStat('이 색은 지금 종이에서 잘 안 보여요 · 그대로 써도 돼요');
   } catch (e) {}
+}
+
+/* v1.53 C12 스포이드: 캔버스 안에서만, 누른 자리에서 가장 가까운 획의 색을 펜 색으로 */
+var dropper = false;
+document.addEventListener('click', e => {
+  if (!e.target.closest('#dropBtn')) return;
+  dropper = true; document.body.classList.add('dropping'); flyClose();
+  flashStat('색을 가져올 획을 눌러 주세요');
+});
+function dropPick(i, p) {
+  dropper = false; document.body.classList.remove('dropping');
+  let best = null, bd = 16 * 16;
+  for (const s of pages[i] || []) {
+    const t = typeOf(s);
+    for (let k = 2; k + 1 < s.length; k += t === 5 ? 99999 : 3) { const dx = s[k] - p[0], dy = s[k + 1] - p[1], d = dx * dx + dy * dy; if (d < bd) { bd = d; best = s; } }
+  }
+  if (!best) { flashStat('그 자리에 획이 없어서 색을 그대로 뒀어요'); return; }
+  pen.c = best[0]; erasing = false; renderSwatches(); penUI(); flashStat('그 획의 색을 가져왔어요');
 }
 }
