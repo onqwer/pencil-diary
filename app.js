@@ -4131,5 +4131,5 @@ function dbBlockedCheck() {
 function showDbBlocked() { const el = $('dbBlocked'); if (el) el.hidden = false; }
 $('dbbRetry').onclick = () => location.reload();
 $('dbbLook').onclick = () => { $('dbBlocked').hidden = true; setSave('저장 안 됨', 'err'); };
-setTimeout(dbBlockedCheck, 600);
+setTimeout(showDbBlocked, 600);
 }
