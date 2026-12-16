@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.35.0';
+const APP_VERSION = '1.36.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -357,11 +357,14 @@ async function loadNoteIntoView(d, fromSync) {
   const rtAdded = !fromSync && kindOf(d) === 'day' && await applyRoutines(d, false);
   if (cur !== d) return;
   ready = true; $('memo').disabled = false;
-  $('saveStat').textContent = fromSync ? '다른 기기의 변경을 불러왔습니다' : (n ? savedMsg(n) : '새 노트');
+  setSave(fromSync ? '다른 기기의 변경을 불러왔어요' : (n ? savedMsg(n) : '새 노트')); showSaveFail(false);
   buildSheets();
   if (rtAdded) changed();
 }
-const savedMsg = n => n.synced ? '저장됨 · 구글드라이브 백업됨' : '저장됨 · 이 기기';
+// v1.35 저장 문구: 실제로 저장이 끝난 뒤에만 '저장됨', 어디에 있는지 분명히
+const DEV = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : '기기';
+const savedMsg = n => n.synced ? `이 ${DEV}에 저장됨 · 구글드라이브 백업됨` : `이 ${DEV}에 저장됨`;
+function setSave(txt, cls = '') { const s = $('saveStat'); if (!s) return; s.textContent = txt; s.className = 'save' + (cls ? ' ' + cls : ''); }
 async function openNote(d) {
   if (cur && cur !== d) await flush();
   cur = d; ready = false;
@@ -1220,7 +1223,7 @@ function onTouch(e) {
     }
   }
 }
-function flashStat(msg) { const s = $('saveStat'); if (s) { s.textContent = msg; clearTimeout(flashStat.t); flashStat.t = setTimeout(() => { if (s.textContent === msg) s.textContent = ''; }, 1500); } }
+function flashStat(msg) { const s = $('saveStat'); if (s) { setSave(msg, 'flash'); clearTimeout(flashStat.t); flashStat.t = setTimeout(() => { if (s.textContent === msg) setSave(dirty ? '' : `이 ${DEV}에 저장됨`); }, 1500); } }
 // touchmove는 passive: iPad가 손가락 확대·스크롤 때마다 앱의 작업이 끝나길 기다리지 않음 (펜슬·손바닥은 touchstart에서 막으면 그 터치 전체가 막힘)
 for (const ev of ['touchstart', 'touchend', 'touchcancel']) box.addEventListener(ev, onTouch, {passive: false});
 box.addEventListener('touchmove', onTouch, {passive: true});
@@ -2746,23 +2749,47 @@ window.visualViewport?.addEventListener('resize', () => requestAnimationFrame(()
 new MutationObserver(() => { if (!$('note').hidden) requestAnimationFrame(() => { palPlace(); flyPlace(); }); }).observe($('note'), {attributes: true, attributeFilter: ['hidden']}); // 노트를 열 때 자리 다시 (아래 가운데는 JS가 가운데 맞춤) — hidden만 보므로 되풀이 없음
 
 /* ================= 저장 (기기에 즉시, 드라이브는 뒤이어) ================= */
-function changed() { if (!ready) return; dirty = true; $('saveStat').textContent = '저장 대기…'; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500); }
-let flushing = Promise.resolve();
+// v1.35 '저장 중…'은 1초 넘게 걸릴 때만, 실패하면 화면 위 카드 (화면의 내용은 그대로 두고 저절로 다시 시도)
+var slowSave = null, saveFailed = false;   // var: 노트를 처음 열 때 먼저 불릴 수 있어서
+function changed() {
+  if (!ready) return; dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500);
+  if (!saveFailed) { if ($('saveStat').textContent.startsWith('이 ')) setSave(''); if (!slowSave) slowSave = setTimeout(() => { slowSave = null; if (dirty || saving) setSave('저장 중…', 'busy'); }, 1000); }
+}
+let flushing = Promise.resolve(); var saving = false;
 function flush() { flushing = flushing.then(timedFlush, timedFlush); return flushing; }
 async function timedFlush() { const t0 = performance.now(); await doFlush(); perfNote('저장', performance.now() - t0); }
 async function doFlush() {
   clearTimeout(saveTimer); if (!dirty || !cur) return;
-  const d = cur; dirty = false;
+  const d = cur; dirty = false; saving = true;
   const prev = await idb.get('notes', d).catch(() => null);
   const n = summarize({d, pages: pages.map(p => p.slice()), ps: papers.slice(0, pages.length), ws: wstate.slice(0, pages.length).map(o => ({...(o || {})})), t: $('memo').value, u: Date.now(), synced: false, fid: prev?.fid});
   try {
     await idb.put('notes', n);
-    if (cur === d && !dirty) $('saveStat').textContent = wasConnected() ? '저장됨 · 백업 대기' : '저장됨 · 이 기기';
+    saving = false;
+    if (cur === d && !dirty) { clearTimeout(slowSave); slowSave = null; setSave(wasConnected() ? `이 ${DEV}에 저장됨 · 백업 대기` : `이 ${DEV}에 저장됨`); }
+    if (saveFailed) showSaveFail(false);
+    askPersist();
     if (kindOf(d) === 'day' && d.slice(0, 7) === monthKey(view)) { if (n.i || n.p) index[d] = {p: n.p, i: n.i}; else delete index[d]; }
     syncSoon(); if (kindOf(d) === 'day') calQueue(d); renderCalStat();
   } catch (e) {
-    dirty = true; $('saveStat').textContent = '저장 실패 — 다시 시도합니다'; saveTimer = setTimeout(flush, 3000);
+    saving = false; dirty = true; clearTimeout(slowSave); slowSave = null;
+    showSaveFail(true, e); saveTimer = setTimeout(flush, 3000);
   }
+}
+function showSaveFail(on, e) {
+  saveFailed = on; $('saveFail').hidden = !on;
+  if (!on) return;
+  const full = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''));
+  $('sfTitle').textContent = full ? `이 ${DEV}의 저장 공간이 거의 차서 방금 쓴 내용을 저장하지 못했어요.` : '방금 쓴 내용을 저장하지 못했어요.';
+  setSave('저장 안 됨', 'err');
+}
+$('sfRetry').onclick = () => { setSave('저장 중…', 'busy'); dirty = true; flush(); };
+$('sfExport').onclick = () => exportBackup();
+// 처음 저장할 때 한 번: 사파리가 저장 공간이 모자랄 때 이 앱의 기록을 지우지 않도록 요청
+function askPersist() {
+  if (ls.get('persistAsked') || !navigator.storage?.persist) return;
+  ls.set('persistAsked', 1);
+  navigator.storage.persist().then(ok => diag(`저장소 보존 요청: ${ok ? '허락됨' : '거절됨'}`)).catch(() => {});
 }
 window.addEventListener('pagehide', () => { flush(); });
 document.addEventListener('visibilitychange', () => {
@@ -2826,14 +2853,18 @@ $('autoCal').onchange = e => { ls.set('autoCal', e.target.checked); renderCalSta
 $('gConnect').onclick = () => connect(false);
 $('gSync').onclick = async () => { await flush(); await syncAll(); openSettings(); };
 $('gOff').onclick = () => { disconnect(); openSettings(); };
-$('exportBtn').onclick = async () => {
-  await flush();
-  const notes = (await idb.all('notes')).map(n => ({d: n.d, pages: n.pages, ps: n.ps || [], ws: n.ws || [], t: n.t, u: n.u}));
+$('exportBtn').onclick = () => exportBackup();
+// v1.35 저장이 실패해도 내보낼 수 있게: 기기에 있는 노트 + 지금 화면의 노트(저장 전이어도)
+async function exportBackup() {
+  if (!saveFailed) await flush();
+  const notes = (await idb.all('notes').catch(() => [])).map(n => ({d: n.d, pages: n.pages, ps: n.ps || [], ws: n.ws || [], t: n.t, u: n.u}));
+  if (cur && ready) { const k = notes.findIndex(n => n.d === cur); const now = {d: cur, pages: pages.map(p => p.slice()), ps: papers.slice(0, pages.length), ws: wstate.slice(0, pages.length).map(o => ({...(o || {})})), t: $('memo').value, u: Date.now()}; if (k >= 0) notes[k] = now; else notes.push(now); }
   const blob = new Blob([JSON.stringify({app: 'pencil-diary', v: 1, exported: Date.now(), notes})], {type: 'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `diary-backup-${ymd(new Date())}.json`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  $('fileMsg').textContent = `노트 ${notes.length}개를 내보냈습니다`;
-};
+  $('fileMsg').textContent = `노트 ${notes.length}개를 내보냈어요`;
+  if (saveFailed) flashStat(`노트 ${notes.length}개를 파일로 내보냈어요`);
+}
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;

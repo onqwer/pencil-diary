@@ -792,6 +792,23 @@ html[data-mt="std"] .palette{border-radius:22px}
 .mtPick{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 .pv-std{background:#F6E6E3}.pv-std i{top:13px;width:22px;height:14px;border-radius:7px;background:#FFFBFA}.pv-std i:nth-child(1){left:8px;background:#F2E0E2;box-shadow:inset 0 0 0 1.5px #B04A6A}.pv-std i:nth-child(2){left:34px}.pv-std i:nth-child(3){left:60px;background:#2E2626}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* v1.35 저장 상태: 점 + 짧은 글, 저장 실패는 화면 위 카드 (기록 보호 먼저) */
+#saveStat{display:inline-flex;align-items:center;gap:6px}
+#saveStat:not(:empty)::before{content:"";width:7px;height:7px;border-radius:50%;background:#2f8a57;flex:none}
+#saveStat.busy::before{background:#b97800}
+#saveStat.err{color:var(--sun);font-weight:600}
+#saveStat.err::before{background:var(--sun)}
+#saveStat.flash::before{display:none}
+.savefail{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:45;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0;padding:12px 14px 12px 12px;border-radius:14px;background:var(--paper);border:1px solid color-mix(in srgb,var(--sun) 35%,transparent);border-left:4px solid var(--sun);box-shadow:0 8px 24px -10px rgba(60,20,30,.35)}
+.savefail[hidden]{display:none}
+.sfmark{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--sun) 14%,transparent);color:var(--sun);font-size:16px}
+.sftext{flex:1 1 260px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.sftext strong{font-size:16px}
+.sftext span{font-size:13px;color:var(--mut)}
+.sfbtns{display:flex;gap:8px;flex-wrap:wrap}
+.sfbtns button{border-radius:999px;font-size:14px}
+.sfbtns .sfpri{background:var(--sun);border-color:var(--sun);color:light-dark(#fff,#1f1c19);font-weight:600}
 </style>
 </head>
 <body>
@@ -844,6 +861,11 @@ html[data-mt="std"] .palette{border-radius:22px}
       <button id="openSet2" class="gbtn" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     </div>
     <div class="pnav" id="pnav" role="navigation" aria-label="플래너 이동"></div>
+    <div class="savefail" id="saveFail" role="alert" hidden>
+      <b class="sfmark" aria-hidden="true">!</b>
+      <div class="sftext"><strong id="sfTitle">방금 쓴 내용을 저장하지 못했어요.</strong><span>화면의 내용은 그대로예요. 잠시 뒤 저절로 다시 저장해요.</span></div>
+      <div class="sfbtns"><button class="sfpri" id="sfRetry">다시 저장하기</button><button id="sfExport">파일로 내보내기</button></div>
+    </div>
     <div class="note">
       <div class="side">
         <div class="card" id="evCard">
