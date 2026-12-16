@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.47.0';
+const APP_VERSION = '1.48.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1354,6 +1354,7 @@ function pickColor(hex, commit) {
 $('colorPick').addEventListener('input', e => pickColor(e.target.value, false));
 $('colorPick').addEventListener('change', e => pickColor(e.target.value, true));
 function penUI(full = true) {
+  if (pen.c !== lastC) { if (lastC !== undefined) { prevC = lastC; ls.set('prevColor', prevC); } lastC = pen.c; }   // v1.48 바로 전 색 (색 버튼 길게 누르기)
   document.querySelectorAll('#types button').forEach(b => { b.classList.toggle('on', !erasing && stampSel < 0 && !lassoOn && +b.dataset.t === pen.t); b.classList.toggle('cur', +b.dataset.t === pen.t); });   // v1.44 cur: 접힌 도구 상자에 남는 지금 펜
   $('lasso').classList.toggle('on', lassoOn);
   if (sel && selMenu.isConnected && selMenu.dataset.kind === 'sel') showMenu('sel');
@@ -2753,7 +2754,7 @@ window.addEventListener('scroll', () => { if (palDock() === 'top') palPlace(); }
 /* 작은 팝업: 색(세로일 때) · 도장 · 도구 상자 설정 */
 function flyOpen(name) {
   flyPanel = name;
-  if (name === 'colors') $('flyColors').appendChild($('swatches'));
+  if (name === 'colors') { $('flyColors').appendChild($('swatches')); pageColorsRender(); }
   $('flyColors').hidden = name !== 'colors'; $('stampBar').hidden = name !== 'stamp'; $('pMenuPanel').hidden = name !== 'menu';
   $('pFly').hidden = false; $('pMenu').classList.toggle('on', name === 'menu');
   flyPlace();
@@ -3414,4 +3415,36 @@ $('expGo')?.addEventListener('click', async () => {
 });
 $('expOpen')?.addEventListener('click', () => expOpen());
 $('expFromSet')?.addEventListener('click', () => { document.querySelector('dialog[open]')?.close(); expOpen(); });
+
+/* v1.48 색 고르기: 이 쪽에서 쓴 색 줄 + 색 버튼 길게 누르면 바로 전 색 */
+var lastC, prevC = ls.get('prevColor');   // lastC는 초기화하지 않음 (앞서 penUI가 넣은 값 유지)
+function pageInView() {
+  const ss = sheets(); let i = 0;
+  for (let k = 0; k < ss.length; k++) if (ss[k].getBoundingClientRect().top <= window.innerHeight / 2) i = k;
+  return ss[i] ? +ss[i].dataset.i : 0;
+}
+function pageColorsRender() {
+  let el = $('pageColors');
+  if (!el) { el = document.createElement('div'); el.id = 'pageColors'; el.className = 'pagecolors'; }
+  $('flyColors').appendChild(el);
+  const pg = (cur && pages[pageInView()]) || [], seen = [];
+  for (const s of pg) { if (typeOf(s) === 5) continue; const c = s[0]; if (!seen.includes(c)) seen.push(c); if (seen.length >= 8) break; }
+  const hint = prevC != null && prevC !== pen.c ? `<p class="pchint">색 버튼을 길게 누르면 바로 전 색 <b style="background:${swatchBg(prevC)}"></b>으로 돌아가요</p>` : '';
+  el.innerHTML = seen.length ? `<p class="pclab">이 쪽에서 쓴 색</p><div class="pcrow">${seen.map(c => `<button class="sw${!erasing && c === pen.c ? ' on' : ''}" data-c="${c}" aria-label="이 쪽에서 쓴 색"><b style="background:${swatchBg(c)}"></b></button>`).join('')}</div>${hint}` : hint;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#pageColors button[data-c]'); if (!b) return;
+  pen.c = +b.dataset.c; erasing = false; renderSwatches(); penUI(); flyClose();
+});
+{
+  let lpT = 0, lpDone = false;
+  const cb = $('colorBtn');
+  cb.addEventListener('pointerdown', () => { lpDone = false; clearTimeout(lpT); lpT = setTimeout(() => {
+    if (prevC == null || prevC === pen.c) { flashStat('바로 전 색이 없어요'); lpDone = true; return; }
+    pen.c = prevC; erasing = false; lpDone = true; if (flyPanel) flyClose(); renderSwatches(); penUI(); flashStat('바로 전 색으로 바꿨어요');
+  }, 550); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => cb.addEventListener(t, () => clearTimeout(lpT)));
+  cb.addEventListener('click', e => { if (lpDone) { lpDone = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  cb.addEventListener('contextmenu', e => e.preventDefault());
+}
 }
