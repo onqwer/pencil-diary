@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.63.0';
+const APP_VERSION = '1.64.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3795,5 +3795,18 @@ async function pastAll(kind, list) {
     flashStat(+b.dataset.lm === 80 ? '올가미 안에 거의 다 들어온 획만 골라요' : '올가미 안에 반 넘게 들어온 획을 골라요');
   });
   apply();
+}
+
+/* ================= v1.64 필기 설정 › 펜 뗀 직후 0.3초 동안 도구 상자 손 닿음 무시 (기본 켬) ================= */
+{
+  const on = () => ls.get('palGuard') !== 0; let guard = 0;
+  const pal = $('palette'), chk = $('palGuardChk');
+  if (chk) { chk.checked = on(); chk.onchange = e => { ls.set('palGuard', e.target.checked ? 1 : 0); flashStat(e.target.checked ? '펜 뗀 직후 도구 상자 손 닿음은 무시해요' : '펜 뗀 직후에도 도구 상자를 바로 눌러요'); }; }
+  pal?.addEventListener('pointerdown', e => {
+    if (on() && e.pointerType === 'touch' && performance.now() - palm.penUp < 300) { guard = performance.now(); e.preventDefault(); e.stopPropagation(); diag('펜 뗀 직후 도구 상자 손 닿음 무시'); }
+  }, true);
+  pal?.addEventListener('click', e => {
+    if (guard && performance.now() - guard < 900) { guard = 0; e.preventDefault(); e.stopPropagation(); }
+  }, true);
 }
 }
