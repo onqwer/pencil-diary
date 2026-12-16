@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.81.0';
+const APP_VERSION = '1.82.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -905,7 +905,8 @@ function renderPaperDlg() {
   const plan = CAL_PLANS.has(t);
   $('pdTarget').textContent = `${paperTarget + 1}쪽 · 지금: ${PAPERS[t]} · ${PAPER_COLORS[c][0]}` + (plan ? ' — 달력 플래너 쪽이라 종이 색과 포인트 색만 바꿀 수 있습니다' : '');
   $('pdGroups').hidden = plan;
-  $('pdGroups').innerHTML = PAPER_GROUPS.map(([g, list]) => `<h3>${g}</h3><div class="pgrid">` + list.map(p =>
+  const rec = (ls.get('paperRecent') || []).filter(p => PAPERS[p] && !CAL_PLANS.has(p)).slice(0, 3);   // v1.82 시안 D10: 최근 쓴 양식 3개를 맨 위에
+  $('pdGroups').innerHTML = (rec.length ? [['최근 쓴 양식', rec]] : []).concat(PAPER_GROUPS).map(([g, list]) => `<h3>${g}</h3><div class="pgrid">` + list.map(p =>
     `<button class="ptile${p === t ? ' on' : ''}" data-ptype="${p}" aria-pressed="${p === t}"><canvas></canvas><span>${PAPERS[p]}</span></button>`).join('') + '</div>').join('');
   $('pdThemes').innerHTML = Object.entries(PTHEMES).map(([key, [name, col]]) =>
     `<button class="pcol${key === ptheme ? ' on' : ''}" data-ptheme="${key}" title="${name}" aria-label="포인트 색 ${name}"><b style="background:${col}"></b></button>`).join('');
@@ -914,7 +915,7 @@ function renderPaperDlg() {
   requestAnimationFrame(() => $('pdGroups').querySelectorAll('.ptile').forEach(b => paperThumb(b.querySelector('canvas'), paperVal(b.dataset.ptype, c))));
 }
 function setPaper(i, v) {
-  if (ptype(v) !== ptype(papers[i])) wstate[i] = {};
+  if (ptype(v) !== ptype(papers[i])) { wstate[i] = {}; const t = ptype(v); if (!CAL_PLANS.has(t)) ls.set('paperRecent', [t, ...(ls.get('paperRecent') || []).filter(x => x !== t)].slice(0, 3)); }
   papers[i] = v; ls.set('paper', v); redrawPage(i); changed();
   const b = box.querySelector(`.pbtn[data-pp="${i}"]`); if (b) b.innerHTML = paperBtn(v);
   renderPaperDlg();
