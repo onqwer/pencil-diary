@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.59.0';
+const APP_VERSION = '1.60.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1378,7 +1378,7 @@ function penUI(full = true) {
   dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = erasing === 'area' ? SEL_C : swatchBg(pen.c);
   ls.set('pen', pen);
 }
-$('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; lassoOn = false; selClear(); flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
+$('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; if (lassoOn) $('lasso').click(); selClear(); flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
 $('size').addEventListener('input', e => { if (erasing === 'stroke' || (lassoOn && stampSel < 0)) { penUI(); return; } pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : zIdx(pen.t)] = +e.target.value; penUI(); });
 function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; lassoOn = false; selClear(); flyClose(); } penUI(); }
 $('eraser').onclick = () => setEraser('stroke');
@@ -3545,7 +3545,21 @@ function dropPick(i, p) {
     for (let k = 2; k + 1 < s.length; k += t === 5 ? 99999 : 3) { const dx = s[k] - p[0], dy = s[k + 1] - p[1], d = dx * dx + dy * dy; if (d < bd) { bd = d; best = s; } }
   }
   if (!best) { flashStat('그 자리에 획이 없어서 색을 그대로 뒀어요'); return; }
-  pen.c = best[0]; erasing = false; renderSwatches(); penUI(); flashStat('그 획의 색을 가져왔어요');
+  pen.c = best[0]; erasing = false; renderSwatches(); penUI();
+  dropToast(best);   // v1.60 기본은 '이 색만', 토스트의 [이 펜 그대로]를 누르면 펜 종류·굵기까지
+}
+let dropT = 0;
+function dropToast(s) {
+  const t = $('dropToast'), b = $('dropPen'), ty = typeOf(s);
+  if (!t) { flashStat('그 획의 색을 가져왔어요'); return; }
+  $('uToast').hidden = true;
+  $('dropMsg').textContent = '이 색만 가져왔어요';
+  b.hidden = ty === 5 || (ty === pen.t && sizeOf(s) === pen.z[zIdx(ty)]);   // 도장이거나 이미 같은 펜이면 버튼 없음
+  b.onclick = () => {
+    pen.t = ty; pen.z[zIdx(ty)] = sizeOf(s); erasing = false; stampSel = -1; if (lassoOn) $('lasso').click();
+    penUI(); t.hidden = true; flashStat('그 획의 펜과 굵기까지 그대로 가져왔어요');
+  };
+  t.hidden = false; clearTimeout(dropT); dropT = setTimeout(() => { t.hidden = true; }, 5000);
 }
 
 /* v1.54 펜만 쓰기 설정 (시안: 상태_펜만쓰기켜짐·팝업_펜만쓰기) — 자동(기본)·켬·끔, 펜을 안 쓰면 자동 해제 15분(기본)·30분·안 함 */
