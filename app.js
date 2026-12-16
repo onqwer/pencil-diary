@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.56.0';
+const APP_VERSION = '1.57.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -248,6 +248,8 @@ const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
 const kindOf = k => /^\d{4}-\d{2}-\d{2}$/.test(k) ? 'day' : /^w\d{4}-\d{2}-\d{2}$/.test(k) ? 'week' : /^m\d{4}-\d{2}$/.test(k) ? 'month' : /^h\d{4}-\d{2}$/.test(k) ? 'habit' : k === 'todo' ? 'todo' : null;
 const dateOf = k => { const t = kindOf(k); return t === 'day' ? parse(k) : t === 'week' ? parse(k.slice(1)) : t === 'month' || t === 'habit' ? parse(k.slice(1) + '-01') : new Date(); };
 const validKey = k => !!kindOf(k) && !isNaN(dateOf(k));
+const monFirst = () => ls.get('weekStart') !== 'sun';   // v1.57 시안: 달력은 월요일 시작 (설정 › 디자인 › 주 시작)
+const dowOff = d => monFirst() ? (d.getDay() + 6) % 7 : d.getDay();
 const mondayOf = d => { const m = new Date(d); m.setHours(0, 0, 0, 0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
 const weekKey = d => 'w' + ymd(mondayOf(d));
 const monthPlanKey = d => 'm' + monthKey(d);
@@ -310,7 +312,8 @@ function setTitle(num, en, ko, aria) {   // 큰 세리프 숫자 + 기울인 영
 function renderCal() {
   if (viewMode !== 'month') { if (viewMode === 'week' && !cur) renderWeek(); return; }
   setTitle(pad(view.getMonth()+1), MONTHS_EN[view.getMonth()], `${view.getFullYear()}`, `${view.getFullYear()}년 ${view.getMonth()+1}월`);
-  const start = new Date(view); start.setDate(1 - view.getDay());
+  const start = new Date(view); start.setDate(1 - dowOff(view));
+  { const dw = document.querySelector('.dow'); if (dw) { const L = monFirst() ? '월화수목금토일' : '일월화수목금토'; dw.classList.toggle('mf', monFirst()); dw.innerHTML = L.split('').map(c => `<div>${c}</div>`).join(''); } }
   const t = ymd(new Date()); let h = '';
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
@@ -1914,14 +1917,14 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   const isoWeek = t => { const a = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = a.getUTCDay() || 7; a.setUTCDate(a.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(a.getUTCFullYear(), 0, 1)); return Math.ceil(((a - y0) / 864e5 + 1) / 7); };
   // 미니 달력: 그 달, 강조할 날(범위)과 오늘 동그라미
   const miniCal = (x, y, cw, rh, from, to, mark) => {
-    const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate(), off = first.getDay();
-    for (let c = 0; c < 7; c++) text(DOW[c], x + c * cw + cw / 2, y, 11, {align: 'center', alpha: .5, bold: true, color: c === 0 ? sunC : txt});
+    const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate(), off = dowOff(first), sh = monFirst() ? 1 : 0;
+    for (let c = 0; c < 7; c++) text(DOW[(c + sh) % 7], x + c * cw + cw / 2, y, 11, {align: 'center', alpha: .5, bold: true, color: (c + sh) % 7 === 0 ? sunC : txt});
     for (let n = 1; n <= days; n++) {
       const p = off + n - 1, cx = x + (p % 7) * cw + cw / 2, cy = y + 24 + Math.floor(p / 7) * rh;
       if (n >= from && n <= to) rbox(cx - cw / 2 + 1, cy - rh + 6, cw - 2, rh - 2, 4, null, tint);
       if (n === mark) circle(cx, cy - 4, rh * .44, null, accent);
       link(cx - cw / 2, cy - rh + 6, cx + cw / 2, cy + 6, ymd(new Date(Y, M - 1, n)));
-      text(String(n), cx, cy, 11, {align: 'center', alpha: n === mark ? 1 : .65, bold: n === mark, color: n === mark ? (dark ? '#111' : '#fff') : p % 7 === 0 ? sunC : txt});
+      text(String(n), cx, cy, 11, {align: 'center', alpha: n === mark ? 1 : .65, bold: n === mark, color: n === mark ? (dark ? '#111' : '#fff') : (p + sh) % 7 === 0 ? sunC : txt});
     }
   };
   // 날짜 머리말: 큰 숫자 + 이탤릭 월 이름 + 보조 글
@@ -2377,8 +2380,8 @@ async function renderYear() {
     for (let mo = 0; mo < 12; mo++) {
       const first = new Date(y, mo, 1), last = new Date(y, mo + 1, 0).getDate();
       h += `<div class="ym"><button class="ymh" data-m="${mo}" aria-label="${mo + 1}월 달력 보기">${mo + 1}<small>월</small><span>${MONTHS_EN[mo]}</span></button><div class="ymg">`
-        + '일월화수목금토'.split('').map((c, i) => `<b class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${c}</b>`).join('')
-        + '<i></i>'.repeat(first.getDay());
+        + (monFirst() ? '월화수목금토일' : '일월화수목금토').split('').map(c => `<b class="${c === '일' ? 'sun' : c === '토' ? 'sat' : ''}">${c}</b>`).join('')
+        + '<i></i>'.repeat(dowOff(first));
       for (let dd = 1; dd <= last; dd++) {
         const k = `${y}-${pad(mo + 1)}-${pad(dd)}`, dw = (first.getDay() + dd - 1) % 7, hn = hol.get(k);
         const cls = [hn || dw === 0 ? 'sun' : dw === 6 ? 'sat' : '', hn ? 'hol' : '', k === today ? 'today' : '', rec.has(k) ? 'rec' : ''].filter(Boolean).join(' ');
@@ -3576,5 +3579,13 @@ function dropPick(i, p) {
   b?.addEventListener('change', () => { eraseOnce = b.checked; ls.set('eraseOnce', eraseOnce ? 1 : 0); penUI(); });
   $('settings')?.addEventListener('toggle', sync); new MutationObserver(sync).observe($('settings'), {attributes: true, attributeFilter: ['open']});
   sync();
+}
+
+/* v1.57 설정 › 디자인 › 주 시작 요일 (월요일 기본) — 화면 달력·데일리/주간 작은 달력·연간 보기. 월간 플래너 종이는 이미 쓴 글씨 자리가 어긋나지 않게 그대로 */
+{
+  const seg = $('weekStartSeg');
+  const paint = () => seg?.querySelectorAll('[data-ws]').forEach(b => b.classList.toggle('on', b.dataset.ws === (monFirst() ? 'mon' : 'sun')));
+  seg?.addEventListener('click', e => { const b = e.target.closest('[data-ws]'); if (!b) return; ls.set('weekStart', b.dataset.ws); paint(); try { renderCal(); } catch {} try { if (cur) sizeSheets(); else refreshView(); } catch {} flashStat(b.dataset.ws === 'mon' ? '달력을 월요일부터 보여 줘요' : '달력을 일요일부터 보여 줘요'); });
+  paint();
 }
 }

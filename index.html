@@ -1000,6 +1000,7 @@ body.hand .pages .sheet{touch-action:none}
 html[data-hand="left"] #note .side{left:auto;right:16px}
 .pcdrop{display:flex;align-items:center;gap:6px;width:100%;margin:8px 0 2px;padding:7px 10px;border:1px solid var(--line,#e5dcd8);border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer}.pcdrop svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}body.dropping .sheet{cursor:crosshair}
 @media (max-width:900px){#palette.h.ers .sizebox{display:none}#palette.h .hlonly{font-size:0;gap:0;padding:0 8px}#palette.h .hlonly i{width:12px}}
+.dow.mf div{color:var(--mut)!important}.dow.mf div:nth-child(6){color:light-dark(#3b6fb6,#8db4ea)!important}.dow.mf div:nth-child(7){color:var(--sun)!important}
 </style>
 </head>
 <body>
@@ -1155,6 +1156,8 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
     <div class="row cacc" id="calAccents" role="radiogroup" aria-label="포인트 색"></div>
     <div class="slab">화면 모드<small>이 기기에서만 · 자동은 아이패드 설정을 따름</small></div>
     <div class="seg schemeSeg" id="schemeSeg" role="radiogroup" aria-label="화면 모드"><button data-sc="auto">자동</button><button data-sc="light">밝게</button><button data-sc="dark">어둡게</button></div>
+    <div class="slab">주 시작 요일<small>달력·작은 달력·연간 보기 (월간 플래너 종이는 그대로)</small></div>
+    <div class="seg" id="weekStartSeg" role="radiogroup" aria-label="주 시작 요일"><button data-ws="mon">월요일</button><button data-ws="sun">일요일</button></div>
     <div class="slab">메뉴 테마<small>보기 단추·도구 상자 모양과 색 · 이 기기에서만</small></div>
     <div class="mtPick" id="mtPick" role="radiogroup" aria-label="메뉴 테마"></div>
     <div class="slab">글꼴<small>달력·메뉴와 플래너 서식 글씨</small></div>
