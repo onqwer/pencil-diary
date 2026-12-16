@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.73.0';
+const APP_VERSION = '1.74.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3442,9 +3442,12 @@ async function expOpen() {
     const job = ++expBusy; expN = null;
     $('expPrev').innerHTML = `<p class="expwait">미리보기를 만드는 중이에요…</p>`;
     const list = await expPages(); if (job !== expBusy) return;   // v1.72 기간
-    expN = list.length; $('expPrev').innerHTML = `<p class="expwait">${expN}쪽 미리보기를 만드는 중이에요…</p>`;
+    expN = list.length;
+    const long = expN > 3;   // v1.74 긴 기간: 진행 막대와 [취소]
+    $('expPrev').innerHTML = long ? `<div class="expprog"><p class="expwait">${expN}쪽 중 <b id="expProgN">0</b>쪽 만들었어요…</p><progress id="expProgBar" max="${expN}" value="0"></progress><button type="button" class="ghost" id="expProgStop">취소</button></div>` : `<p class="expwait">${expN}쪽 미리보기를 만드는 중이에요…</p>`;
+    $('expProgStop')?.addEventListener('click', () => { expBusy++; expRange = 'page'; expOpen.keep = true; expOpen(); flashStat('긴 기간 내보내기를 멈추고 이 쪽으로 돌아왔어요'); });
     const out = [];
-    for (let j = 0; j < list.length; j++) { const x = list[j], blob = await renderPng(x.p, x.ps, x.d, x.ws, expS(), expTpl()); if (job !== expBusy) return; out.push({blob, url: URL.createObjectURL(blob), i: j, cap: x.cap}); }
+    for (let j = 0; j < list.length; j++) { if (long) { const nb = $('expProgN'), pb = $('expProgBar'); if (nb) nb.textContent = j; if (pb) pb.value = j; } const x = list[j], blob = await renderPng(x.p, x.ps, x.d, x.ws, expS(), expTpl()); if (job !== expBusy) return; out.push({blob, url: URL.createObjectURL(blob), i: j, cap: x.cap}); }
     expImgs = out; expRender();
   }
 }
