@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.36.0';
+const APP_VERSION = '1.37.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -353,7 +353,8 @@ async function loadNoteIntoView(d, fromSync) {
   papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : n ? 'lined' : i === 0 ? paperVal(PLAN_PAPER[kindOf(d)], pcolor(defPaper())) : defPaper());   // 예전 노트는 줄 노트, 새 노트 첫 쪽은 플래너
   wstate = pages.map((_, i) => ({...(cleanWs(n?.ws)[i] || {})}));
   $('memo').value = n?.t || '';
-  if (!fromSync) { undoStack = []; redoStack = []; }
+  if (!fromSync) { undoStack = []; redoStack = []; histOpen(false); }
+  undoUi();
   const rtAdded = !fromSync && kindOf(d) === 'day' && await applyRoutines(d, false);
   if (cur !== d) return;
   ready = true; $('memo').disabled = false;
@@ -1217,8 +1218,8 @@ function onTouch(e) {
     if (!all.length && palm.gest) {   // 모든 손가락을 뗌: 짧게 톡 친 손가락 수로 되돌리기·다시 실행
       const g = palm.gest; palm.gest = null;
       if (e.type === 'touchend' && ink.fingerTap && !g.palm && !g.moved && now - g.t < 350 && ready && !live) {
-        if (g.n === 2) { undoRedo(undoStack, redoStack); flashStat('두 손가락 톡 · 되돌리기'); }
-        else if (g.n === 3) { undoRedo(redoStack, undoStack); flashStat('세 손가락 톡 · 다시 실행'); }
+        if (g.n === 2) doUndo();
+        else if (g.n === 3) doRedo();
       }
     }
   }
@@ -1370,11 +1371,12 @@ $('eraser').onclick = () => setEraser('stroke');
 $('eraserArea').onclick = () => setEraser('area');
 
 /* ================= 되돌리기 · 다시 실행 ================= */
-function pushUndo(i) { undoStack.push({i, prev: pages[i].slice(), w: {...(wstate[i] || {})}}); if (undoStack.length > 300) undoStack.shift(); redoStack = []; }
+function pushUndo(i) { undoStack.push({i, prev: pages[i].slice(), w: {...(wstate[i] || {})}, t: Date.now()}); if (undoStack.length > 300) undoStack.shift(); redoStack = []; }
 function undoRedo(from, to) {
   const u = from.pop(); if (!u || u.i >= pages.length) return;
-  selClear(); to.push({i: u.i, prev: pages[u.i].slice(), w: {...(wstate[u.i] || {})}, x: u.x && {...u.x, add: !u.x.add}}); pages[u.i] = u.prev; if (u.w) wstate[u.i] = u.w; redrawPage(u.i); changed();
+  selClear(); to.push({i: u.i, prev: pages[u.i].slice(), w: {...(wstate[u.i] || {})}, x: u.x && {...u.x, add: !u.x.add}, t: u.t}); pages[u.i] = u.prev; if (u.w) wstate[u.i] = u.w; redrawPage(u.i); changed();
   if (u.x) migUndo(u.x);
+  return u;
 }
 // 할 일 넘기기의 되돌리기·다시 실행: 다음 날 노트에서 옮긴 글씨만 빼거나 다시 넣음 (그 사이 다음 날에 쓴 글씨는 그대로)
 async function migUndo(x) {
@@ -1384,8 +1386,81 @@ async function migUndo(x) {
   if (x.add) pg[x.pi].push(...x.s);
   await idb.put('notes', summarize({...t, pages: pg, u: Date.now(), synced: false})); syncSoon(1500);
 }
-$('undo').onclick = () => undoRedo(undoStack, redoStack);
-$('redo').onclick = () => undoRedo(redoStack, undoStack);
+/* v1.37 되돌리기·다시 하기: 화면 버튼 · 두/세 손가락 톡 · ⌘Z / ⇧⌘Z, 기록 창, 알림 띠 */
+// 한 동작이 바꾼 것을 짧게: 앞뒤 획을 비교 (획 배열은 그대로 옮겨지므로 같은 객체인지로 셈)
+function actDesc(i, before, after) {
+  const A = new Set(before || []), B = new Set(after || []);
+  let add = 0, del = 0; for (const s of B) if (!A.has(s)) add++; for (const s of A) if (!B.has(s)) del++;
+  const pg = pages.length > 1 ? ` · ${i + 1}쪽` : '';
+  if (add && !del) return `글씨 ${add}획${pg}`;
+  if (del && !add) return `${del}획 지움${pg}`;
+  if (add && del) return `${Math.max(add, del)}획 옮김·고침${pg}`;
+  return `칸 표시 바꿈${pg}`;
+}
+const ago = t => { if (!t) return ''; const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? '방금' : m < 60 ? `${m}분 전` : hm(t); };
+// 동작마다 {앞, 뒤} 상태: 되돌리기 칸은 다음 같은 쪽 기록이나 지금 쪽이 '뒤', 다시 하기 칸은 저장된 것이 '뒤'
+function timeline() {
+  const done = undoStack.map((u, k) => { const nx = undoStack.slice(k + 1).find(v => v.i === u.i); return {u, k, after: nx ? nx.prev : pages[u.i], before: u.prev}; });
+  const fut = []; const last = {};
+  for (let j = redoStack.length - 1; j >= 0; j--) { const r = redoStack[j]; const before = r.i in last ? last[r.i] : pages[r.i]; fut.push({r, j, before, after: r.prev}); last[r.i] = r.prev; }
+  return {done, fut};
+}
+function undoUi() {
+  const u = $('undo'), r = $('redo'); if (u) u.disabled = !undoStack.length; if (r) r.disabled = !redoStack.length;
+  if (!$('histPop').hidden) renderHist();
+}
+let toastT = 0;
+function undoToast(msg, canRedo) {
+  const t = $('uToast'); $('uToastMsg').textContent = msg; $('uToastRedo').hidden = !canRedo; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4000);
+}
+function doUndo(how) {
+  if (!undoStack.length) { flashStat('되돌릴 것이 없어요'); return; }
+  const top = undoStack[undoStack.length - 1], desc = actDesc(top.i, top.prev, pages[top.i]);
+  if (!undoRedo(undoStack, redoStack)) return;
+  undoUi(); undoToast(`되돌렸어요 · ${desc}`, true);
+}
+function doRedo() {
+  if (!redoStack.length) { flashStat('다시 할 것이 없어요'); return; }
+  const top = redoStack[redoStack.length - 1], desc = actDesc(top.i, pages[top.i], top.prev);
+  if (!undoRedo(redoStack, undoStack)) return;
+  undoUi(); undoToast(`다시 했어요 · ${desc}`, false);
+}
+$('undo').onclick = () => doUndo();
+$('redo').onclick = () => doRedo();
+$('uToastRedo').onclick = () => { $('uToast').hidden = true; doRedo(); };
+$('hpUndo').onclick = () => doUndo();
+$('hpRedo').onclick = () => doRedo();
+function renderHist() {
+  const {done, fut} = timeline(), rows = [];
+  for (const f of fut.slice().reverse()) rows.push(`<li><button class="fut" data-redo="${f.j}"><i></i><span class="t"><b>${esc(actDesc(f.r.i, f.before, f.after))}</b><small>${ago(f.r.t)}</small></span><span class="tag">되돌림</span></button></li>`);
+  for (const d of done.slice().reverse()) { const now = d.k === undoStack.length - 1; rows.push(`<li><button class="${now ? 'now' : ''}" data-undo="${d.k}"><i></i><span class="t"><b>${esc(actDesc(d.u.i, d.before, d.after))}</b><small>${ago(d.u.t)}${now ? ' · 지금 여기' : ''}</small></span><span></span></button></li>`); }
+  rows.push(`<li><button class="${undoStack.length ? '' : 'now'}" data-undo="-1"><i></i><span class="t"><b>이 쪽을 연 때</b><small>${undoStack.length ? '처음 상태' : '지금 여기'}</small></span><span></span></button></li>`);
+  $('hpList').innerHTML = rows.join('');
+  $('hpUndo').disabled = !undoStack.length; $('hpRedo').disabled = !redoStack.length;
+}
+function histOpen(on) {
+  const p = $('histPop'), b = $('histBtn'); p.hidden = !on; b.setAttribute('aria-expanded', on ? 'true' : 'false'); if (!on) return;
+  renderHist();
+  const r = b.getBoundingClientRect(), W = p.offsetWidth || 390, vw = window.innerWidth;
+  const below = r.bottom + 10, x = Math.min(Math.max(12, r.left + r.width / 2 - W / 2), vw - W - 12);
+  p.style.left = x + 'px';
+  if (below + 300 < viewH()) { p.style.top = below + 'px'; p.style.bottom = ''; } else { p.style.top = ''; p.style.bottom = (viewH() - r.top + 10) + 'px'; }
+}
+$('histBtn').onclick = () => histOpen($('histPop').hidden);
+$('hpList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.undo != null) { const k = +b.dataset.undo; let n = undoStack.length - 1 - k; if (!n) return; while (n-- > 0 && undoStack.length) undoRedo(undoStack, redoStack); undoUi(); undoToast('그때로 돌아갔어요', true); }
+  else if (b.dataset.redo != null) { const j = +b.dataset.redo; let n = redoStack.length - j; while (n-- > 0 && redoStack.length) undoRedo(redoStack, undoStack); undoUi(); undoToast('다시 했어요', false); }
+});
+document.addEventListener('pointerdown', e => { if (!$('histPop').hidden && !e.target.closest('#histPop,#histBtn')) histOpen(false); }, true);
+document.addEventListener('keydown', e => {
+  if ($('note').hidden || e.target.closest?.('input,textarea,[contenteditable]')) return;   // 글자 칸은 브라우저 자체 되돌리기
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); }
+  else if (mod && ((k === 'z' && e.shiftKey) || k === 'y')) { e.preventDefault(); doRedo(); }
+  else if (e.key === 'Escape' && !$('histPop').hidden) histOpen(false);
+});
 
 /* ================= 도형 · 획 계산 도구 ================= */
 const ptsOf = s => { const a = []; for (let j = 2; j < s.length; j += 3) a.push([s[j], s[j+1], s[j+2]]); return a; };
@@ -2752,6 +2827,7 @@ new MutationObserver(() => { if (!$('note').hidden) requestAnimationFrame(() => 
 // v1.35 '저장 중…'은 1초 넘게 걸릴 때만, 실패하면 화면 위 카드 (화면의 내용은 그대로 두고 저절로 다시 시도)
 var slowSave = null, saveFailed = false;   // var: 노트를 처음 열 때 먼저 불릴 수 있어서
 function changed() {
+  undoUi();
   if (!ready) return; dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500);
   if (!saveFailed) { if ($('saveStat').textContent.startsWith('이 ')) setSave(''); if (!slowSave) slowSave = setTimeout(() => { slowSave = null; if (dirty || saving) setSave('저장 중…', 'busy'); }, 1000); }
 }
