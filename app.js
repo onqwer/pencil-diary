@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.95.2';
+const APP_VERSION = '1.96.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -21,12 +21,18 @@ const ls = { get(k){ try { return JSON.parse(localStorage.getItem('diary:'+k)); 
 /* ================= IndexedDB ================= */
 const idb = (() => {
   let op;
-  const open = () => op ||= new Promise((res, rej) => {
-    const r = indexedDB.open('pencil-diary', 1);
-    r.onupgradeneeded = () => { const db = r.result; db.createObjectStore('notes', {keyPath: 'd'}); db.createObjectStore('kv'); };
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-  });
-  const tx = async (store, mode, fn) => {
+  // v1.96 시안 C6: 연결이 닫히거나(iOS가 뒤로 보낸 앱의 저장소를 닫음) 열기가 실패하면 다음 번에 새로 엶
+  const open = () => {
+    if (op) return op;
+    const mine = op = new Promise((res, rej) => {
+      const r = indexedDB.open('pencil-diary', 1);
+      r.onupgradeneeded = () => { const db = r.result; db.createObjectStore('notes', {keyPath: 'd'}); db.createObjectStore('kv'); };
+      r.onsuccess = () => { const db = r.result; db.onclose = () => { if (op === mine) op = null; }; db.onversionchange = () => { db.close(); if (op === mine) op = null; }; res(db); };
+      r.onerror = () => { if (op === mine) op = null; rej(r.error); };
+    });
+    return mine;
+  };
+  const tx1 = async (store, mode, fn) => {
     const db = await open();
     return new Promise((res, rej) => {
       const t = db.transaction(store, mode), req = fn(t.objectStore(store));
@@ -34,12 +40,17 @@ const idb = (() => {
       t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
     });
   };
+  const tx = (store, mode, fn) => tx1(store, mode, fn).catch(e => {   // 닫힌 연결이면 한 번만 새로 열고 다시 시도
+    if (e && (e.name === 'InvalidStateError' || e.name === 'UnknownError' || /clos/i.test(e.message || ''))) { op = null; return tx1(store, mode, fn); }
+    throw e;
+  });
   return {
     get: (s, k) => tx(s, 'readonly', st => st.get(k)),
     put: (s, v, k) => tx(s, 'readwrite', st => k === undefined ? st.put(v) : st.put(v, k)),
     del: (s, k) => tx(s, 'readwrite', st => st.delete(k)),
     range: (s, a, b) => tx(s, 'readonly', st => st.getAll(IDBKeyRange.bound(a, b))),
     all: s => tx(s, 'readonly', st => st.getAll()),
+    reopen: () => { const p = op; op = null; p?.then(db => { try { db.close(); } catch (e) {} }, () => {}); },
   };
 })();
 navigator.storage?.persist?.().catch(() => {});
@@ -249,7 +260,7 @@ const kindOf = k => /^\d{4}-\d{2}-\d{2}$/.test(k) ? 'day' : /^w\d{4}-\d{2}-\d{2}
 /* v1.95 공책: 이름·표지 색·종이를 노트의 bk 칸에 저장 (동기화·내보내기에 함께 실림, 지우면 del 표시만 → 휴지통) */
 const BOOK_COLORS = ['#A8475F', '#3E63C9', '#3D8B5A', '#B7791F', '#7B5CC4', '#2A2224', '#C2410C', '#7A7272'];
 const BOOK_PAPERS = [['blank', '무지'], ['lined', '줄'], ['grid', '모눈'], ['dot', '점']];
-const cleanBk = v => { if (!v || typeof v !== 'object') return null; const o = {n: String(v.n || '').trim().slice(0, 40) || '공책', c: BOOK_COLORS.includes(v.c) ? v.c : '', pp: BOOK_PAPERS.some(p => p[0] === v.pp) ? v.pp : 'lined'}; if (+v.del > 0) o.del = +v.del; return o; };
+const cleanBk = v => { if (!v || typeof v !== 'object') return null; const o = {n: String(v.n || '').trim().slice(0, 40) || '공책', c: BOOK_COLORS.includes(v.c) ? v.c : '', pp: BOOK_PAPERS.some(p => p[0] === v.pp) ? v.pp : 'lined'}; if (+v.del > 0) o.del = +v.del; if (typeof v.ph === 'string' && /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v.ph) && v.ph.length <= 160000) o.ph = v.ph; if (v.x) o.x = 1; return o; };   // v1.96 ph 내 사진 표지(줄인 JPEG) · x 휴지통 30일 지나 비움
 const bookNames = {};
 const dateOf = k => { const t = kindOf(k); return t === 'day' ? parse(k) : t === 'week' ? parse(k.slice(1)) : t === 'month' || t === 'habit' ? parse(k.slice(1) + '-01') : new Date(); };
 const validKey = k => !!kindOf(k) && !isNaN(dateOf(k));
@@ -4208,17 +4219,18 @@ setTimeout(() => { homeBandUpdate(); if (isSian()) storeInfo(); }, 800);
 let bookTrash = false, bookEdit = null, bookMenuK = null;
 const bookNew = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
 const bookWhen = u => { const d = new Date(u), t = new Date(); t.setHours(0, 0, 0, 0); const y = new Date(t); y.setDate(t.getDate() - 1); return d >= t ? '오늘' : d >= y ? '어제' : `${pad(d.getMonth() + 1)}/${pad(d.getDate())}`; };
-async function bookAll() { const ns = await idb.range('notes', 'b', 'b\uffff').catch(() => []); return ns.filter(n => kindOf(n.d) === 'book' && n.bk).map(n => { bookNames[n.d] = n.bk.n; return n; }).sort((a, b) => b.u - a.u); }
+async function bookAll() { const ns = (await idb.range('notes', 'b', 'b\uffff').catch(() => [])).filter(n => kindOf(n.d) === 'book' && n.bk && !n.bk.x); await bookPurge(ns); return ns.filter(n => !n.bk.x).map(n => { bookNames[n.d] = n.bk.n; return n; }).sort((a, b) => b.u - a.u); }
 async function bookPut(k, patch, base) {
   const l = base || await idb.get('notes', k).catch(() => null);
   const bk = cleanBk({...(l?.bk || {}), ...patch}); if (!bk) return;
   if (!patch.del && 'del' in patch) delete bk.del;
+  if ('ph' in patch && !patch.ph) delete bk.ph;
   const n = l ? {...l, d: k} : {d: k, pages: [[]], ps: [bk.pp], ws: [], t: ''};
   delete n.p; delete n.i;
   await idb.put('notes', summarize({...n, bk, u: Date.now(), synced: false}));
   bookNames[k] = bk.n; syncSoon();
 }
-const coverHtml = (bk, cls = '') => `<span class="bkcover${bk.c ? '' : ' none'}${cls}" style="${bk.c ? `--bc:${bk.c}` : ''}" aria-hidden="true"><i></i><b>${esc(bk.n)}</b></span>`;
+const coverHtml = (bk, cls = '') => `<span class="bkcover${bk.ph ? ' photo' : bk.c ? '' : ' none'}${cls}" style="${bk.ph ? `background-image:url(${bk.ph})` : bk.c ? `--bc:${bk.c}` : ''}" aria-hidden="true"><i></i><b>${esc(bk.n)}</b></span>`;
 async function bookListOpen() {
   if (cur) await flush();
   const dl = $('bookDlg'); if (!dl) return;
@@ -4230,11 +4242,12 @@ async function bookRender() {
   const live = all.filter(n => !n.bk.del), dead = all.filter(n => n.bk.del);
   const list = (bookTrash ? dead : live).filter(n => !q || n.bk.n.toLowerCase().includes(q));
   const diary = bookTrash || (q && !'다이어리'.includes(q)) ? '' : `<button type="button" class="bkcard" data-diary="1">${coverHtml({n: new Date().getFullYear() + ' 다이어리', c: 'var(--acc)'}, ' diary')}<b>${new Date().getFullYear()} 다이어리</b><small>달력 · 플래너</small></button>`;
-  $('bookGrid').innerHTML = diary + list.map(n => `<button type="button" class="bkcard${bookTrash ? ' dead' : ''}" data-k="${n.d}">${coverHtml(n.bk)}${bookEdit === n.d ? `<input class="bkren" value="${esc(n.bk.n)}" maxlength="40" aria-label="공책 이름">` : `<b>${esc(n.bk.n)}</b>`}<small>${bookTrash ? '누르면 되살려요' : '마지막 수정 ' + bookWhen(n.u)}</small></button>`).join('')
+  $('bookGrid').innerHTML = diary + list.map(n => `<button type="button" class="bkcard${bookTrash ? ' dead' : ''}" data-k="${n.d}">${coverHtml(n.bk)}${bookEdit === n.d ? `<input class="bkren" value="${esc(n.bk.n)}" maxlength="40" aria-label="공책 이름">` : `<b>${esc(n.bk.n)}</b>`}<small>${bookTrash ? `${bookDaysLeft(n.bk.del)}일 뒤 영구 삭제 · 누르면 되살려요` : '마지막 수정 ' + bookWhen(n.u)}</small>${bookTrash ? '' : bookBackupMark(n)}</button>`).join('')
     + (!list.length && (bookTrash || q) ? `<p class="bkempty">${bookTrash ? '휴지통이 비어 있어요' : `'${esc($('bookQ').value.trim())}' 공책이 없어요`}</p>` : '');
   $('bookH').textContent = bookTrash ? '휴지통' : '내 공책';
   $('bookNew').hidden = bookTrash;
   const tb = $('bookTrashBtn'); tb.hidden = !bookTrash && !dead.length; tb.textContent = bookTrash ? '‹ 내 공책으로' : `휴지통 ${dead.length}개`;
+  $('bookTrashNote').hidden = !bookTrash || !dead.length;
   $('bookHint').hidden = bookTrash || !live.length;
   const inp = $('bookGrid').querySelector('.bkren');
   if (inp) { inp.focus(); inp.select(); const done = async ok => { if (bookEdit !== inp.closest('[data-k]').dataset.k) return; const k = bookEdit; bookEdit = null; if (ok && inp.value.trim()) await bookPut(k, {n: inp.value}); bookRender(); };
@@ -4255,26 +4268,35 @@ async function bookDlgOpen(mode, k) {   // mode: new · cover
   const dl = $('newBookDlg'), all = await bookAll(), now = new Date();
   const last = all.find(n => !n.bk.del && n.bk.c)?.bk.c || null, avoid = last || BOOK_COLORS[0];   // 공책이 없으면 다이어리 표지색(첫 색)을 피함
   const st = {mode, k, n: `${now.getFullYear()}년 ${now.getMonth() + 1}월 공책`, c: BOOK_COLORS.find(c => c !== avoid), pp: 'lined'};
-  if (mode === 'cover') { const n = all.find(x => x.d === k); if (!n) return; Object.assign(st, {n: n.bk.n, c: n.bk.c, pp: n.bk.pp}); }
+  st.ph = '';
+  if (mode === 'cover') { const n = all.find(x => x.d === k); if (!n) return; Object.assign(st, {n: n.bk.n, c: n.bk.c, pp: n.bk.pp, ph: n.bk.ph || ''}); }
+  const recent = bookRecentCovers(all);
   $('nbH').textContent = mode === 'cover' ? '표지 바꾸기' : '새 공책'; $('nbGo').textContent = mode === 'cover' ? '바꾸기' : '만들기';
   $('nbNameRow').hidden = $('nbPaperRow').hidden = mode === 'cover';
   $('nbName').value = st.n;
   $('nbColorHint').textContent = mode === 'new' && last ? '최근 공책과 다른 색으로 골라 뒀어요' : '';
   const draw = () => {
-    $('nbColors').innerHTML = BOOK_COLORS.map(c => `<button type="button" role="radio" aria-checked="${st.c === c}" class="nbc${st.c === c ? ' on' : ''}" data-c="${c}" style="--bc:${c}" aria-label="표지 색 ${c}"></button>`).join('') + `<button type="button" role="radio" aria-checked="${!st.c}" class="nbnone${!st.c ? ' on' : ''}" data-c="">표지 없음</button>`;
+    $('nbColors').innerHTML = BOOK_COLORS.map(c => `<button type="button" role="radio" aria-checked="${!st.ph && st.c === c}" class="nbc${!st.ph && st.c === c ? ' on' : ''}" data-c="${c}" style="--bc:${c}" aria-label="표지 색 ${c}"></button>`).join('') + `<button type="button" role="radio" aria-checked="${!st.c && !st.ph}" class="nbnone${!st.c && !st.ph ? ' on' : ''}" data-c="">표지 없음</button>`
+      + `<button type="button" role="radio" aria-checked="${!!st.ph}" class="nbphoto${st.ph ? ' on' : ''}" data-photo="1">${st.ph ? `<span style="background-image:url(${st.ph})"></span>` : ''}${st.ph ? '다른 사진' : '내 사진'}</button>`;
+    const rc = recent.filter(r => r.ph ? r.ph !== st.ph : !(r.c === st.c && !st.ph));
+    $('nbRecentRow').hidden = !rc.length;
+    $('nbRecent').innerHTML = rc.map((r, i) => `<button type="button" class="nbrc${r.ph ? ' ph' : ''}" data-ri="${recent.indexOf(r)}" style="${r.ph ? `background-image:url(${r.ph})` : `--bc:${r.c}`}" aria-label="${r.ph ? '최근 쓴 사진 표지' : '최근 쓴 표지 색 ' + r.c}"></button>`).join('');
     $('nbPaper').innerHTML = BOOK_PAPERS.map(([v, t]) => `<button type="button" role="radio" aria-checked="${st.pp === v}" class="${st.pp === v ? 'on' : ''}" data-pp="${v}">${t}</button>`).join('');
-    $('nbPrev').innerHTML = coverHtml({n: $('nbName').value.trim() || '공책', c: st.c}, ' big');
+    $('nbPrev').innerHTML = coverHtml({n: $('nbName').value.trim() || '공책', c: st.c, ph: st.ph}, ' big');
     $('nbGo').disabled = mode === 'new' && !$('nbName').value.trim();
   };
-  $('nbColors').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; st.c = b.dataset.c; $('nbColorHint').textContent = ''; draw(); };
+  $('nbColors').onclick = e => {
+    if (e.target.closest('[data-photo]')) { const f = $('nbFile'); f.value = ''; f.onchange = async () => { const file = f.files?.[0]; if (!file) return; try { st.ph = await bookPhoto(file); $('nbColorHint').textContent = '사진을 표지 크기로 줄여 담았어요'; } catch (err) { $('nbColorHint').textContent = '이 사진은 열 수 없어요 · 다른 사진을 골라 주세요'; } draw(); }; f.click(); return; }
+    const b = e.target.closest('[data-c]'); if (!b) return; st.c = b.dataset.c; st.ph = ''; $('nbColorHint').textContent = ''; draw(); };
+  $('nbRecent').onclick = e => { const b = e.target.closest('[data-ri]'); if (!b) return; const r = recent[+b.dataset.ri]; if (!r) return; st.ph = r.ph || ''; if (!r.ph) st.c = r.c; $('nbColorHint').textContent = ''; draw(); };
   $('nbPaper').onclick = e => { const b = e.target.closest('[data-pp]'); if (!b) return; st.pp = b.dataset.pp; draw(); };
   $('nbName').oninput = draw;
   $('nbNameX').onclick = () => { $('nbName').value = ''; $('nbName').focus(); draw(); };
   $('nbClose').onclick = () => dl.close();
   $('nbGo').onclick = async () => {
-    if (mode === 'cover') { await bookPut(k, {c: st.c}); dl.close(); bookRender(); return; }
+    if (mode === 'cover') { await bookPut(k, {c: st.c, ph: st.ph}); dl.close(); bookRender(); return; }
     const name = $('nbName').value.trim(); if (!name) return;
-    const nk = bookNew(); await bookPut(nk, {n: name, c: st.c, pp: st.pp});
+    const nk = bookNew(); await bookPut(nk, {n: name, c: st.c, pp: st.pp, ph: st.ph});
     dl.close(); $('bookDlg').close(); openNote(nk);
   };
   draw(); dl.showModal(); if (mode === 'new') { $('nbName').focus(); $('nbName').select(); }
@@ -4308,10 +4330,66 @@ async function bookDlgOpen(mode, k) {   // mode: new · cover
       if (b.dataset.bm === 'cover') { bookDlgOpen('cover', k); }
       else if (b.dataset.bm === 'rename') { bookEdit = k; }
       else if (b.dataset.bm === 'dup') { const nk = bookNew(), cp = {...n}; delete cp.fid; delete cp.synced; await bookPut(nk, {...n.bk, n: n.bk.n + ' 사본', del: 0}, cp); $('bookMsg').textContent = `'${n.bk.n} 사본'을 만들었어요`; }
-      else if (b.dataset.bm === 'del') { if (cur === k) await closeNote(); await bookPut(k, {del: Date.now()}); $('bookMsg').textContent = `'${n.bk.n}'을(를) 휴지통으로 옮겼어요 · 아래 휴지통에서 되살릴 수 있어요`; }
+      else if (b.dataset.bm === 'del') { if (cur === k) await closeNote(); await bookPut(k, {del: Date.now()}); $('bookMsg').textContent = `'${n.bk.n}'을(를) 휴지통으로 옮겼어요 · 30일 동안 휴지통에서 되살릴 수 있어요`; }
       bookRender();
     });
     menu.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); bookMenuClose(); } });
   }
 }
+
+/* ================= v1.96 공책 마무리: 내 사진 표지 · 최근 표지 줄 · 휴지통 30일 · 백업 표시 (펜슬 시안 버전의 공책에서만) + 시안 C6 저장소 다시 열기 ================= */
+const BOOK_KEEP = 30 * 864e5;
+function bookDaysLeft(del) { return Math.max(1, Math.ceil((+del + BOOK_KEEP - Date.now()) / 864e5)); }
+async function bookPurge(ns) {   // 휴지통에서 30일 지난 공책: 손글씨를 비우고 x 표시만 남김(동기화로 다른 기기에서도 사라지게)
+  for (const n of ns) {
+    if (!n.bk.del || Date.now() - n.bk.del < BOOK_KEEP) continue;
+    if (cur === n.d) continue;
+    const bk = {...n.bk, x: 1}; delete bk.ph;
+    const t = {d: n.d, pages: [[]], ps: [n.bk.pp], ws: [], t: '', bk, u: Date.now(), synced: false, ...(n.fid ? {fid: n.fid} : {})};
+    await idb.put('notes', summarize(t)).catch(() => {});
+    n.bk = bk; delete bookNames[n.d];
+  }
+  if (ns.some(n => n.bk.x && !n.synced)) syncSoon();
+}
+function bookBackupMark(n) {   // 구글에 연결했을 때만: 백업됨 · 백업 대기, 연결 안 했으면 이 기기에만
+  if (!wasConnected()) return `<span class="bkbk local">이 ${DEV}에만</span>`;
+  return n.synced ? '<span class="bkbk ok">백업됨</span>' : '<span class="bkbk wait">백업 대기</span>';
+}
+function bookRecentCovers(all) {   // 최근 수정한 공책들의 표지 (같은 것은 한 번만, 4개까지)
+  const out = [], seen = new Set();
+  for (const n of all) {
+    if (n.bk.del) continue;
+    const key = n.bk.ph ? 'p' + n.bk.ph.length + n.bk.ph.slice(-40) : n.bk.c ? 'c' + n.bk.c : '';
+    if (!key || seen.has(key)) continue; seen.add(key);
+    out.push(n.bk.ph ? {ph: n.bk.ph} : {c: n.bk.c});
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+function bookPhoto(file) {   // 사진을 표지 크기(최대 360×480)로 잘라 JPEG로 줄임
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      const W2 = 360, H2 = 480, cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
+      const r = Math.max(W2 / im.naturalWidth, H2 / im.naturalHeight), w = im.naturalWidth * r, h = im.naturalHeight * r;
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, W2, H2); cx.drawImage(im, (W2 - w) / 2, (H2 - h) / 2, w, h);
+      let q = .78, out = cv.toDataURL('image/jpeg', q);
+      while (out.length > 150000 && q > .35) { q -= .1; out = cv.toDataURL('image/jpeg', q); }
+      out.length <= 160000 ? res(out) : rej(new Error('too big'));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+    im.src = url;
+  });
+}
+// 시안 C6: 앱이 다시 앞으로 오거나 다시 보일 때 저장소 연결을 확인하고, 닫혔으면 새로 엶
+async function dbRecheck() {
+  try { await idb.get('kv', '__ping'); return; } catch (e) {}
+  idb.reopen();
+  try { await idb.get('kv', '__ping'); const el = $('dbBlocked'); if (el && !el.hidden) { el.hidden = true; setSave('저장소를 다시 열었어요'); } }
+  catch (e) { dbBlockedCheck(); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) dbRecheck(); });
+window.addEventListener('pageshow', e => { if (e.persisted) dbRecheck(); });
+window.addEventListener('focus', () => dbRecheck());
 }

@@ -1122,6 +1122,14 @@ html:not([data-dv="sian"]) .storeOnly{display:none}
 .sres button.hasTh{flex-direction:row;align-items:center;gap:10px}
 .sres .sThumb{width:44px;height:62px;flex:none;border-radius:4px;border:1px solid var(--line)}
 .sres .sTx{display:flex;flex-direction:column;gap:2px;min-width:0}
+/* v1.96 공책 마무리: 내 사진 표지 · 최근 표지 줄 · 백업 표시 */
+.bkcover.photo{background:#ddd center/cover no-repeat}.bkcover.photo>i{background:rgba(0,0,0,.18)}
+.nbphoto{display:inline-flex;align-items:center;gap:6px;min-height:36px;border-radius:999px;border:1.5px dashed var(--line);background:none;color:var(--ink);padding:0 12px 0 10px;font:inherit;font-size:13px}
+.nbphoto.on{border-style:solid;border-color:var(--ink)}.nbphoto>span{width:22px;height:28px;border-radius:4px;background:center/cover no-repeat}
+.nbrc{width:32px;height:42px;border-radius:6px;border:2px solid var(--paper);background:var(--bc);box-shadow:0 0 0 1px var(--line);padding:0}.nbrc.ph{background:center/cover no-repeat}
+.bookdlg .nbrc:not(.ph){background:var(--bc)!important}
+.bkbk{align-self:flex-start;margin-top:2px;font-size:11px;font-weight:600;border-radius:999px;padding:1px 8px;background:color-mix(in srgb,var(--mut) 12%,transparent);color:var(--mut)}
+.bkbk.ok{background:color-mix(in srgb,#3D8B5A 14%,transparent);color:#2F6E46}.bkbk.wait{background:color-mix(in srgb,#B7791F 14%,transparent);color:#8A5A12}
 </style>
 </head>
 <body>
@@ -1460,13 +1468,15 @@ html:not([data-dv="sian"]) .storeOnly{display:none}
 <div class="bkbar"><input id="bookQ" type="search" placeholder="공책 찾기" aria-label="공책 찾기" autocomplete="off"><button id="bookNew" class="exppri" type="button">+ 새 공책</button></div>
 <p id="bookHint" class="bkhint">공책을 길게 누르면 표지·이름을 바꾸거나 복제·휴지통으로 옮길 수 있어요</p><p id="bookMsg" class="bkmsg" role="status"></p>
 <div id="bookGrid" class="bkgrid"></div>
+<p id="bookTrashNote" class="bkhint" hidden>휴지통에 넣은 공책은 30일 동안 보관하고, 그 뒤엔 영구 삭제해요</p>
 <p class="bktrash"><button id="bookTrashBtn" type="button" hidden></button></p>
 <div id="bookMenu" class="bkmenu" role="menu" hidden><button type="button" data-bm="cover" role="menuitem">표지 바꾸기</button><button type="button" data-bm="rename" role="menuitem">이름 바꾸기</button><hr><button type="button" data-bm="dup" role="menuitem">복제</button><button type="button" data-bm="del" role="menuitem" class="danger">휴지통으로</button></div>
 </dialog>
 <dialog id="newBookDlg" class="keysdlg bookdlg" aria-labelledby="nbH"><div class="khead"><button id="nbClose" type="button">닫기</button><h2 id="nbH">새 공책</h2><button id="nbGo" type="button">만들기</button></div>
 <div class="nbbody"><div class="nbprev"><div id="nbPrev"></div><small>미리 보기</small></div>
 <div class="nbform"><div id="nbNameRow" class="nbform"><label class="nblab" for="nbName">이름</label><div class="nbname"><input id="nbName" maxlength="40" autocomplete="off"><button id="nbNameX" type="button" aria-label="이름 지우기">×</button></div><small class="nbhint">오늘 날짜로 미리 채웠어요. 바로 고쳐 써도 돼요.</small></div>
-<span class="nblab">표지</span><div id="nbColors" class="nbcolors" role="radiogroup" aria-label="표지 색"></div><small id="nbColorHint" class="nbhint"></small>
+<div id="nbRecentRow" class="nbform" hidden><span class="nblab">최근 표지</span><div id="nbRecent" class="nbcolors" aria-label="최근 쓴 표지"></div></div>
+<span class="nblab">표지</span><input id="nbFile" type="file" accept="image/*" hidden><div id="nbColors" class="nbcolors" role="radiogroup" aria-label="표지 색"></div><small id="nbColorHint" class="nbhint"></small>
 <div id="nbPaperRow" class="nbform"><span class="nblab">종이</span><div class="seg" id="nbPaper" role="radiogroup" aria-label="종이"></div></div></div></div></dialog>
 <dialog id="keysDlg" class="keysdlg" aria-labelledby="keysH"><div class="khead"><h2 id="keysH">단축키</h2><button id="keysClose" class="gbtn" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><p>모든 단축키는 화면 버튼으로도 할 수 있어요.</p><div id="keysBody"></div></dialog>
 <dialog id="lockDlg" class="lockdlg" aria-label="잠금">
