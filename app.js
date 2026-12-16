@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.50.0';
+const APP_VERSION = '1.51.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3037,20 +3037,48 @@ async function exportBackup() {
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try {
-    const data = JSON.parse(await f.text());
-    if (!Array.isArray(data.notes)) throw new Error('형식 오류');
-    let n = 0;
-    for (const x of data.notes) {
-      if (!validKey(String(x.d)) || !Array.isArray(x.pages)) continue;
-      const l = await idb.get('notes', x.d);
-      if (l && l.u >= (+x.u || 0)) continue;
-      await idb.put('notes', summarize({d: x.d, pages: x.pages, ps: Array.isArray(x.ps) ? x.ps : [], ws: 'ws' in x ? cleanWs(x.ws) : cleanWs(l?.ws), t: String(x.t || ''), u: +x.u || Date.now(), synced: false, fid: l?.fid})); n++;
-    }
-    $('fileMsg').textContent = `노트 ${n}개를 가져왔습니다`;
-    loadIndex(); syncSoon(500); if (cur) loadNoteIntoView(cur);
-  } catch (err) { $('fileMsg').textContent = '가져오기 실패: 다이어리 백업 파일이 아닙니다'; }
+  let data;
+  try { data = JSON.parse(await f.text()); if (!Array.isArray(data.notes)) throw new Error('형식 오류'); }
+  catch (err) { $('fileMsg').textContent = '가져오기 실패: 다이어리 백업 파일이 아니에요'; return; }
+  // v1.51 겹치는 노트는 '바꾸기·덧붙이기·건너뛰기'를 물어봄 (안 고르면 건너뜀, 바꿀 때는 지금 것을 따로 보관)
+  let n = 0; const clash = [];
+  for (const x of data.notes) {
+    if (!validKey(String(x.d)) || !Array.isArray(x.pages)) continue;
+    const l = await idb.get('notes', x.d);
+    const has = l && ((l.pages || []).some(p => p.length) || (l.t || '').trim());
+    if (has) { if (JSON.stringify(l.pages) !== JSON.stringify(x.pages) || (l.t || '') !== String(x.t || '')) clash.push({x, l}); continue; }
+    await idb.put('notes', impNote(x, l)); n++;
+  }
+  impDone(n, 0, clash.length && null);
+  if (clash.length) impAsk(clash, n);
 };
+const impNote = (x, l) => summarize({d: x.d, pages: x.pages, ps: Array.isArray(x.ps) ? x.ps : [], ws: 'ws' in x ? cleanWs(x.ws) : cleanWs(l?.ws), t: String(x.t || ''), u: +x.u || Date.now(), synced: false, fid: l?.fid});
+function impDone(n, m, wait) {
+  $('fileMsg').textContent = wait === null ? `노트 ${n}개를 가져왔어요 · 겹치는 노트는 고르는 중이에요` : `노트 ${n}개를 가져왔어요${m ? ` · 겹친 노트 ${m}개 처리` : ''}`;
+  loadIndex(); syncSoon(500); if (cur) loadNoteIntoView(cur);
+}
+function impAsk(clash, n0) {
+  const dl = $('impDlg'); let pick = null;
+  $('impSum').textContent = `이 기기에 이미 쓴 노트 ${clash.length}개가 파일에도 있어요 (${clash.slice(0, 3).map(c => c.x.d).join(', ')}${clash.length > 3 ? ' 외' : ''}). 어떻게 할까요?`;
+  dl.querySelectorAll('.expopt').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-checked', 'false'); b.onclick = () => { pick = b.dataset.k; dl.querySelectorAll('.expopt').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', o === b); }); $('impGo').disabled = false; $('impGo').textContent = {rep: '바꾸기', add: '덧붙이기', skip: '건너뛰기'}[pick]; }; });
+  $('impGo').disabled = true; $('impGo').textContent = '하나를 골라 주세요';
+  $('impGo').onclick = async () => {
+    if (!pick) return; dl.close(); let m = 0;
+    if (pick !== 'skip') for (const {x, l} of clash) {
+      if (pick === 'rep') { await idb.put('kv', l, `bak:${x.d}:${Date.now()}`).catch(() => {}); await idb.put('notes', impNote(x, l)); }
+      else {
+        const L = l.pages.length, pad = (a, k, v) => { a = Array.isArray(a) ? a.slice(0, k) : []; while (a.length < k) a.push(v); return a; };
+        const ps = [...pad(l.ps, L, 'lined'), ...pad(x.ps, x.pages.length, 'lined')], ws = [...pad(cleanWs(l.ws), L, {}), ...pad(cleanWs(x.ws), x.pages.length, {})];
+        const t = [(l.t || '').trim(), String(x.t || '').trim()].filter(Boolean).join('\n');
+        await idb.put('notes', summarize({...l, pages: [...l.pages, ...x.pages], ps, ws, t, u: Date.now(), synced: false}));
+      }
+      m++;
+    }
+    impDone(n0, m); flashStat(pick === 'rep' ? `노트 ${m}개를 바꿨어요 · 원래 것은 따로 보관했어요` : pick === 'add' ? `노트 ${m}개에 새 쪽으로 덧붙였어요` : '겹친 노트는 그대로 두었어요');
+  };
+  $('impClose').onclick = () => { dl.close(); flashStat('겹친 노트는 그대로 두었어요'); impDone(n0, 0); };
+  dl.showModal();
+}
 
 /* ================= 시작 ================= */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
