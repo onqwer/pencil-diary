@@ -1223,7 +1223,7 @@ function onTouch(e) {
     }
   }
 }
-function flashStat(msg) { const s = $('saveStat'); if (s) { setSave(msg, 'flash'); clearTimeout(flashStat.t); flashStat.t = setTimeout(() => { if (s.textContent === msg) setSave(dirty ? '' : `이 ${DEV}에 저장됨`); }, 1500); } }
+function flashStat(msg) { const s = $('saveStat'); if (s) { setSave(msg, 'flash'); clearTimeout(flashStat.t); flashStat.t = setTimeout(() => { if (s.textContent === msg) { if (saveFailed) setSave('저장 안 됨', 'err'); else setSave(dirty ? '' : `이 ${DEV}에 저장됨`); } }, 1500); } }
 // touchmove는 passive: iPad가 손가락 확대·스크롤 때마다 앱의 작업이 끝나길 기다리지 않음 (펜슬·손바닥은 touchstart에서 막으면 그 터치 전체가 막힘)
 for (const ev of ['touchstart', 'touchend', 'touchcancel']) box.addEventListener(ev, onTouch, {passive: false});
 box.addEventListener('touchmove', onTouch, {passive: true});
@@ -2768,7 +2768,6 @@ async function doFlush() {
     saving = false;
     if (cur === d && !dirty) { clearTimeout(slowSave); slowSave = null; setSave(wasConnected() ? `이 ${DEV}에 저장됨 · 백업 대기` : `이 ${DEV}에 저장됨`); }
     if (saveFailed) showSaveFail(false);
-    askPersist();
     if (kindOf(d) === 'day' && d.slice(0, 7) === monthKey(view)) { if (n.i || n.p) index[d] = {p: n.p, i: n.i}; else delete index[d]; }
     syncSoon(); if (kindOf(d) === 'day') calQueue(d); renderCalStat();
   } catch (e) {
@@ -2785,12 +2784,6 @@ function showSaveFail(on, e) {
 }
 $('sfRetry').onclick = () => { setSave('저장 중…', 'busy'); dirty = true; flush(); };
 $('sfExport').onclick = () => exportBackup();
-// 처음 저장할 때 한 번: 사파리가 저장 공간이 모자랄 때 이 앱의 기록을 지우지 않도록 요청
-function askPersist() {
-  if (ls.get('persistAsked') || !navigator.storage?.persist) return;
-  ls.set('persistAsked', 1);
-  navigator.storage.persist().then(ok => diag(`저장소 보존 요청: ${ok ? '허락됨' : '거절됨'}`)).catch(() => {});
-}
 window.addEventListener('pagehide', () => { flush(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { flush(); if (calPending().size) calRun(); }   // 앱을 내리면 미뤄 둔 캘린더 등록도 바로 시도
