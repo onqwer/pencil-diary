@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.54.0';
+const APP_VERSION = '1.55.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -975,7 +975,7 @@ let handOn = false;                                        // v1.40 [손으로 �
 const ok = e => e.pointerType !== 'touch' || handOn || ls.get('penMode') === 'off';   // 평소(펜만 쓰기)엔 손가락은 필기하지 않음
 // 지우개: erasing = 'stroke'(닿은 획 통째로) | 'area'(닿은 부분만, 획을 잘라냄)
 const eraseR = () => 4 + pen.z[6] * 3;                          // 부분 지우개 반지름 (종이 단위)
-var hlOnly = ls.get('hlOnly') === 1; var eraseOnce = ls.get('eraseOnce') === 1;   // v1.46 떼면 펜으로: 지우개로 한 번 지우고 펜을 떼면 원래 펜으로                         // v1.45 형광펜만 지우기: 켜면 지우개가 형광펜 획만 지움 (글씨는 그대로)
+var hlOnly = ls.get('hlOnly') === 1; var eraseOnce = ls.get('eraseOnce') !== 0;   /* v1.55 시안(설정_쓰기_지우개): 기본 켬 */   // v1.46 떼면 펜으로: 지우개로 한 번 지우고 펜을 떼면 원래 펜으로                         // v1.45 형광펜만 지우기: 켜면 지우개가 형광펜 획만 지움 (글씨는 그대로)
 let eraseRaf = 0, eraseDirty = false;
 function eraseAt(i, pnt) { if (erasing === 'area') eraseArea(i, pnt); else eraseStroke(i, pnt); }
 function eraseStroke(i, [x, y]) {
@@ -3565,5 +3565,15 @@ function dropPick(i, p) {
   $('penModeSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-pm]'); if (!b) return; ls.set('penMode', b.dataset.pm); if (b.dataset.pm !== 'off' && handOn) chip.click(); apply(); flashStat(b.dataset.pm === 'off' ? '손가락으로도 쓰도록 바꿨어요' : b.dataset.pm === 'on' ? '언제나 펜으로만 써요' : '펜이 닿으면 펜만 쓰기를 켜요'); });
   $('penRelSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-pr]'); if (!b) return; ls.set('penRelease', +b.dataset.pr); apply(); });
   apply();
+}
+
+/* v1.55 설정 › 펜슬·필기 › 지우개 (시안: 설정_쓰기_지우개·팝업_지우개설정) — 기본 획 단위, 형광펜만 지우기 끔, 펜 떼면 펜으로 켬 */
+{
+  const a = $('setHlOnly'), b = $('setEraseOnce');
+  const sync = () => { if (a) a.checked = hlOnly; if (b) b.checked = eraseOnce; };
+  a?.addEventListener('change', () => { hlOnly = a.checked; ls.set('hlOnly', hlOnly ? 1 : 0); penUI(); });
+  b?.addEventListener('change', () => { eraseOnce = b.checked; ls.set('eraseOnce', eraseOnce ? 1 : 0); penUI(); });
+  $('settings')?.addEventListener('toggle', sync); new MutationObserver(sync).observe($('settings'), {attributes: true, attributeFilter: ['open']});
+  sync();
 }
 }
