@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.76.0';
+const APP_VERSION = '1.77.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -782,7 +782,7 @@ function drawStroke(ctx, s, k, inkf) {
   const r = new Float64Array(n), pq = new Float64Array(n), gma = PRESS_G[ink.press] || 1, floor = z * 1.1 * 0.2 * ink.minW; let aSum = 0, tSum = 0;
   const NIB = -Math.PI / 4;                                    // 만년필 펜촉 각도(오른손 45°): 이 방향과 직각으로 그을 때 가장 굵음
   for (let i = 0; i < n; i++) {
-    const pp = 100 * Math.pow(Math.max(0, Math.min(1, p[i] / 100)), gma);
+    const pp = ink.press === 'off' ? 50 : 100 * Math.pow(Math.max(0, Math.min(1, p[i] / 100)), gma);   // v1.77 필압 끔: 늘 보통 굵기 (저장된 획은 그대로)
     let [w, a] = penStyle(t, z, pp); pq[i] = pp / 100;
     if (t === 1 && n > 1) { const j0 = Math.max(0, i - 2), j1 = Math.min(n - 1, i + 2), d = Math.atan2(y[j1] - y[j0], x[j1] - x[j0]); w *= 0.35 + 0.9 * Math.abs(Math.sin(d - NIB)); }
     if (t === 2 && tl[i]) { w *= 1 + 3.2 * tl[i]; a *= 1 - 0.45 * tl[i]; }   // 연필을 눕히면 넓고 옅게 (음영 칠하기)
