@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.80.0';
+const APP_VERSION = '1.81.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2706,7 +2706,7 @@ function inkUI() {
   document.querySelectorAll('#inkPress button').forEach(b => b.classList.toggle('on', b.dataset.p === ink.press));
   $('inkMin').value = ink.minW; $('inkMinV').textContent = ink.minW.toFixed(1) + '배';
 }
-function inkChanged() { ls.set('ink', ink); inkUI(); drawTestPad(); if (cur) sizeSheets(); }
+function inkChanged() { ls.set('ink', ink); inkUI(); feelUI(); drawTestPad(); if (cur) sizeSheets(); }
 $('inkSet').onclick = () => { $('settings').close(); inkUI(); $('inkDlg').showModal(); requestAnimationFrame(sizeTestPad); };
 $('inkClose').onclick = () => $('inkDlg').close();
 $('inkReset').onclick = () => { ink = {...INK_DEF}; inkChanged(); };
@@ -4049,4 +4049,13 @@ function addPaper() {
   seg?.addEventListener('click', e => { const b = e.target.closest('[data-pn]'); if (!b) return; ls.set('pnavMode', b.dataset.pn); pnavMoreOpen = false; apply(); if (cur) renderPlanNav(); flashStat(b.dataset.pn === 'three' ? '이동 줄을 하루·주간·월간 세 칸으로 바꿨어요' : '이동 줄을 다섯 칸으로 되돌렸어요'); });
   apply();
 }
+
+/* ================= v1.81 시안 D14: 설정 › 펜슬·필기 › 쓰는 느낌 [볼펜처럼][만년필처럼] — 압력 감도 끔/켬을 한눈에 (값은 ink.press 하나) ================= */
+function feelUI() { const off = ink.press === 'off'; if (!off) feelUI.prev = ink.press; $('feelSeg')?.querySelectorAll('[data-fl]').forEach(b => b.classList.toggle('on', (b.dataset.fl === 'off') === off)); }
+$('feelSeg')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-fl]'); if (!b) return;
+  ink.press = b.dataset.fl === 'off' ? 'off' : (PRESS_G[feelUI.prev] ? feelUI.prev : 'normal'); inkChanged();
+  flashStat(b.dataset.fl === 'off' ? '볼펜처럼 늘 같은 굵기로 써요' : '만년필처럼 누르는 힘 따라 굵기가 바뀌어요');
+});
+feelUI();
 }
