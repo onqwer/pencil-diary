@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.70.0';
+const APP_VERSION = '1.71.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3467,13 +3467,14 @@ function expPdf() {
   area = document.createElement('div'); area.id = 'printArea';
   area.innerHTML = expImgs.map(x => `<img src="${x.url}" alt="">`).join('');
   document.body.appendChild(area); document.body.classList.add('printing');
-  const done = () => { document.body.classList.remove('printing'); area.remove(); window.removeEventListener('afterprint', done); expFree(); };
+  const t0 = document.title; document.title = expBase(cur);   // v1.71 PDF로 저장할 때 파일 이름
+  const done = () => { document.title = t0; document.body.classList.remove('printing'); area.remove(); window.removeEventListener('afterprint', done); expFree(); };
   window.addEventListener('afterprint', done);
   window.print();
   setTimeout(() => { if (document.body.classList.contains('printing') && !matchMedia('print').matches) done(); }, 60000);
 }
 async function expPng() {
-  const base = `다이어리 ${cur}`, files = expImgs.map(x => new File([x.blob], `${base} (${x.i + 1}쪽).png`, {type: 'image/png'}));
+  const base = expBase(cur), files = expImgs.map(x => new File([x.blob], `${base}${expImgs.length > 1 ? `_${x.i + 1}쪽` : ''}.png`, {type: 'image/png'}));
   try { if (navigator.canShare && navigator.canShare({files})) { await navigator.share({files, title: base}); return true; } } catch (e) { if (e && e.name === 'AbortError') return false; }
   for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); await new Promise(r => setTimeout(r, 400)); }
   return true;
@@ -3901,4 +3902,14 @@ function expMoreUI() {
 }
 $('expQSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-eq]'); if (!b) return; ls.set('expQ', b.dataset.eq); expMoreUI(); if (cur) expOpen(); });
 $('expTplChk')?.addEventListener('change', e => { ls.set('expTpl', e.target.checked ? 1 : 0); if (cur) expOpen(); });
+
+/* ================= v1.71 내보내기 파일 이름을 날짜로: 2026-12-17_하루쪽 · 2026-12-14~20_주간 · 2026-12_월간 ================= */
+function expBase(k) {
+  const t = kindOf(k), dt = dateOf(k), p2 = n => String(n).padStart(2, '0'), ym = `${dt.getFullYear()}-${p2(dt.getMonth() + 1)}`;
+  if (t === 'day') return `${k}_하루쪽`;
+  if (t === 'week') { const e = new Date(dt); e.setDate(dt.getDate() + 6); return `${ymd(dt)}~${e.getMonth() !== dt.getMonth() ? p2(e.getMonth() + 1) + '-' : ''}${p2(e.getDate())}_주간`; }
+  if (t === 'month') return `${ym}_월간`;
+  if (t === 'habit') return `${ym}_습관`;
+  return '할일';
+}
 }
