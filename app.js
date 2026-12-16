@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.65.0';
+const APP_VERSION = '1.66.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1357,7 +1357,7 @@ $('swatchList').addEventListener('click', e => {
     if (pen.c === c) pen.c = 0;
   } else if (isCustom && pen.c === c && !erasing && stampSel < 0) {    // 선택된 색을 다시 누름 → 삭제 대기
     delArmed = c; delTimer = setTimeout(() => { delArmed = null; renderSwatches(); penUI(); }, 3000);
-  } else { delArmed = null; pen.c = c; erasing = false; }
+  } else { delArmed = null; pen.c = c; erasing = false; if (isCustom && ls.get('recentOrder') === 'use') ls.set('recentColors', [c, ...customColors().filter(x => x !== c)]); }   // v1.66 쓸 때마다 앞으로
   renderSwatches(); penUI();
 });
 $('colorPick').addEventListener('click', () => { pickSlot = null; delArmed = null; });
@@ -3819,5 +3819,16 @@ async function pastAll(kind, list) {
     const el = e.target; if (!textLike(el) || !wasEmpty.has(el)) return; wasEmpty.delete(el);
     if (/^\s*[.,。、]\s*$/.test(el.value)) { el.value = ''; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); diag('빈 칸에 들어간 점 한 글자 지움'); }
   }, true);
+}
+
+/* ================= v1.66 설정 › 펜슬·필기 › 최근 색 순서: 고른 순서(기본) / 쓸 때마다 앞으로 ================= */
+{
+  const apply = () => $('recentOrderSeg')?.querySelectorAll('[data-ro]').forEach(b => b.classList.toggle('on', b.dataset.ro === (ls.get('recentOrder') === 'use' ? 'use' : 'pick')));
+  $('recentOrderSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-ro]'); if (!b) return;
+    ls.set('recentOrder', b.dataset.ro); apply();
+    flashStat(b.dataset.ro === 'use' ? '직접 고른 색은 쓸 때마다 맨 앞으로 와요' : '직접 고른 색은 고른 순서대로 둬요');
+  });
+  apply();
 }
 }
