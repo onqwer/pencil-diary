@@ -962,11 +962,13 @@ body.hand .pages .sheet{touch-action:none}
 #palette.folded .prow>#types,#palette.folded .prow>#eraser,#palette.folded .prow>#undo,#palette.folded .prow>#redo{display:flex!important}
 #palette.folded #types button:not(.cur){display:none!important}
 #palette.folded.v .prow>#types{flex-direction:column}
-#palette #hlOnly{display:inline-flex;flex-direction:row;align-items:center;gap:5px;min-height:30px;height:30px;padding:0 10px;border-radius:15px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
-#palette #hlOnly i{width:14px;height:8px;border-radius:2px;background:rgba(255,214,0,.6);flex:none}
-#palette #hlOnly.on{background:#fff3b0!important;border-color:#d9b800;color:#5a4a00!important;font-weight:600;box-shadow:none!important}
-#palette.v #hlOnly{padding:0 6px;font-size:11px}
+#palette .hlonly{display:inline-flex;flex-direction:row;align-items:center;gap:5px;min-height:30px;height:30px;padding:0 10px;border-radius:15px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+#palette .hlonly i{width:14px;height:8px;border-radius:2px;background:rgba(255,214,0,.6);flex:none}
+#palette .hlonly.on{background:#fff3b0!important;border-color:#d9b800;color:#5a4a00!important;font-weight:600;box-shadow:none!important}
+#palette.v .hlonly{padding:0 6px;font-size:11px}
 .hlonly[hidden]{display:none!important}
+#palette #eraseOnce.on{background:var(--acc-m,#f3e3e7)!important;border-color:var(--acc,#a8475f);color:var(--acc,#a8475f)!important}
+#palette .hlonly svg{flex:none;width:14px;height:14px}
 </style>
 </head>
 <body>
@@ -1066,6 +1068,7 @@ body.hand .pages .sheet{touch-action:none}
             <button class="ic" id="eraser" title="획 지우개 (닿은 획을 통째로)" aria-label="획 지우개"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h12"/><path d="M4.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19H8.5z"/><path d="M9 11l4.5 4.5"/></svg></button>
             <button class="ic" id="eraserArea" title="부분 지우개 (닿은 부분만, 크기는 두께)" aria-label="부분 지우개"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-dasharray="3 2.4"/><path d="M8.5 15.5l7-7"/></svg></button>
             <button class="hlonly" id="hlOnly" hidden title="켜면 지우개가 형광펜 획만 지웁니다" aria-label="형광펜만 지우기" aria-pressed="false"><i></i>형광펜만</button>
+            <button class="hlonly" id="eraseOnce" hidden title="켜면 한 번 지우고 펜을 뗐을 때 원래 펜으로 돌아갑니다" aria-label="지우고 나면 펜으로 돌아가기" aria-pressed="false"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>떼면 펜으로</button>
             <div class="sizebox" title="두께">
               <input type="range" id="size" min="1" max="10" step="1" value="3" aria-label="두께">
               <button class="step" id="sizeInc" aria-label="두께 키우기">+</button>

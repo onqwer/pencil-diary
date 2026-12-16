@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.45.0';
+const APP_VERSION = '1.46.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -975,7 +975,7 @@ let handOn = false;                                        // v1.40 [손으로 �
 const ok = e => e.pointerType !== 'touch' || handOn;   // 평소(펜만 쓰기)엔 손가락은 필기하지 않음
 // 지우개: erasing = 'stroke'(닿은 획 통째로) | 'area'(닿은 부분만, 획을 잘라냄)
 const eraseR = () => 4 + pen.z[6] * 3;                          // 부분 지우개 반지름 (종이 단위)
-var hlOnly = ls.get('hlOnly') === 1;                         // v1.45 형광펜만 지우기: 켜면 지우개가 형광펜 획만 지움 (글씨는 그대로)
+var hlOnly = ls.get('hlOnly') === 1; var eraseOnce = ls.get('eraseOnce') === 1;   // v1.46 떼면 펜으로: 지우개로 한 번 지우고 펜을 떼면 원래 펜으로                         // v1.45 형광펜만 지우기: 켜면 지우개가 형광펜 획만 지움 (글씨는 그대로)
 let eraseRaf = 0, eraseDirty = false;
 function eraseAt(i, pnt) { if (erasing === 'area') eraseArea(i, pnt); else eraseStroke(i, pnt); }
 function eraseStroke(i, [x, y]) {
@@ -1089,7 +1089,7 @@ function endStroke(e) {
     if (L) { if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; } const lc = liveOf(livePage); lc?.clearRect(0, 0, lc.canvas.width, lc.canvas.height); live = null; openNote(L.to); return; }
   }
   if (live === 'lasso' || live === 'sel') { lassoUp(); live = null; return; }
-  if (live === 'erase') drawEraserRing(livePage);
+  if (live === 'erase') { drawEraserRing(livePage); if (eraseOnce) setTimeout(() => { if (erasing && !live) { erasing = false; penUI(); } }, 0); }
   if (live !== 'erase') {
     if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
     const lc = liveOf(livePage); lc?.clearRect(0, 0, lc.canvas.width, lc.canvas.height);
@@ -1360,6 +1360,7 @@ function penUI(full = true) {
   if (full) document.querySelectorAll('#swatchList .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
   $('eraser').classList.toggle('on', erasing === 'stroke'); $('eraserArea').classList.toggle('on', erasing === 'area');
   { const h = $('hlOnly'); if (h) { h.hidden = !erasing; h.classList.toggle('on', hlOnly); h.setAttribute('aria-pressed', hlOnly ? 'true' : 'false'); } }
+  { const h = $('eraseOnce'); if (h) { h.hidden = !erasing; h.classList.toggle('on', eraseOnce); h.setAttribute('aria-pressed', eraseOnce ? 'true' : 'false'); } }
   const zi = erasing === 'area' ? 6 : stampSel >= 0 ? 5 : zIdx(pen.t), z = pen.z[zi]; $('size').value = z; $('sizeV').textContent = z;
   // 펜 단추마다 그 펜의 두께를 작게 표시, 획 지우개·올가미일 때는 두께 칸을 잠금 (펜 두께가 대신 바뀌지 않게)
   document.querySelectorAll('#types button[data-t]').forEach(b => { let s = b.querySelector('.pz'); if (!s) { s = document.createElement('i'); s.className = 'pz'; b.appendChild(s); } s.textContent = pen.z[zIdx(+b.dataset.t)]; });
@@ -1376,6 +1377,7 @@ $('size').addEventListener('input', e => { if (erasing === 'stroke' || (lassoOn 
 function setEraser(mode) { erasing = erasing === mode ? false : mode; if (erasing) { stampSel = -1; lassoOn = false; selClear(); flyClose(); } penUI(); }
 $('eraser').onclick = () => setEraser('stroke');
 $('eraserArea').onclick = () => setEraser('area');
+$('eraseOnce').onclick = () => { eraseOnce = !eraseOnce; ls.set('eraseOnce', eraseOnce ? 1 : 0); penUI(); flashStat(eraseOnce ? '지우고 펜을 떼면 펜으로 돌아가요' : '지우개가 계속 켜져 있어요'); };
 $('hlOnly').onclick = () => { hlOnly = !hlOnly; ls.set('hlOnly', hlOnly ? 1 : 0); penUI(); flashStat(hlOnly ? '형광펜만 지워요' : '모든 획을 지워요'); };
 
 /* ================= 되돌리기 · 다시 실행 ================= */
