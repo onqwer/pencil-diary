@@ -1044,6 +1044,12 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .emptyTip[hidden]{display:none}
 .emptyTip b{color:var(--ink);font-weight:600}
 .emptyTip button{margin-left:auto;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:4px 10px;font-size:13px}
+
+/* v1.84 시안 C5: 반복 할 일 빈 목록 */
+.rtlist li.rtEmpty{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 12px;border:1px dashed var(--line);border-radius:10px}
+.rtlist li.rtEmpty small{color:var(--mut);font-size:12px}
+.rtlist li.rtEmpty span{display:flex;flex-wrap:wrap;gap:6px}
+.rtlist li.rtEmpty button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:4px 10px;font-size:13px;width:auto;height:auto}
 </style>
 </head>
 <body>

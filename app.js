@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.83.0';
+const APP_VERSION = '1.84.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2526,7 +2526,7 @@ let rtFreq = 'daily';
 const rtDesc = r => r.freq === 'daily' ? '매일' : r.freq === 'weekly' ? '매주 ' + [1, 2, 3, 4, 5, 6, 0].filter(x => r.days.includes(x)).map(x => DOW[x]).join('·') : '매월 ' + r.mdays.join('·') + '일';
 async function renderRoutines() {
   const data = await rtData();
-  $('rtList').innerHTML = data.items.length ? data.items.map(r => `<li><span>${esc(r.title)}</span><em>${rtDesc(r)}</em><button data-del="${r.id}" aria-label="${esc(r.title)} 삭제">×</button></li>`).join('') : '<li><em>아직 없습니다</em></li>';
+  $('rtList').innerHTML = data.items.length ? data.items.map(r => `<li><span>${esc(r.title)}</span><em>${rtDesc(r)}</em><button data-del="${r.id}" aria-label="${esc(r.title)} 삭제">×</button></li>`).join('') : (document.documentElement.dataset.dv === 'sian' ? '<li class="rtEmpty"><b>아직 반복 할 일이 없어요</b><small>매일·요일·매월 정해 두면 데일리를 열 때 저절로 들어가요 · 예시를 누르면 아래 칸에 채워져요</small><span>' + ['물 2L 마시기', '운동 30분', '일기 쓰기', '영양제 먹기'].map(x => `<button type="button" data-ex="${x}">${x}</button>`).join('') + '</span></li>' : '<li><em>아직 없습니다</em></li>');
   document.querySelectorAll('#rtFreq button').forEach(b => b.classList.toggle('on', b.dataset.f === rtFreq));
   $('rtDays').hidden = rtFreq !== 'weekly'; $('rtMdays').hidden = rtFreq !== 'monthly';
 }
@@ -4080,4 +4080,7 @@ function emptyTip(d) {
   seg?.addEventListener('click', e => { const b = e.target.closest('[data-et]'); if (!b) return; ls.set('emptyTipMode', b.dataset.et); apply(); if (cur && ready) emptyTip(cur); flashStat(b.dataset.et === 'on' ? '빈 주간·월간 쪽에 안내를 보여 줘요' : '빈 쪽 안내를 껐어요'); });
   apply();
 }
+
+/* v1.84 시안 C5: 반복 할 일 빈 목록 — 펜슬 시안 버전에서만 안내와 예시 (누르면 입력 칸에만 채움, 저장은 [추가]로) */
+$('rtList')?.addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; const t = $('rtTitle'); if (t) { t.value = b.dataset.ex; t.focus(); } });
 }
