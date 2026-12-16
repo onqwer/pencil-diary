@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.91.0';
+const APP_VERSION = '1.92.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -4132,4 +4132,12 @@ function showDbBlocked() { const el = $('dbBlocked'); if (el) el.hidden = false;
 $('dbbRetry').onclick = () => location.reload();
 $('dbbLook').onclick = () => { $('dbBlocked').hidden = true; setSave('저장 안 됨', 'err'); };
 setTimeout(dbBlockedCheck, 600);
+
+// v1.92 시안 C7 오류 1단계(가벼운 띠): 구글에 연결한 적이 있고 인터넷이 끊겼을 때만, 시안 버전에서
+function netBandUpdate() {
+  const el = $('netBand'); if (!el) return;
+  el.hidden = !(document.documentElement.dataset.dv === 'sian' && !navigator.onLine && wasConnected());
+}
+window.addEventListener('online', netBandUpdate); window.addEventListener('offline', netBandUpdate);
+setTimeout(netBandUpdate, 700);
 }
