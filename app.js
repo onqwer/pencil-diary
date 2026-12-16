@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.66.0';
+const APP_VERSION = '1.67.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3830,5 +3830,22 @@ async function pastAll(kind, list) {
     flashStat(b.dataset.ro === 'use' ? '직접 고른 색은 쓸 때마다 맨 앞으로 와요' : '직접 고른 색은 고른 순서대로 둬요');
   });
   apply();
+}
+
+/* ================= v1.67 설정 › 디자인 › 첫 화면: 달력(기본) / 이번 주 / 오늘 하루 / 마지막 쓴 쪽 ================= */
+{
+  const st = () => ['week', 'day', 'last'].includes(ls.get('startView')) ? ls.get('startView') : 'cal';
+  const apply = () => $('startSeg')?.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === st()));
+  $('startSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-st]'); if (!b) return;
+    ls.set('startView', b.dataset.st); apply();
+    flashStat({cal: '앱을 열면 달력이 먼저 보여요', week: '앱을 열면 이번 주 주간 플래너가 열려요', day: '앱을 열면 오늘 하루 쪽이 열려요', last: '앱을 열면 마지막으로 쓴 쪽이 열려요'}[b.dataset.st]);
+  });
+  apply();
+  if (!location.hash && !cur) {   // 링크·새로 고침으로 연 쪽은 건드리지 않음
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    const k = st() === 'week' ? weekKey(now) : st() === 'day' ? ymd(now) : st() === 'last' ? lastWrite()?.k : null;
+    if (k && (k === 'todo' || validKey(k))) openNote(k).catch(err => diag('첫 화면 열기 실패 ' + err));
+  }
 }
 }
