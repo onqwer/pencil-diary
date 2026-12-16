@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.40.0';
+const APP_VERSION = '1.41.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2247,6 +2247,7 @@ async function renderWeek() {
     planState = cleanWs(n.ws)[pi] || null; drawPaper(ctx, ptype(paper), k * dp, look.rule, look.margin, n.d, look.ink0); planState = null;
     drawAll(ctx, n.pages[pi], k * dp, x => colorCss(x, look));
   });
+  weekTodos(nmap);
 }
 $('weekGrid').addEventListener('click', e => { const c = e.target.closest('.wday'); if (c) openNote(c.dataset.d); });
 $('weekGrid').addEventListener('keydown', e => { if (e.key === 'Enter') { const c = e.target.closest('.wday'); if (c) openNote(c.dataset.d); } });
@@ -3235,5 +3236,36 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
   });
   box.addEventListener('pointerleave', clr);
   box.addEventListener('pointerdown', clr, true);
+}
+
+
+/* ================= v1.41 하루 쪽 할 일 → 주간 요일 칸 자동 모음 (손글씨 그대로 미리보기, 두 번 쓰지 않게) ================= */
+function weekTodos(nmap) {
+  $('weekGrid').querySelectorAll('.wday').forEach(el => {
+    const n = nmap.get(el.dataset.d); if (!n) return;
+    const ps = n.ps || [], pi = (n.pages || []).findIndex((_, k) => ptype(ps[k]) === 'daily'); if (pi < 0) return;
+    const w = cleanWs(n.ws)[pi] || {}, st = n.pages[pi] || [], items = [];
+    for (let r = 0; r < 9; r++) {
+      const ss = rowStrokes(st, r), rt = w['r' + r] && rtById(w['r' + r]);
+      if (ss.length || w['c' + r] || rt) items.push({r, ss, rt, c: w['c' + r] || 0});
+    }
+    if (!items.length) return;
+    const done = items.filter(x => x.c === 1).length, wb = el.querySelector('.wb');
+    wb.querySelector('canvas.wthumb')?.remove();                 // 같은 데일리 쪽을 두 번 보여 주지 않음
+    const box = document.createElement('div'); box.className = 'wtodo';
+    box.setAttribute('aria-label', `데일리 할 일 ${items.length}개 중 ${done}개 완료`);
+    box.innerHTML = `<div class="wtl">할 일 <b>${done}/${items.length}</b></div>` + items.map(x =>
+      `<div class="wtr s${x.c}" title="${x.c === 1 ? '완료' : x.c === 2 ? '다음 날로 넘김' : '아직'}"><i aria-hidden="true">${x.c === 1 ? '✓' : x.c === 2 ? '›' : ''}</i>`
+      + (x.ss.length ? '<canvas></canvas>' : `<span>↻ ${esc(x.rt ? x.rt.title : '')}</span>`) + '</div>').join('');
+    const ev = wb.querySelector('.wm'); ev ? wb.insertBefore(box, ev) : wb.appendChild(box);
+    const look = paperLook(ps[pi] || 'daily'), dp = Math.min(window.devicePixelRatio || 1, 2);
+    box.querySelectorAll('.wtr').forEach((row, j) => {
+      const c = row.querySelector('canvas'), x = items[j]; if (!c) return;
+      const cw = Math.max(60, Math.min(220, (wb.clientWidth || 140) - 34)), k = cw / 396, y0 = DAILY_TODO_Y(x.r) - 38;
+      c.width = Math.round(cw * dp); c.height = Math.round(47 * k * dp); c.style.width = cw + 'px'; c.style.height = (47 * k) + 'px';
+      const ctx = c.getContext('2d'); ctx.translate(-86 * k * dp, -y0 * k * dp);
+      drawAll(ctx, x.ss, k * dp, v => colorCss(v, look));
+    });
+  });
 }
 }
