@@ -1066,6 +1066,15 @@ html:not([data-dv="sian"]) .pdTap{display:none}
 .dbBlocked button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .netBand{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:120;padding:6px 14px;border-radius:999px;font-size:12.5px;background:var(--card,var(--bg));border:1px solid var(--line);color:var(--mut);box-shadow:0 4px 16px rgba(0,0,0,.15)}
 .netBand[hidden]{display:none}
+/* v1.94 시안 C6: Safari 탭으로 열었을 때만 홈 화면 추가 안내 띠 + 설정 › 저장·백업 저장 공간 줄 (펜슬 시안 버전에서만) */
+.homeBand{position:fixed;left:50%;bottom:calc(116px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:121;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);padding:8px 8px 8px 16px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--line);color:var(--ink);box-shadow:0 6px 20px rgba(0,0,0,.16);font-size:13.5px}
+.homeBand[hidden]{display:none}
+.homeBand span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.homeBand small{color:var(--mut);font-size:12px}
+.homeBand button{min-height:36px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:0 14px;font:inherit;font-weight:600;white-space:nowrap}
+.homeBand #hbExp{background:var(--accent,#A8475F);border-color:transparent;color:#fff}
+.homeBand #hbClose{min-width:36px;padding:0;font-size:18px;font-weight:400}
+html:not([data-dv="sian"]) .storeOnly{display:none}
 .sres button.hasTh{flex-direction:row;align-items:center;gap:10px}
 .sres .sThumb{width:44px;height:62px;flex:none;border-radius:4px;border:1px solid var(--line)}
 .sres .sTx{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -1302,6 +1311,8 @@ html:not([data-dv="sian"]) .pdTap{display:none}
     <button id="expFromSet" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4"/></svg></i><span>PDF·그림으로 내보내기<small>노트를 연 상태에서 쪽 미리보기와 함께</small></span></button>
     <button id="importBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 14v5h14v-5"/></svg></i><span>백업 파일 가져오기<small>이미 쓴 날짜와 겹치면 바꿀지·덧붙일지 물어봐요</small></span></button>
     <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <div class="srow storeOnly" id="storeRow" role="status"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></i><span>저장 공간 <b id="storeProt">확인 중…</b><small id="storeUse">이 기기에 쓴 양을 재는 중이에요</small></span></div>
+    <button id="homeBandAgain" class="srow storeOnly"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></i><span>홈 화면 추가 안내 다시 보기<small>Safari 탭으로 열었을 때만 띠가 떠요</small></span></button>
     <p class="msg" id="fileMsg"></p>
   </section>
   <section class="sgrp" data-k="help"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>도움말·진단</h5>
@@ -1416,6 +1427,7 @@ html:not([data-dv="sian"]) .pdTap{display:none}
 </dialog>
 <div class="dbBlocked" id="dbBlocked" hidden role="alertdialog" aria-labelledby="dbbT"><div><b id="dbbT">이 브라우저에서는 노트를 저장할 수 없어요</b><p>비공개(시크릿) 창이거나 브라우저가 저장 공간을 막으면 이렇게 돼요 · 지금 쓰는 내용은 저장되지 않아요. 일반 창에서 열거나 브라우저 설정에서 이 사이트의 저장을 허용한 뒤 다시 시도해 주세요.</p><div class="row2"><button type="button" id="dbbLook">그래도 둘러보기</button><button type="button" class="pri" id="dbbRetry">다시 시도</button></div></div></div>
 <div class="netBand" id="netBand" hidden role="status">인터넷이 끊겨 구글 백업은 잠시 멈췄어요 · 쓰는 건 이 기기에 그대로 저장돼요</div>
+<div class="homeBand" id="homeBand" hidden role="region" aria-label="홈 화면 추가 안내"><span><b>홈 화면에 추가하면 더 안전해요</b><small>공유 ⎙ › 홈 화면에 추가 · 홈 화면 앱은 저장이 따로라서 먼저 내보내 두세요</small></span><button id="hbExp" type="button">내보내기</button><button id="hbClose" type="button" aria-label="안내 닫기">×</button></div>
 <script src="config.js"></script>
 <div id="diag" hidden></div>
 <script src="app.js"></script>

@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.93.0';
+const APP_VERSION = '1.94.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2938,6 +2938,7 @@ async function doFlush() {
     await idb.put('notes', n);
     saving = false;
     if (cur === d && !dirty) { clearTimeout(slowSave); slowSave = null; setSave(wasConnected() ? `이 ${DEV}에 저장됨 · 백업 대기` : `이 ${DEV}에 저장됨`); }
+    persistOnce();   // v1.94 시안 C6: 첫 저장 순간 조용히 저장소 보호 요청
     if (saveFailed) showSaveFail(false);
     if (kindOf(d) === 'day' && d.slice(0, 7) === monthKey(view)) { if (n.i || n.p) index[d] = {p: n.p, i: n.i}; else delete index[d]; }
     syncSoon(); if (kindOf(d) === 'day') calQueue(d); renderCalStat();
@@ -4159,4 +4160,36 @@ function searchThumbs(out, notes) {
     } catch (e) {}
   });
 }
+
+/* ================= v1.94 시안 C6: 홈 화면 추가 안내 띠 + 저장 공간 보호 (펜슬 시안 버전에서만) =================
+   Safari 탭으로 열었을 때만 띠. 닫으면 30일 뒤 한 번 더, 두 번째로 닫으면 끝(설정에서만 다시). 첫 저장 때 persist() 조용히 요청. */
+const isSian = () => document.documentElement.dataset.dv === 'sian';
+const isStandalone = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+async function persistOnce() {
+  if (!isSian() || persistOnce.done) return; persistOnce.done = true;
+  try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch (e) {}
+  storeInfo();
+}
+function homeBandUpdate() {
+  const el = $('homeBand'); if (!el) return;
+  const st = ls.get('homeBand') || {n: 0, t: 0};
+  const due = st.n === 0 || (st.n === 1 && Date.now() - st.t >= 30 * 864e5);
+  el.hidden = !(isSian() && !isStandalone() && due);
+}
+$('hbClose').onclick = () => { const st = ls.get('homeBand') || {n: 0, t: 0}; ls.set('homeBand', {n: st.n + 1, t: Date.now()}); homeBandUpdate(); flashStat(st.n ? '홈 화면 안내는 이제 띄우지 않아요 · 설정에서 다시 볼 수 있어요' : '30일 뒤에 한 번 더 알려 드릴게요'); };
+$('hbExp').onclick = () => exportBackup();
+$('homeBandAgain').onclick = () => { ls.set('homeBand', {n: 0, t: 0}); homeBandUpdate(); flashStat(isStandalone() ? '홈 화면 앱으로 열려 있어 띠는 뜨지 않아요' : '홈 화면 안내를 다시 띄웠어요'); };
+async function storeInfo() {
+  const pe = $('storeProt'), ue = $('storeUse'); if (!pe || !ue) return;
+  try {
+    const prot = navigator.storage?.persisted ? await navigator.storage.persisted() : false;
+    pe.textContent = prot ? '보호됨' : '보호 안 됨';
+    pe.style.color = prot ? '' : '#9A4A00';
+    const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+    const mb = est && est.usage != null ? est.usage / 1048576 : null;
+    ue.textContent = (mb == null ? '쓴 양을 알 수 없어요' : `약 ${mb < 1 ? mb.toFixed(1) : Math.round(mb)}MB 사용`) + (prot ? ' · 브라우저가 공간이 모자라도 지우지 않아요' : ' · 홈 화면에 추가하고 한 번 저장하면 보호돼요');
+  } catch (e) { pe.textContent = '확인 못 함'; ue.textContent = '이 브라우저는 저장 공간 정보를 알려 주지 않아요'; }
+}
+new MutationObserver(() => { homeBandUpdate(); if (isSian()) storeInfo(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-dv']});
+setTimeout(() => { homeBandUpdate(); if (isSian()) storeInfo(); }, 800);
 }
