@@ -1055,6 +1055,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .wrl.wkEmpty{color:var(--mut);font-weight:400}
 .wtl .wtAll{font-style:normal;color:var(--acc);font-weight:600}
 html:not([data-dv="sian"]) .pdTap{display:none}
+.monthEmpty{margin:6px 2px 8px;font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -1075,6 +1076,7 @@ html:not([data-dv="sian"]) .pdTap{display:none}
     </header>
     <div id="monthView" class="mview">
       <div class="cshow" id="cshowBar"><span>칸에 보이기</span><div class="seg" role="radiogroup" aria-label="칸에 보이기"><button data-csv="amount">기록량</button><button data-csv="basic">기분·할 일</button><button data-csv="none">없음</button></div><span class="lg">조금 <i></i> 많이 <i class="b"></i></span></div>
+      <div class="monthEmpty" id="monthEmpty" hidden>이번 달은 아직 기록이 없어요 · 날짜 칸을 누르면 그날 데일리가 열려요</div>
       <div class="dow"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
       <div class="grid" id="grid"></div>
     </div>

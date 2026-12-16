@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.88.0';
+const APP_VERSION = '1.89.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -326,6 +326,7 @@ function renderCal() {
       + (ix && ix.p ? `<div class="prev">${esc(ix.p)}</div>` : '') + '</div>';
   }
   $('grid').innerHTML = h;
+  monthEmptyTip();
 }
 async function loadIndex() {
   const mk = monthKey(view);
@@ -334,6 +335,7 @@ async function loadIndex() {
     if (mk !== monthKey(view)) return;
     index = {}; for (const n of ns) { const s = daySum(n), a = (n.pages || []).reduce((t, pg) => t + (Array.isArray(pg) ? pg.length : 0), 0); if (n.i || n.p || s || a) index[n.d] = {p: n.p, i: n.i, s, a}; }   // a = 획 수 (v1.35 월 칸 기록량)
   } catch { index = {}; }
+  monthEmptyTip.mk = mk;
   renderCal();
 }
 function monthChanged() { renderCal(); loadIndex(); loadEvents(); const y = view.getFullYear(); if (holGoogle[y] === undefined) loadHolidays(y).then(() => { if (viewMode === 'month') renderCal(); }); }
@@ -4086,4 +4088,11 @@ function emptyTip(d) {
 
 /* v1.84 시안 C5: 반복 할 일 빈 목록 — 펜슬 시안 버전에서만 안내와 예시 (누르면 입력 칸에만 채움, 저장은 [추가]로) */
 $('rtList')?.addEventListener('click', e => { const b = e.target.closest('[data-ex]'); if (!b) return; const t = $('rtTitle'); if (t) { t.value = b.dataset.ex; t.focus(); } });
+
+/* ================= v1.89 월 보기 빈 달 안내 (시안 C2, 펜슬 시안 버전에서만) ================= */
+function monthEmptyTip() {
+  const el = $('monthEmpty'); if (!el) return;
+  const mk = monthKey(view);
+  el.hidden = !(document.documentElement.dataset.dv === 'sian' && monthEmptyTip.mk === mk && !Object.keys(index).length && !Object.keys(byDay).some(k => k.startsWith(mk) && (byDay[k] || []).length));
+}
 }
