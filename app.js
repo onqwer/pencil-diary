@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.89.0';
+const APP_VERSION = '1.90.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -366,7 +366,7 @@ async function loadNoteIntoView(d, fromSync) {
   setSave(fromSync ? '다른 기기의 변경을 불러왔어요' : (n ? savedMsg(n) : '새 노트')); showSaveFail(false);
   buildSheets();
   if (rtAdded) changed();
-  if (!fromSync) emptyTip(d);
+  if (!fromSync) { emptyTip(d); kindPenOpen(d); }
 }
 // v1.35 저장 문구: 실제로 저장이 끝난 뒤에만 '저장됨', 어디에 있는지 분명히
 const DEV = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : '기기';
@@ -1412,6 +1412,7 @@ function penUI(full = true) {
   $('colorBtnDot').style.background = swatchBg(pen.c); $('stampBtn').classList.toggle('on', stampSel >= 0);
   dot.style.width = dot.style.height = px + 'px'; dot.style.opacity = a; dot.style.background = erasing === 'area' ? SEL_C : swatchBg(pen.c);
   ls.set('pen', pen);
+  kindPenSave();
 }
 $('types').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; pen.t = +b.dataset.t; erasing = false; stampSel = -1; if (lassoOn) $('lasso').click(); selClear(); flyClose(); if (pen.t === 4 && pen.c !== 1 && pen.c < 3) pen.c = 3; penUI(); });
 $('size').addEventListener('input', e => { if (erasing === 'stroke' || (lassoOn && stampSel < 0)) { penUI(); return; } pen.z[erasing === 'area' ? 6 : stampSel >= 0 ? 5 : zIdx(pen.t)] = +e.target.value; penUI(); });
@@ -4094,5 +4095,31 @@ function monthEmptyTip() {
   const el = $('monthEmpty'); if (!el) return;
   const mk = monthKey(view);
   el.hidden = !(document.documentElement.dataset.dv === 'sian' && monthEmptyTip.mk === mk && !Object.keys(index).length && !Object.keys(byDay).some(k => k.startsWith(mk) && (byDay[k] || []).length));
+}
+
+/* ================= v1.90 쪽 종류마다 마지막 펜 (시안 A58·25번, 기본 끔, 이 기기 설정에만 저장) ================= */
+const KP_NAME = {day: '하루', week: '주간', month: '월간', habit: '습관', todo: '할 일'};
+function kindPenSave() {
+  if (ls.get('kindPen') !== 'on' || !cur || kindPenSave.busy) return;
+  const k = kindOf(cur); if (!k) return;
+  const m = ls.get('kindPenMap') || {}; m[k] = {t: pen.t, c: pen.c}; ls.set('kindPenMap', m);
+}
+function kindPenOpen(d) {
+  const tip = $('kpTip'); if (tip) tip.hidden = true;
+  if (ls.get('kindPen') !== 'on') return;
+  const k = kindOf(d), m = ls.get('kindPenMap') || {}, v = k && m[k];
+  if (!v || (v.t === pen.t && v.c === pen.c) || erasing) return;
+  const prev = {t: pen.t, c: pen.c};
+  kindPenSave.busy = true; pen.t = v.t; pen.c = v.c; penUI(); kindPenSave.busy = false;
+  if (!tip) return;
+  tip.innerHTML = `<span><b>${KP_NAME[k] || ''} 쪽</b>에서 마지막에 쓴 펜으로 바꿨어요</span><button type="button" id="kpUndo">되돌리기</button>`;
+  tip.hidden = false; clearTimeout(kindPenOpen.t); kindPenOpen.t = setTimeout(() => { tip.hidden = true; }, 5000);
+  $('kpUndo').onclick = () => { pen.t = prev.t; pen.c = prev.c; penUI(); tip.hidden = true; };
+}
+{
+  const seg = $('kindPenSeg');
+  const apply = () => seg && seg.querySelectorAll('[data-kp]').forEach(b => b.classList.toggle('on', b.dataset.kp === (ls.get('kindPen') || 'off')));
+  seg?.addEventListener('click', e => { const b = e.target.closest('[data-kp]'); if (!b) return; ls.set('kindPen', b.dataset.kp); apply(); if (b.dataset.kp === 'on') kindPenSave(); flashStat(b.dataset.kp === 'on' ? '쪽 종류마다 마지막 펜으로 열어요' : '펜을 쪽마다 바꾸지 않아요'); });
+  apply();
 }
 }
