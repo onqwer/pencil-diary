@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.94.0';
+const APP_VERSION = '1.95.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -128,7 +128,7 @@ async function listRemote() {
   do {
     const q = new URLSearchParams({spaces: 'appDataFolder', fields: 'nextPageToken,files(id,name,appProperties)', pageSize: '1000', ...(pt ? {pageToken: pt} : {})});
     const r = await api(DRIVE + '?' + q);
-    for (const f of r.files || []) if (/^note-(\d{4}-\d{2}-\d{2}|w\d{4}-\d{2}-\d{2}|[mh]\d{4}-\d{2}|todo)\.json$|^(roadmap|routines)\.json$|^link-(dates|events)\.json$/.test(f.name)) {
+    for (const f of r.files || []) if (/^note-(\d{4}-\d{2}-\d{2}|w\d{4}-\d{2}-\d{2}|[mh]\d{4}-\d{2}|todo|b[a-z0-9]{4,12})\.json$|^(roadmap|routines)\.json$|^link-(dates|events)\.json$/.test(f.name)) {
       const v = {id: f.id, u: +(f.appProperties?.u || 0)}, old = out.get(f.name);
       if (!old || v.u > old.u) out.set(f.name, v);   // 같은 이름이 여럿이면(예전 버전이 routines.json을 고칠 때마다 새로 만듦) 가장 최근 것
     }
@@ -139,7 +139,7 @@ async function listRemote() {
 async function upload(n, fid) {
   const b = 'diary' + Math.random().toString(36).slice(2);
   const meta = fid ? {appProperties: {u: String(n.u)}} : {name: `note-${n.d}.json`, parents: ['appDataFolder'], appProperties: {u: String(n.u)}};
-  const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({d: n.d, pages: n.pages, ps: n.ps, ws: n.ws || [], t: n.t, u: n.u})}\r\n--${b}--`;
+  const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({d: n.d, pages: n.pages, ps: n.ps, ws: n.ws || [], t: n.t, u: n.u, bk: n.bk})}\r\n--${b}--`;
   const r = await api(fid ? `${UP}/${fid}?uploadType=multipart&fields=id` : `${UP}?uploadType=multipart&fields=id`,
     {method: fid ? 'PATCH' : 'POST', headers: {'Content-Type': 'multipart/related; boundary=' + b}, body});
   return r.id;
@@ -178,7 +178,7 @@ async function syncAll0() {
       const data = typeof c === 'string' ? JSON.parse(c) : c;
       const now = await idb.get('notes', d);
       if (now && now.u >= r.u) continue;
-      await idb.put('notes', summarize({d, pages: Array.isArray(data.pages) ? data.pages : [[]], ps: Array.isArray(data.ps) ? data.ps : [], ws: 'ws' in Object(data) ? cleanWs(data.ws) : cleanWs(now?.ws), t: String(data.t || ''), u: r.u, synced: true, fid: r.id}));   // 구버전 앱(ws 없음)이 올린 노트면 이 기기의 칸 상태 유지
+      await idb.put('notes', summarize({d, pages: Array.isArray(data.pages) ? data.pages : [[]], ps: Array.isArray(data.ps) ? data.ps : [], ws: 'ws' in Object(data) ? cleanWs(data.ws) : cleanWs(now?.ws), t: String(data.t || ''), u: r.u, synced: true, fid: r.id, ...(cleanBk(data.bk) || now?.bk ? {bk: cleanBk(data.bk) || now.bk} : {})}));   // 구버전 앱(ws 없음)이 올린 노트면 이 기기의 칸 상태 유지
       if (d.slice(0, 7) === monthKey(view)) changedMonth = true;
       if (d === cur && !dirty) await loadNoteIntoView(d, true);
     }
@@ -245,7 +245,12 @@ let view = new Date(); view.setDate(1);
 let index = {}, cur = null;
 const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
 /* 노트 종류(키): 날짜 YYYY-MM-DD(그날 노트, 첫 쪽 데일리 플래너) · 주간 wYYYY-MM-DD(월요일) · 월간 mYYYY-MM · 습관 hYYYY-MM · 할 일 todo */
-const kindOf = k => /^\d{4}-\d{2}-\d{2}$/.test(k) ? 'day' : /^w\d{4}-\d{2}-\d{2}$/.test(k) ? 'week' : /^m\d{4}-\d{2}$/.test(k) ? 'month' : /^h\d{4}-\d{2}$/.test(k) ? 'habit' : k === 'todo' ? 'todo' : null;
+const kindOf = k => /^\d{4}-\d{2}-\d{2}$/.test(k) ? 'day' : /^w\d{4}-\d{2}-\d{2}$/.test(k) ? 'week' : /^m\d{4}-\d{2}$/.test(k) ? 'month' : /^h\d{4}-\d{2}$/.test(k) ? 'habit' : k === 'todo' ? 'todo' : /^b[a-z0-9]{4,12}$/.test(k) ? 'book' : null;   // v1.95 공책 b<id>
+/* v1.95 공책: 이름·표지 색·종이를 노트의 bk 칸에 저장 (동기화·내보내기에 함께 실림, 지우면 del 표시만 → 휴지통) */
+const BOOK_COLORS = ['#A8475F', '#3E63C9', '#3D8B5A', '#B7791F', '#7B5CC4', '#2A2224', '#C2410C', '#7A7272'];
+const BOOK_PAPERS = [['blank', '무지'], ['lined', '줄'], ['grid', '모눈'], ['dot', '점']];
+const cleanBk = v => { if (!v || typeof v !== 'object') return null; const o = {n: String(v.n || '').trim().slice(0, 40) || '공책', c: BOOK_COLORS.includes(v.c) ? v.c : '', pp: BOOK_PAPERS.some(p => p[0] === v.pp) ? v.pp : 'lined'}; if (+v.del > 0) o.del = +v.del; return o; };
+const bookNames = {};
 const dateOf = k => { const t = kindOf(k); return t === 'day' ? parse(k) : t === 'week' ? parse(k.slice(1)) : t === 'month' || t === 'habit' ? parse(k.slice(1) + '-01') : new Date(); };
 const validKey = k => !!kindOf(k) && !isNaN(dateOf(k));
 const monFirst = () => ls.get('weekStart') !== 'sun';   // v1.57 시안: 달력은 월요일 시작 (설정 › 디자인 › 주 시작)
@@ -295,6 +300,7 @@ function keyLabel(k) {
   if (t === 'week') { const e = new Date(dt); e.setDate(dt.getDate() + 6); return `주간 플래너 · ${dt.getMonth()+1}월 ${dt.getDate()}일 – ${e.getMonth() !== dt.getMonth() ? e.getMonth()+1 + '월 ' : ''}${e.getDate()}일`; }
   if (t === 'month') return `${dt.getFullYear()}년 ${dt.getMonth()+1}월 월간 계획`;
   if (t === 'habit') return `${dt.getFullYear()}년 ${dt.getMonth()+1}월 습관 트래커`;
+  if (t === 'book') return bookNames[k] || '공책';
   return '할 일';
 }
 // 그 기간 안에서 오늘이 있으면 오늘, 없으면 기간의 첫날
@@ -354,6 +360,7 @@ const summarize = n => { const t = (n.t || '').trim(); return {...n, p: t.split(
 async function loadNoteIntoView(d, fromSync) {
   const n = await idb.get('notes', d).catch(() => null);
   if (cur !== d) return;
+  if (n?.bk) { bookNames[d] = n.bk.n; $('dLabel').textContent = n.bk.n; }
   pages = n?.pages?.length ? n.pages.map(p => p.slice()) : [[]];
   papers = pages.map((_, i) => n?.ps?.[i] ? paperVal(ptype(n.ps[i]), pcolor(n.ps[i])) : n ? 'lined' : i === 0 ? paperVal(PLAN_PAPER[kindOf(d)], pcolor(defPaper())) : defPaper());   // 예전 노트는 줄 노트, 새 노트 첫 쪽은 플래너
   wstate = pages.map((_, i) => ({...(cleanWs(n?.ws)[i] || {})}));
@@ -382,7 +389,7 @@ async function openNote(d) {
   $('dLabel').textContent = keyLabel(d); document.body.dataset.kind = kindOf(d);
   $('cal').hidden = true; $('note').hidden = false; window.scrollTo(0, 0); resetNativeZoom();
   pages = [[]]; papers = [defPaper()]; wstate = [{}]; $('memo').value = ''; $('memo').disabled = true; $('evMsg').textContent = '';
-  if (kindOf(d) !== 'todo' && monthKey(dt) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
+  if (kindOf(d) !== 'todo' && kindOf(d) !== 'book' && monthKey(dt) !== monthKey(view)) { view = new Date(dt.getFullYear(), dt.getMonth(), 1); monthChanged(); }
   renderDayEv(); renderPlanNav(); buildSheets(); requestAnimationFrame(palApply);
   await loadNoteIntoView(d);
   navChips();
@@ -400,6 +407,7 @@ $('back').onclick = closeNote;
 let pnavMoreOpen = false;
 function renderPlanNav() {
   const k = cur, t = kindOf(k), f = focusDay(k), wk0 = mondayOf(f);
+  if (t === 'book') { $('pnav').innerHTML = '<button class="pchip" data-books="1">‹ 내 공책</button>'; return; }   // v1.95 공책엔 날짜 이동 없음
   const items = [['month', monthPlanKey(f), `${f.getMonth()+1}월 월간`], ['week', weekKey(f), `W${isoWeekNum(wk0)} 주간`], ['day', ymd(f), `${f.getMonth()+1}/${f.getDate()} 데일리`], ['habit', habitKey(f), `${f.getMonth()+1}월 습관`], ['todo', 'todo', '할 일']];
   if (ls.get('pnavMode') === 'three') {   // v1.79 시안 D2: [‹][오늘][›] · 하루·주간·월간 세 칸 · 나머지는 [보기 ⌄] 안
     const now = new Date(); now.setHours(0, 0, 0, 0);
@@ -425,6 +433,7 @@ function stepKey(k, n) {
 }
 $('pnav').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !cur) return;
+  if (b.dataset.books) { bookListOpen(); return; }
   if (b.dataset.more) { pnavMoreOpen = !pnavMoreOpen; renderPlanNav(); return; }
   if (b.dataset.key) { if (b.dataset.key !== cur) openNote(b.dataset.key); }
   else if (b.dataset.step) openNote(stepKey(cur, +b.dataset.step));
@@ -2255,7 +2264,7 @@ function refreshView() {
   else if (viewMode === 'review') renderReview();
   else renderRoad();
 }
-$('viewSeg').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; if (b.dataset.v === 'day') { openNote(ymd(new Date())); return; } setView(b.dataset.v); });   // v1.35 '일' = 오늘 데일리
+$('viewSeg').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; if (b.dataset.v === 'day') { openNote(ymd(new Date())); return; } if (b.dataset.v === 'books') { bookListOpen(); return; } setView(b.dataset.v); });   // v1.35 '일' = 오늘 데일리
 function shiftView(dir) {
   if (viewMode === 'month') { view.setMonth(view.getMonth() + dir); monthChanged(); }
   else if (viewMode === 'week') { wk.setDate(wk.getDate() + 7 * dir); refreshView(); }
@@ -2933,7 +2942,7 @@ async function doFlush() {
   clearTimeout(saveTimer); if (!dirty || !cur) return;
   const d = cur; dirty = false; saving = true;
   const prev = await idb.get('notes', d).catch(() => null);
-  const n = summarize({d, pages: pages.map(p => p.slice()), ps: papers.slice(0, pages.length), ws: wstate.slice(0, pages.length).map(o => ({...(o || {})})), t: $('memo').value, u: Date.now(), synced: false, fid: prev?.fid});
+  const n = summarize({d, pages: pages.map(p => p.slice()), ps: papers.slice(0, pages.length), ws: wstate.slice(0, pages.length).map(o => ({...(o || {})})), t: $('memo').value, u: Date.now(), synced: false, fid: prev?.fid, ...(prev?.bk ? {bk: prev.bk} : {})});
   try {
     await idb.put('notes', n);
     saving = false;
@@ -3109,8 +3118,8 @@ $('exportBtn').onclick = () => exportBackup();
 // v1.35 저장이 실패해도 내보낼 수 있게: 기기에 있는 노트 + 지금 화면의 노트(저장 전이어도)
 async function exportBackup() {
   if (!saveFailed) await flush();
-  const notes = (await idb.all('notes').catch(() => [])).map(n => ({d: n.d, pages: n.pages, ps: n.ps || [], ws: n.ws || [], t: n.t, u: n.u}));
-  if (cur && ready) { const k = notes.findIndex(n => n.d === cur); const now = {d: cur, pages: pages.map(p => p.slice()), ps: papers.slice(0, pages.length), ws: wstate.slice(0, pages.length).map(o => ({...(o || {})})), t: $('memo').value, u: Date.now()}; if (k >= 0) notes[k] = now; else notes.push(now); }
+  const notes = (await idb.all('notes').catch(() => [])).map(n => ({d: n.d, pages: n.pages, ps: n.ps || [], ws: n.ws || [], t: n.t, u: n.u, ...(n.bk ? {bk: n.bk} : {})}));
+  if (cur && ready) { const k = notes.findIndex(n => n.d === cur); const now = {d: cur, pages: pages.map(p => p.slice()), ps: papers.slice(0, pages.length), ws: wstate.slice(0, pages.length).map(o => ({...(o || {})})), t: $('memo').value, u: Date.now(), ...(notes[k]?.bk ? {bk: notes[k].bk} : {})}; if (k >= 0) notes[k] = now; else notes.push(now); }
   const blob = new Blob([JSON.stringify({app: 'pencil-diary', v: 1, exported: Date.now(), notes})], {type: 'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `diary-backup-${ymd(new Date())}.json`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -3135,7 +3144,7 @@ $('importFile').onchange = async e => {
   impDone(n, 0, clash.length && null);
   if (clash.length) impAsk(clash, n);
 };
-const impNote = (x, l) => summarize({d: x.d, pages: x.pages, ps: Array.isArray(x.ps) ? x.ps : [], ws: 'ws' in x ? cleanWs(x.ws) : cleanWs(l?.ws), t: String(x.t || ''), u: +x.u || Date.now(), synced: false, fid: l?.fid});
+const impNote = (x, l) => summarize({d: x.d, pages: x.pages, ps: Array.isArray(x.ps) ? x.ps : [], ws: 'ws' in x ? cleanWs(x.ws) : cleanWs(l?.ws), t: String(x.t || ''), u: +x.u || Date.now(), synced: false, fid: l?.fid, ...(cleanBk(x.bk) || l?.bk ? {bk: cleanBk(x.bk) || l.bk} : {})});
 function impDone(n, m, wait) {
   $('fileMsg').textContent = wait === null ? `노트 ${n}개를 가져왔어요 · 겹치는 노트는 고르는 중이에요` : `노트 ${n}개를 가져왔어요${m ? ` · 겹친 노트 ${m}개 처리` : ''}`;
   loadIndex(); syncSoon(500); if (cur) loadNoteIntoView(cur);
@@ -3402,6 +3411,7 @@ function shortKey(k) {
   if (t === 'week') return `W${isoWeekNum(dt)} 주간`;
   if (t === 'month') return `${dt.getMonth() + 1}월 월간`;
   if (t === 'habit') return `${dt.getMonth() + 1}월 습관`;
+  if (t === 'book') return bookNames[k] || '공책';
   return '할 일';
 }
 function markLast() {
@@ -3961,6 +3971,7 @@ function expBase(k) {
   if (t === 'week') { const e = new Date(dt); e.setDate(dt.getDate() + 6); return `${ymd(dt)}~${e.getMonth() !== dt.getMonth() ? p2(e.getMonth() + 1) + '-' : ''}${p2(e.getDate())}_주간`; }
   if (t === 'month') return `${ym}_월간`;
   if (t === 'habit') return `${ym}_습관`;
+  if (t === 'book') return (bookNames[k] || '공책').replace(/[\\/:*?"<>|]/g, '_');
   return '할일';
 }
 
@@ -4100,7 +4111,7 @@ function monthEmptyTip() {
 }
 
 /* ================= v1.90 쪽 종류마다 마지막 펜 (시안 A58·25번, 기본 끔, 이 기기 설정에만 저장) ================= */
-const KP_NAME = {day: '하루', week: '주간', month: '월간', habit: '습관', todo: '할 일'};
+const KP_NAME = {day: '하루', week: '주간', month: '월간', habit: '습관', todo: '할 일', book: '공책'};
 function kindPenSave() {
   if (ls.get('kindPen') !== 'on' || !cur || kindPenSave.busy) return;
   const k = kindOf(cur); if (!k) return;
@@ -4192,4 +4203,115 @@ async function storeInfo() {
 }
 new MutationObserver(() => { homeBandUpdate(); if (isSian()) storeInfo(); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-dv']});
 setTimeout(() => { homeBandUpdate(); if (isSian()) storeInfo(); }, 800);
+
+/* ================= v1.95 공책 (시안 16차: 내 공책 목록 · 새 공책 · 길게 누르기 메뉴, 펜슬 시안 버전에서만) ================= */
+let bookTrash = false, bookEdit = null, bookMenuK = null;
+const bookNew = () => 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
+const bookWhen = u => { const d = new Date(u), t = new Date(); t.setHours(0, 0, 0, 0); const y = new Date(t); y.setDate(t.getDate() - 1); return d >= t ? '오늘' : d >= y ? '어제' : `${pad(d.getMonth() + 1)}/${pad(d.getDate())}`; };
+async function bookAll() { const ns = await idb.range('notes', 'b', 'b\uffff').catch(() => []); return ns.filter(n => kindOf(n.d) === 'book' && n.bk).map(n => { bookNames[n.d] = n.bk.n; return n; }).sort((a, b) => b.u - a.u); }
+async function bookPut(k, patch, base) {
+  const l = base || await idb.get('notes', k).catch(() => null);
+  const bk = cleanBk({...(l?.bk || {}), ...patch}); if (!bk) return;
+  if (!patch.del && 'del' in patch) delete bk.del;
+  const n = l ? {...l, d: k} : {d: k, pages: [[]], ps: [bk.pp], ws: [], t: ''};
+  delete n.p; delete n.i;
+  await idb.put('notes', summarize({...n, bk, u: Date.now(), synced: false}));
+  bookNames[k] = bk.n; syncSoon();
+}
+const coverHtml = (bk, cls = '') => `<span class="bkcover${bk.c ? '' : ' none'}${cls}" style="${bk.c ? `--bc:${bk.c}` : ''}" aria-hidden="true"><i></i><b>${esc(bk.n)}</b></span>`;
+async function bookListOpen() {
+  if (cur) await flush();
+  const dl = $('bookDlg'); if (!dl) return;
+  bookTrash = false; $('bookQ').value = ''; $('bookMsg').textContent = ''; await bookRender();
+  if (!dl.open) dl.showModal();
+}
+async function bookRender() {
+  const all = await bookAll(), q = $('bookQ').value.trim().toLowerCase();
+  const live = all.filter(n => !n.bk.del), dead = all.filter(n => n.bk.del);
+  const list = (bookTrash ? dead : live).filter(n => !q || n.bk.n.toLowerCase().includes(q));
+  const diary = bookTrash || (q && !'다이어리'.includes(q)) ? '' : `<button type="button" class="bkcard" data-diary="1">${coverHtml({n: new Date().getFullYear() + ' 다이어리', c: 'var(--acc)'}, ' diary')}<b>${new Date().getFullYear()} 다이어리</b><small>달력 · 플래너</small></button>`;
+  $('bookGrid').innerHTML = diary + list.map(n => `<button type="button" class="bkcard${bookTrash ? ' dead' : ''}" data-k="${n.d}">${coverHtml(n.bk)}${bookEdit === n.d ? `<input class="bkren" value="${esc(n.bk.n)}" maxlength="40" aria-label="공책 이름">` : `<b>${esc(n.bk.n)}</b>`}<small>${bookTrash ? '누르면 되살려요' : '마지막 수정 ' + bookWhen(n.u)}</small></button>`).join('')
+    + (!list.length && (bookTrash || q) ? `<p class="bkempty">${bookTrash ? '휴지통이 비어 있어요' : `'${esc($('bookQ').value.trim())}' 공책이 없어요`}</p>` : '');
+  $('bookH').textContent = bookTrash ? '휴지통' : '내 공책';
+  $('bookNew').hidden = bookTrash;
+  const tb = $('bookTrashBtn'); tb.hidden = !bookTrash && !dead.length; tb.textContent = bookTrash ? '‹ 내 공책으로' : `휴지통 ${dead.length}개`;
+  $('bookHint').hidden = bookTrash || !live.length;
+  const inp = $('bookGrid').querySelector('.bkren');
+  if (inp) { inp.focus(); inp.select(); const done = async ok => { if (bookEdit !== inp.closest('[data-k]').dataset.k) return; const k = bookEdit; bookEdit = null; if (ok && inp.value.trim()) await bookPut(k, {n: inp.value}); bookRender(); };
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
+    inp.onblur = () => done(true); inp.onclick = e => e.stopPropagation(); }
+}
+function bookMenuClose() { const m = $('bookMenu'); if (m) m.hidden = true; bookMenuK = null; }
+function bookMenuOpen(card) {
+  const m = $('bookMenu'); bookMenuK = card.dataset.k;
+  const r = card.getBoundingClientRect(), dr = $('bookDlg').getBoundingClientRect();
+  m.hidden = false;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let x = r.right - dr.left + 8; if (r.right + 8 + w > dr.right) x = r.left - dr.left - w - 8; if (x < 8) x = Math.max(8, r.left - dr.left + 12);
+  const dl = $('bookDlg'); m.style.left = x + 'px'; m.style.top = Math.max(8, Math.min(r.top - dr.top + dl.scrollTop + 10, dl.scrollHeight - h - 8)) + 'px';
+  m.querySelector('button').focus();
+}
+async function bookDlgOpen(mode, k) {   // mode: new · cover
+  const dl = $('newBookDlg'), all = await bookAll(), now = new Date();
+  const last = all.find(n => !n.bk.del && n.bk.c)?.bk.c || null;
+  const st = {mode, k, n: `${now.getFullYear()}년 ${now.getMonth() + 1}월 공책`, c: BOOK_COLORS.find(c => c !== last), pp: 'lined'};
+  if (mode === 'cover') { const n = all.find(x => x.d === k); if (!n) return; Object.assign(st, {n: n.bk.n, c: n.bk.c, pp: n.bk.pp}); }
+  $('nbH').textContent = mode === 'cover' ? '표지 바꾸기' : '새 공책'; $('nbGo').textContent = mode === 'cover' ? '바꾸기' : '만들기';
+  $('nbNameRow').hidden = $('nbPaperRow').hidden = mode === 'cover';
+  $('nbName').value = st.n;
+  $('nbColorHint').textContent = mode === 'new' && last ? '최근 공책과 다른 색으로 골라 뒀어요' : '';
+  const draw = () => {
+    $('nbColors').innerHTML = BOOK_COLORS.map(c => `<button type="button" role="radio" aria-checked="${st.c === c}" class="nbc${st.c === c ? ' on' : ''}" data-c="${c}" style="--bc:${c}" aria-label="표지 색 ${c}"></button>`).join('') + `<button type="button" role="radio" aria-checked="${!st.c}" class="nbnone${!st.c ? ' on' : ''}" data-c="">표지 없음</button>`;
+    $('nbPaper').innerHTML = BOOK_PAPERS.map(([v, t]) => `<button type="button" role="radio" aria-checked="${st.pp === v}" class="${st.pp === v ? 'on' : ''}" data-pp="${v}">${t}</button>`).join('');
+    $('nbPrev').innerHTML = coverHtml({n: $('nbName').value.trim() || '공책', c: st.c}, ' big');
+    $('nbGo').disabled = mode === 'new' && !$('nbName').value.trim();
+  };
+  $('nbColors').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; st.c = b.dataset.c; $('nbColorHint').textContent = ''; draw(); };
+  $('nbPaper').onclick = e => { const b = e.target.closest('[data-pp]'); if (!b) return; st.pp = b.dataset.pp; draw(); };
+  $('nbName').oninput = draw;
+  $('nbNameX').onclick = () => { $('nbName').value = ''; $('nbName').focus(); draw(); };
+  $('nbClose').onclick = () => dl.close();
+  $('nbGo').onclick = async () => {
+    if (mode === 'cover') { await bookPut(k, {c: st.c}); dl.close(); bookRender(); return; }
+    const name = $('nbName').value.trim(); if (!name) return;
+    const nk = bookNew(); await bookPut(nk, {n: name, c: st.c, pp: st.pp});
+    dl.close(); $('bookDlg').close(); openNote(nk);
+  };
+  draw(); dl.showModal(); if (mode === 'new') { $('nbName').focus(); $('nbName').select(); }
+}
+{
+  const dl = $('bookDlg'), grid = $('bookGrid'), menu = $('bookMenu');
+  if (dl && grid && menu) {
+    $('bookClose').onclick = () => dl.close();
+    dl.addEventListener('close', () => { bookMenuClose(); bookEdit = null; });
+    $('bookQ').oninput = () => bookRender();
+    $('bookNew').onclick = () => bookDlgOpen('new');
+    $('bookTrashBtn').onclick = () => { bookTrash = !bookTrash; bookMenuClose(); bookRender(); };
+    let lpT = 0, lpDone = false, lpXY = null;
+    grid.addEventListener('pointerdown', e => { const c = e.target.closest('[data-k]'); lpDone = false; clearTimeout(lpT); if (!c || bookTrash || bookEdit) return; lpXY = [e.clientX, e.clientY]; lpT = setTimeout(() => { lpDone = true; c.classList.add('lift'); bookMenuOpen(c); }, 550); });
+    grid.addEventListener('pointermove', e => { if (lpXY && Math.hypot(e.clientX - lpXY[0], e.clientY - lpXY[1]) > 10) clearTimeout(lpT); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => grid.addEventListener(ev, () => clearTimeout(lpT)));
+    grid.addEventListener('contextmenu', e => { const c = e.target.closest('[data-k]'); if (!c || bookTrash) return; e.preventDefault(); clearTimeout(lpT); if (menu.hidden) { c.classList.add('lift'); bookMenuOpen(c); } });
+    grid.addEventListener('click', async e => {
+      if (lpDone) { lpDone = false; return; }
+      if (!menu.hidden) { bookMenuClose(); grid.querySelectorAll('.lift').forEach(x => x.classList.remove('lift')); return; }
+      const c = e.target.closest('.bkcard'); if (!c || bookEdit) return;
+      if (c.dataset.diary) { dl.close(); if (cur) closeNote(); return; }
+      if (bookTrash) { await bookPut(c.dataset.k, {del: 0}); $('bookMsg').textContent = '공책을 되살렸어요'; bookRender(); return; }
+      dl.close(); openNote(c.dataset.k);
+    });
+    dl.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#bookMenu') && !e.target.closest('.bkcard')) { bookMenuClose(); grid.querySelectorAll('.lift').forEach(x => x.classList.remove('lift')); } });
+    menu.addEventListener('click', async e => {
+      const b = e.target.closest('[data-bm]'), k = bookMenuK; if (!b || !k) return;
+      bookMenuClose();
+      const n = await idb.get('notes', k).catch(() => null); if (!n?.bk) return;
+      if (b.dataset.bm === 'cover') { bookDlgOpen('cover', k); }
+      else if (b.dataset.bm === 'rename') { bookEdit = k; }
+      else if (b.dataset.bm === 'dup') { const nk = bookNew(), cp = {...n}; delete cp.fid; delete cp.synced; await bookPut(nk, {...n.bk, n: n.bk.n + ' 사본', del: 0}, cp); $('bookMsg').textContent = `'${n.bk.n} 사본'을 만들었어요`; }
+      else if (b.dataset.bm === 'del') { if (cur === k) await closeNote(); await bookPut(k, {del: Date.now()}); $('bookMsg').textContent = `'${n.bk.n}'을(를) 휴지통으로 옮겼어요 · 아래 휴지통에서 되살릴 수 있어요`; }
+      bookRender();
+    });
+    menu.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); bookMenuClose(); } });
+  }
+}
 }
