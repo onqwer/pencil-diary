@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.34.0';
+const APP_VERSION = '1.35.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2602,6 +2602,8 @@ $('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
 
 /* ================= 떠 있는 필기 도구 상자 (가로 2줄 / 세로 1열 · 끌어 옮기기 · 크기 · 접기) ================= */
 const pal = $('palette');
+/* v1.35 보이는 화면 높이 (키보드·주소 막대를 뺀 실제 높이). 100vh 대신 씀 */
+const viewH = () => Math.round(window.visualViewport?.height || window.innerHeight);
 let palSt = {x: null, y: null, o: 'h', s: 1, f: false, ...(ls.get('palette') || {d: 'top'})}; // v1.30 처음 쓰면 위에 붙임 (아래는 펜슬 손에 가림 — 아래 가운데는 고를 수 있는 자리로만)
 let flyPanel = null;
 const DOCKS = ['top', 'left', 'right', 'bottom'], padEl = pal.parentElement;
@@ -2653,7 +2655,7 @@ function palPlace() {
   }
   if (palSt.r || palSt.x == null) palSt.x = window.innerWidth - r.width - 16;   // 오른쪽에 붙여 두었으면 창 크기가 바뀌어도 계속 오른쪽에
   palSt.x = Math.round(Math.min(Math.max(4, palSt.x), Math.max(4, window.innerWidth - r.width - 4)));
-  palSt.y = Math.round(Math.min(Math.max(4, palSt.y), Math.max(4, window.innerHeight - r.height - 4)));
+  palSt.y = Math.round(Math.min(Math.max(4, palSt.y), Math.max(4, viewH() - r.height - 4)));
   pal.style.left = palSt.x + 'px'; pal.style.top = palSt.y + 'px';
 }
 const palSave = () => ls.set('palette', palSt);
@@ -2681,7 +2683,7 @@ function flyPlace() {
     if (r.left + r.width / 2 > window.innerWidth / 2) f.style.right = 'calc(100% + 6px)'; else f.style.left = 'calc(100% + 6px)';
     f.style.top = '0';
   } else {                                                  // 막대 아래로 (화면 아래쪽이면 위로)
-    if (r.bottom + 220 * s > window.innerHeight) f.style.bottom = 'calc(100% + 6px)'; else f.style.top = 'calc(100% + 6px)';
+    if (r.bottom + 220 * s > viewH()) f.style.bottom = 'calc(100% + 6px)'; else f.style.top = 'calc(100% + 6px)';
     const btn = $({colors: 'colorBtn', stamp: 'stampBtn', menu: 'pMenu'}[flyPanel]);   // 누른 버튼 바로 아래 (한 줄이라 막대가 길어서)
     f.style.left = Math.max(0, Math.min(btn.offsetLeft + btn.offsetWidth / 2 - f.offsetWidth / 2, pal.clientWidth - f.offsetWidth)) + 'px';
   }
@@ -2694,18 +2696,18 @@ $('pMini').onclick = () => { palSt.f = false; palApply(); palSave(); };
 /* 손잡이로 끌기: 화면 위·왼쪽·오른쪽 끝에 놓으면 붙고, 붙은 상자를 끌어내면 다시 떠 있음 */
 let palDrag = null;
 const EDGE = 48, dockHint = document.body.appendChild(Object.assign(document.createElement('div'), {className: 'dockhint'}));
-const dockZone = e => e.clientY > window.innerHeight - EDGE ? 'bottom' : e.clientY < EDGE ? 'top' : e.clientX < EDGE ? 'left' : e.clientX > window.innerWidth - EDGE ? 'right' : null;
+const dockZone = e => e.clientY > viewH() - EDGE ? 'bottom' : e.clientY < EDGE ? 'top' : e.clientX < EDGE ? 'left' : e.clientX > window.innerWidth - EDGE ? 'right' : null;
 function showDockHint(z) {
   if (!z) { dockHint.style.display = 'none'; return; }
   const p = padEl.getBoundingClientRect(), top = Math.max(4, p.top), S = 56;
-  if (z === 'bottom') { const w = Math.min(window.innerWidth - 32, 760); Object.assign(dockHint.style, {display: 'block', left: (window.innerWidth - w) / 2 + 'px', top: window.innerHeight - 76 + 'px', width: w + 'px', height: '60px'}); return; }
+  if (z === 'bottom') { const w = Math.min(window.innerWidth - 32, 760); Object.assign(dockHint.style, {display: 'block', left: (window.innerWidth - w) / 2 + 'px', top: viewH() - 76 + 'px', width: w + 'px', height: '60px'}); return; }
   if (z === 'top') {                                        // 붙을 자리: 달력 메뉴 줄 바로 아래
     const n = $('note').getBoundingClientRect(), nb = Math.max(4, $('pnav').getBoundingClientRect().bottom + 4);
     Object.assign(dockHint.style, {display: 'block', left: n.left + 'px', top: nb + 'px', width: n.width + 'px', height: '48px'}); return;
   }
   Object.assign(dockHint.style, {display: 'block',
     left: (z === 'right' ? p.right - S : p.left) + 'px', top: top + 'px',
-    width: (z === 'top' ? p.width : S) + 'px', height: (z === 'top' ? S : window.innerHeight - top - 4) + 'px'});
+    width: (z === 'top' ? p.width : S) + 'px', height: (z === 'top' ? S : viewH() - top - 4) + 'px'});
 }
 $('pGrip').addEventListener('pointerdown', e => {
   e.preventDefault(); try { $('pGrip').setPointerCapture(e.pointerId); } catch {}
@@ -2740,6 +2742,7 @@ $('pBigger').onclick = () => { palSt.s = Math.min(1.5, Math.round((palSt.s + 0.1
 const sizeStep = d => { const sl = $('size'); sl.value = Math.min(10, Math.max(1, +sl.value + d)); sl.dispatchEvent(new Event('input')); };
 $('sizeInc').onclick = () => sizeStep(1); $('sizeDec').onclick = () => sizeStep(-1);
 window.addEventListener('resize', () => requestAnimationFrame(() => { palPlace(); flyPlace(); }));
+window.visualViewport?.addEventListener('resize', () => requestAnimationFrame(() => { palPlace(); flyPlace(); }));   // v1.35 키보드가 올라오면 막대도 보이는 곳으로
 new MutationObserver(() => { if (!$('note').hidden) requestAnimationFrame(() => { palPlace(); flyPlace(); }); }).observe($('note'), {attributes: true, attributeFilter: ['hidden']}); // 노트를 열 때 자리 다시 (아래 가운데는 JS가 가운데 맞춤) — hidden만 보므로 되풀이 없음
 
 /* ================= 저장 (기기에 즉시, 드라이브는 뒤이어) ================= */
