@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.55.0';
+const APP_VERSION = '1.56.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1360,6 +1360,7 @@ function penUI(full = true) {
   $('lasso').classList.toggle('on', lassoOn);
   if (sel && selMenu.isConnected && selMenu.dataset.kind === 'sel') showMenu('sel');
   if (full) document.querySelectorAll('#swatchList .sw[data-c]').forEach(b => b.classList.toggle('on', !erasing && +b.dataset.c === pen.c));
+  $('palette').classList.toggle('ers', erasing === 'stroke');   // v1.56 좁은 화면: 획 지우개일 땐 쓰지 않는 두께 칸을 접어 칩 자리를 만듦
   $('eraser').classList.toggle('on', erasing === 'stroke'); $('eraserArea').classList.toggle('on', erasing === 'area');
   { const h = $('hlOnly'); if (h) { h.hidden = !erasing; h.classList.toggle('on', hlOnly); h.setAttribute('aria-pressed', hlOnly ? 'true' : 'false'); } }
   { const h = $('eraseOnce'); if (h) { h.hidden = !erasing; h.classList.toggle('on', eraseOnce); h.setAttribute('aria-pressed', eraseOnce ? 'true' : 'false'); } }
