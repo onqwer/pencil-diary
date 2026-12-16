@@ -969,6 +969,23 @@ body.hand .pages .sheet{touch-action:none}
 .hlonly[hidden]{display:none!important}
 #palette #eraseOnce.on{background:var(--acc-m,#f3e3e7)!important;border-color:var(--acc,#a8475f);color:var(--acc,#a8475f)!important}
 #palette .hlonly svg{flex:none;width:14px;height:14px}
+.expdlg{width:min(640px,calc(100vw - 32px))}
+.expopts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 12px}
+.expopt{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:11px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.expopt b{font-size:14px}.expopt small{font-size:12px;color:var(--mut)}
+.expopt.on{border-color:var(--acc);background:var(--acc-m,#f6e9ec)}.expopt.on b{color:var(--acc)}
+.expopt:disabled{opacity:.45;cursor:default}
+.expprev{display:flex;gap:10px;overflow-x:auto;min-height:150px;padding:10px;border-radius:14px;background:light-dark(#f3eeea,#24211f);align-items:center}
+.expprev figure{margin:0;flex:none;text-align:center}.expprev img{display:block;height:180px;width:auto;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.18);background:#fff}
+.expprev figcaption{font-size:12px;color:var(--mut);margin-top:4px}
+.expwait{margin:auto;color:var(--mut);font-size:13px}
+.expjson{margin:auto;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}.expjson b{font:600 40px/1 var(--serif,Georgia,serif);color:var(--acc)}.expjson span{font-size:14px}.expjson small{font-size:12px;color:var(--mut);max-width:320px}
+.expsum{margin:12px 2px 0;font-size:14px}.expsum code{font-size:12.5px}
+.expbtns{display:flex;justify-content:flex-end;margin-top:14px}
+.exppri{height:42px;padding:0 20px;border-radius:21px;border:0;background:var(--acc);color:var(--paper,#fff);font:600 14px/1 inherit;cursor:pointer}.exppri:disabled{opacity:.5;cursor:default}
+@media (max-width:560px){.expopts{grid-template-columns:1fr}.expprev img{height:140px}}
+#printArea{display:none}
+@media print{body.printing>*:not(#printArea){display:none!important}body.printing #printArea{display:block}#printArea img{display:block;width:100%;height:auto;page-break-after:always;break-after:page}#printArea img:last-child{page-break-after:auto;break-after:auto}@page{margin:0}}
 </style>
 </head>
 <body>
@@ -1022,6 +1039,7 @@ body.hand .pages .sheet{touch-action:none}
       <span class="grow"></span>
       <button id="penOnly" class="pochip" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><span>펜만 쓰기</span></button>
       <span class="save" id="saveStat"></span>
+      <button id="expOpen" class="gbtn" aria-label="내보내기" title="내보내기 (다시 고칠 수 있는 파일·PDF·그림)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></button>
       <button id="sideBtn" class="gbtn" aria-label="일정·메모 패널" aria-pressed="false" title="일정·메모"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15M6 8.5h1.5M6 11.5h1.5"/></svg></button>
       <button id="openSet2" class="gbtn" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     </div>
@@ -1160,7 +1178,8 @@ body.hand .pages .sheet{touch-action:none}
     <p class="msg" id="lockMsg"></p>
   </section>
   <section class="sgrp" data-k="backup"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg>저장·백업</h5>
-    <button id="exportBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></i><span>백업 파일 내보내기<small>모든 노트를 파일 하나로</small></span></button>
+    <button id="exportBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></i><span>다시 고칠 수 있는 파일 내보내기<small>모든 노트를 .json 하나로 · 다시 가져오면 이어서 고칠 수 있어요</small></span></button>
+    <button id="expFromSet" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4"/></svg></i><span>PDF·그림으로 내보내기<small>노트를 연 상태에서 쪽 미리보기와 함께</small></span></button>
     <button id="importBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 14v5h14v-5"/></svg></i><span>백업 파일 가져오기<small>같은 날짜는 더 최근에 고친 쪽이 남습니다</small></span></button>
     <input type="file" id="importFile" accept=".json,application/json" hidden>
     <p class="msg" id="fileMsg"></p>
@@ -1235,6 +1254,15 @@ body.hand .pages .sheet{touch-action:none}
   </section>
 </dialog>
 
+<dialog id="expDlg" class="keysdlg expdlg" aria-labelledby="expTitle"><div class="khead"><h2 id="expTitle">내보내기</h2><button id="expClose" class="gbtn" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="expopts" role="radiogroup" aria-label="내보낼 형식">
+<button class="expopt" data-k="json" role="radio"><b>다시 고칠 수 있는 파일</b><small>기본 · 모든 노트 · .json</small></button>
+<button class="expopt" data-k="pdf" role="radio"><b>PDF</b><small>이 노트 · 보기·인쇄용</small></button>
+<button class="expopt" data-k="png" role="radio"><b>그림</b><small>이 노트 · 쪽마다 PNG</small></button>
+</div>
+<div id="expPrev" class="expprev"></div>
+<p id="expSum" class="expsum"></p>
+<div class="expbtns"><button id="expGo" class="exppri">내보내기</button></div></dialog>
 <dialog id="keysDlg" class="keysdlg" aria-labelledby="keysH"><div class="khead"><h2 id="keysH">단축키</h2><button id="keysClose" class="gbtn" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><p>모든 단축키는 화면 버튼으로도 할 수 있어요.</p><div id="keysBody"></div></dialog>
 <dialog id="lockDlg" class="lockdlg" aria-label="잠금">
   <div class="lkicon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="16" r="1.3"/></svg></div>
