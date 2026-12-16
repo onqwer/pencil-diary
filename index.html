@@ -931,6 +931,14 @@ html[data-dv="night"][data-mt]{--desk:light-dark(#F1EEE8,#191814);--deskDot:ligh
 #note>.nhead.stuck::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:calc(env(safe-area-inset-top,0px) + 14px);background:inherit}
 #note>.nhead.stuck .bar{padding-top:6px}
 .pad.dock-left .palette,.pad.dock-right .palette{top:calc(var(--nheadH,0px) + env(safe-area-inset-top,0px) + 8px)}
+/* v1.40 펜만 쓰기 표시 */
+.pochip{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:15px;background:var(--paper);color:var(--mut);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.pochip[hidden]{display:none}
+.pochip svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.pochip.hand{background:var(--acc,#7a3cd6);border-color:transparent;color:#fff}
+.pochip.hint span::after{content:" · 손가락으로는 쓰지 않아요"}
+body.hand .pages .sheet{touch-action:none}
+@media (max-width:700px){.pochip:not(.hand) span{display:none}.pochip{padding:0 8px}}
 </style>
 </head>
 <body>
@@ -979,6 +987,7 @@ html[data-dv="night"][data-mt]{--desk:light-dark(#F1EEE8,#191814);--deskDot:ligh
       <button id="back" class="gbtn" aria-label="달력으로" title="달력으로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
       <h1 class="title" id="dLabel"></h1>
       <span class="grow"></span>
+      <button id="penOnly" class="pochip" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><span>펜만 쓰기</span></button>
       <span class="save" id="saveStat"></span>
       <button id="sideBtn" class="gbtn" aria-label="일정·메모 패널" aria-pressed="false" title="일정·메모"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15M6 8.5h1.5M6 11.5h1.5"/></svg></button>
       <button id="openSet2" class="gbtn" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>

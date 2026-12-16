@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.39.0';
+const APP_VERSION = '1.40.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -968,7 +968,8 @@ function tiltStep(e) {
 }
 const pressOf = e => Math.min(100, Math.round((e.pointerType === 'pen' ? e.pressure : .5) * 100)) + 128 * tiltStep(e);
 const pt = (e, i) => { const r = sheets()[i].getBoundingClientRect(); return [r1((e.clientX - r.left) / scale), r1((e.clientY - r.top) / scale), pressOf(e)]; };
-const ok = e => e.pointerType !== 'touch';   // 손가락은 필기하지 않음
+let handOn = false;                                        // v1.40 [손으로 쓰기]: 다음에 펜이 닿을 때까지 손가락으로도 씀
+const ok = e => e.pointerType !== 'touch' || handOn;   // 평소(펜만 쓰기)엔 손가락은 필기하지 않음
 // 지우개: erasing = 'stroke'(닿은 획 통째로) | 'area'(닿은 부분만, 획을 잘라냄)
 const eraseR = () => 4 + pen.z[6] * 3;                          // 부분 지우개 반지름 (종이 단위)
 let eraseRaf = 0, eraseDirty = false;
@@ -3181,5 +3182,58 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
     const onScroll = () => h.classList.toggle('stuck', !N.hidden && window.scrollY > 6);
     window.addEventListener('scroll', onScroll, {passive: true}); onScroll();
   }
+}
+
+/* v1.40 펜만 쓰기 표시 + [손으로 쓰기] (시안: 펜만쓰기표시) — 펜이 처음 닿으면 표시가 나타나고, 눌러서 손가락으로도 잠시 쓰기 */
+{
+  const chip = $('penOnly'), N = $('note');
+  const paint = () => {
+    chip.hidden = !ls.get('penSeen') && !handOn;
+    chip.classList.toggle('hand', handOn);
+    chip.querySelector('span').textContent = handOn ? '손으로 쓰는 중' : '펜만 쓰기';
+    chip.title = handOn ? '펜을 대면 다시 펜만 쓰기로 돌아가요. 누르면 지금 돌아가요' : '손가락으로는 쓰지 않아요. 누르면 다음에 펜을 댈 때까지 손가락으로도 써요';
+    chip.setAttribute('aria-pressed', handOn);
+    document.body.classList.toggle('hand', handOn);
+  };
+  const setHand = v => { handOn = v; paint(); };
+  chip.onclick = () => setHand(!handOn);
+  box.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'pen') return;
+    if (handOn) setHand(false);
+    if (!ls.get('penSeen')) {                                  // 처음 한 번만 안내
+      ls.set('penSeen', 1); paint(); chip.classList.add('hint');
+      setTimeout(() => chip.classList.remove('hint'), 5000);
+    }
+  }, true);
+  new MutationObserver(() => { if (N.hidden && handOn) setHand(false); }).observe(N, {attributes: true, attributeFilter: ['hidden']});
+  paint();
+}
+/* v1.40 펜 띄우면 미리보기 (시안: 펜띄우기_1펜미리보기·2지우개범위) — 펜(호버)·마우스를 종이 위에 띄우면 굵기·색, 지우개는 지울 범위를 보여 줌 */
+{
+  let hp = -1;
+  const clr = () => { if (hp >= 0 && !live && !(sel && sel.i === hp)) { const c = liveOf(hp); c?.clearRect(0, 0, c.canvas.width, c.canvas.height); } hp = -1; };
+  box.addEventListener('pointermove', e => {
+    if (live || e.buttons || lassoOn || sel || stampSel >= 0 || (e.pointerType !== 'pen' && e.pointerType !== 'mouse')) { if (!live) clr(); return; }
+    const sh = e.target.closest?.('.sheet'); if (!sh) { clr(); return; }
+    const i = +sh.dataset.i; if (hp !== i) clr();
+    const ctx = liveOf(i); if (!ctx) return; hp = i;
+    const [x, y] = pt(e, i), k = scale * dpr;
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.save(); ctx.lineWidth = Math.max(1, k);
+    if (erasing) {
+      const R = (erasing === 'area' ? eraseR() : 14) * k;
+      ctx.strokeStyle = SEL_C; ctx.globalAlpha = .8; ctx.setLineDash([4 * k, 3 * k]);
+      ctx.beginPath(); ctx.arc(x * k, y * k, R, 0, 7); ctx.stroke();
+      ctx.globalAlpha = .08; ctx.fillStyle = SEL_C; ctx.fill();
+    } else {
+      const z = pen.z[zIdx(pen.t)], [w] = penStyle(pen.t, z, 60), r = Math.max(.6, w) / 2 * k;
+      ctx.fillStyle = inkFor(i)(pen.c); ctx.globalAlpha = .55;
+      ctx.beginPath(); ctx.arc(x * k, y * k, r, 0, 7); ctx.fill();
+      ctx.globalAlpha = .5; ctx.strokeStyle = SEL_C; ctx.beginPath(); ctx.arc(x * k, y * k, r + 3 * k, 0, 7); ctx.stroke();
+    }
+    ctx.restore();
+  });
+  box.addEventListener('pointerleave', clr);
+  box.addEventListener('pointerdown', clr, true);
 }
 }
