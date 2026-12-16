@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.37.0';
+const APP_VERSION = '1.38.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2881,6 +2881,93 @@ function setTab(k) {
   ls.set('setTab', k); $('settings').scrollTop = 0;
 }
 $('setTabs').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) setTab(b.dataset.k); });
+/* ================= v1.38 앱 잠금 PIN (잠금은 화면만 가림 — 틀리거나 잊어도 기록은 지우지 않음) ================= */
+const lockSt = () => ({on: false, after: 60, cover: true, ...(ls.get('lock') || {})});
+const lockSave = o => ls.set('lock', o);
+async function pinHash(pin, salt) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const rndCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', v = crypto.getRandomValues(new Uint8Array(8)); const c = [...v].map(x => A[x % A.length]).join(''); return c.slice(0, 4) + '-' + c.slice(4); };
+let lkMode = '', lkBuf = '', lkFirst = '', lkWrong = 0, lkHold = 0, lkHiddenAt = 0;
+function lkDraw() { $('lkDots').querySelectorAll('i').forEach((d, k) => d.classList.toggle('f', k < lkBuf.length)); }
+function lkSub(t, err) { const s = $('lkSub'); s.textContent = t; s.classList.toggle('err', !!err); }
+function lkShow(mode) {
+  lkMode = mode; lkBuf = ''; lkDraw();
+  if (mode !== 'unlock') { lkHold = 0; lkWrong = 0; } $('lkPad').classList.toggle('off', mode === 'unlock' && lkHold > Date.now());
+  const pinMode = mode === 'unlock' || mode === 'set1' || mode === 'set2';
+  $('lkDots').hidden = $('lkPad').hidden = !pinMode; $('lkRec').hidden = mode !== 'recover'; $('lkCode').hidden = mode !== 'code';
+  $('lkForgot').hidden = mode !== 'unlock'; $('lkFoot').hidden = mode !== 'unlock' && mode !== 'recover';
+  $('lkCancel').hidden = !(mode === 'set1' || mode === 'set2' || mode === 'recover');
+  const T = {unlock: ['펜슬 다이어리가 잠겨 있어요', 'PIN 4자리를 눌러 주세요'], set1: ['새 PIN 만들기', '새 PIN 4자리를 눌러 주세요'], set2: ['새 PIN 만들기', '한 번 더 눌러 주세요'],
+    recover: ['복구 코드로 열기', 'PIN을 정할 때 받은 복구 코드를 적어 주세요'], code: ['복구 코드를 적어 두세요', 'PIN을 잊으면 이 코드로 새 PIN을 만들어요. 설정 › 잠금에서 다시 볼 수 있어요']}[mode];
+  $('lkTitle').textContent = T[0]; lkSub(T[1]);
+  const d = $('lockDlg'); if (!d.open) { try { d.showModal(); } catch { d.setAttribute('open', ''); } }
+  if (mode === 'recover') setTimeout(() => $('lkRecIn').focus(), 50);
+}
+function lkClose() { lkMode = ''; const d = $('lockDlg'); if (d.open) d.close(); document.body.classList.remove('covered'); }
+$('lockDlg').addEventListener('cancel', e => { if (lkMode === 'unlock' || lkMode === 'code') e.preventDefault(); else { e.preventDefault(); lkAbort(); } });
+function lkAbort() { if (lockSt().on && lockSt().h) lkClose(); else { lockSave({...lockSt(), on: false}); lkClose(); lockUi(); } }
+$('lkCancel').onclick = () => { if (lkMode === 'recover') lkShow('unlock'); else lkAbort(); };
+async function lkKey(n) {
+  if (lkHold > Date.now() && lkMode === 'unlock') return;
+  if (n === 'del') { lkBuf = lkBuf.slice(0, -1); lkDraw(); return; }
+  if (lkBuf.length >= 4) return;
+  lkBuf += n; lkDraw(); if (lkBuf.length < 4) return;
+  const pin = lkBuf; await sleep(120);
+  if (lkMode === 'unlock') {
+    const st = lockSt();
+    if (await pinHash(pin, st.s) === st.h) { lkWrong = 0; lkClose(); return; }
+    lkWrong++; lkBuf = ''; lkDraw(); const dots = $('lkDots'); dots.classList.remove('shake'); void dots.offsetWidth; dots.classList.add('shake');
+    if (lkWrong >= 5) { lkHold = Date.now() + 30000; $('lkPad').classList.add('off'); lkTick(); }
+    else lkSub(`PIN이 맞지 않아요. 다시 눌러 주세요 (${lkWrong}번 틀림)`, true);
+  } else if (lkMode === 'set1') { lkFirst = pin; lkShow('set2'); }
+  else if (lkMode === 'set2') {
+    if (pin !== lkFirst) { lkShow('set1'); lkSub('두 번 누른 PIN이 달라요. 처음부터 다시 눌러 주세요', true); return; }
+    const st = lockSt(), s = rndCode().replace('-', ''), rc = st.rc || rndCode();
+    lockSave({...st, on: true, s, h: await pinHash(pin, s), rc});
+    lockUi();
+    if (!st.rc) { lkShow('code'); $('lkCodeTxt').textContent = rc; } else { lkClose(); $('lockMsg').textContent = 'PIN을 바꿨어요'; }
+  }
+}
+function lkTick() {
+  if (lkMode !== 'unlock') return;
+  const left = Math.ceil((lkHold - Date.now()) / 1000);
+  if (left <= 0) { $('lkPad').classList.remove('off'); lkWrong = 0; lkSub('PIN 4자리를 눌러 주세요'); return; }
+  lkSub(`여러 번 틀렸어요. ${left}초 뒤에 다시 눌러 주세요`, true); setTimeout(lkTick, 1000);
+}
+$('lkPad').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) lkKey(b.dataset.n); });
+$('lockDlg').addEventListener('keydown', e => { if (lkMode === 'recover') return; if (/^[0-9]$/.test(e.key)) { e.preventDefault(); lkKey(e.key); } else if (e.key === 'Backspace') { e.preventDefault(); lkKey('del'); } });
+$('lkForgot').onclick = () => { lkShow('recover'); $('lkRecIn').value = ''; };
+$('lkRecOk').onclick = () => {
+  const v = $('lkRecIn').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), rc = (lockSt().rc || '').replace('-', '');
+  if (rc && v === rc) { lkShow('set1'); $('lkCancel').hidden = true; lkSub('복구 코드가 맞아요. 새 PIN 4자리를 눌러 주세요'); }
+  else lkSub('복구 코드가 맞지 않아요. 대문자·숫자 8자리를 다시 확인해 주세요', true);
+};
+$('lkRecIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('lkRecOk').click(); } });
+$('lkCodeOk').onclick = () => { lkClose(); $('lockMsg').textContent = '앱 잠금을 켰어요'; };
+// 설정 › 잠금
+function lockUi() {
+  const st = lockSt();
+  $('lockOn').checked = !!(st.on && st.h);
+  $('lockCover').checked = st.cover !== false;
+  for (const b of $('lockAfter').children) b.classList.toggle('on', +b.dataset.la === st.after);
+  $('lockChange').disabled = $('lockCode').disabled = !(st.on && st.h);
+}
+$('lockOn').addEventListener('change', () => {
+  const st = lockSt();
+  if ($('lockOn').checked) { $('settings').close(); lockSave({...st, on: false}); lkShow('set1'); }
+  else { lockSave({...st, on: false}); lockUi(); $('lockMsg').textContent = '앱 잠금을 껐어요. 기록은 그대로예요'; }
+});
+$('lockCover').addEventListener('change', () => lockSave({...lockSt(), cover: $('lockCover').checked}));
+$('lockAfter').addEventListener('click', e => { const b = e.target.closest('button[data-la]'); if (!b) return; lockSave({...lockSt(), after: +b.dataset.la}); lockUi(); });
+$('lockChange').onclick = () => { $('settings').close(); lkShow('set1'); $('lkCancel').hidden = false; };
+$('lockCode').onclick = () => { const st = lockSt(); $('lockMsg').textContent = st.rc ? `복구 코드: ${st.rc}` : '복구 코드가 없어요'; };
+// 언제 잠그나: 앱을 열 때, 다른 앱을 쓰다 '잠그기까지' 시간이 지나 돌아올 때
+document.addEventListener('visibilitychange', () => {
+  const st = lockSt(); if (!(st.on && st.h)) return;
+  if (document.hidden) { lkHiddenAt = Date.now(); if (st.cover !== false) document.body.classList.add('covered'); if (st.after === 0) lkShow('unlock'); return; }
+  if (lkMode === 'unlock') return;
+  if (Date.now() - lkHiddenAt >= (st.after || 0) * 1000) lkShow('unlock'); else document.body.classList.remove('covered');
+});
+if (lockSt().on && lockSt().h) lkShow('unlock');
 function openSettings(tab) {
   setTab(typeof tab === 'string' ? tab : ls.get('setTab'));
   const c = !!CFG.clientId;
@@ -2893,7 +2980,7 @@ function openSettings(tab) {
   $('autoCal').checked = autoCalOn();
   $('scopeInfo').textContent = wasConnected() && !hasFileScope() ? '필기 이미지 첨부를 쓰려면 "다시 연결"을 눌러 드라이브 파일 권한을 허용해 주세요.' : '';
   $('fileMsg').textContent = '';
-  renderStylePicker(); renderFontPick(); renderPalmPick(); renderRoutines();
+  renderStylePicker(); renderFontPick(); renderPalmPick(); renderRoutines(); lockUi(); $('lockMsg').textContent = '';
   if (!$('settings').open) $('settings').showModal();
 }
 const diagUI = () => { $('diagBtn').classList.toggle('on', !!diagOn); $('diagBtn').setAttribute('aria-pressed', String(!!diagOn)); if (!diagOn) $('diag').hidden = true; };   // 켜짐/꺼짐 스위치 모양
