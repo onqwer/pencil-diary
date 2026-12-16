@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.96.0';
+const APP_VERSION = '1.97.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1829,17 +1829,18 @@ let ptheme = PTHEMES[ls.get('ptheme')] ? ls.get('ptheme') : 'deeprose';
 function applyAccent() {   // 플래너 포인트 색을 달력·주·로드맵 화면에도 씀 (다크는 밝게 섞음)
   const h = PTHEMES[ptheme][1], n = parseInt(h.slice(1), 16), lite = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v + (255 - v) * .5));
   document.documentElement.style.setProperty('--acc', `light-dark(${h}, rgb(${lite.join(',')}))`);
+  document.documentElement.dataset.pt = ptheme;   // v1.97 테마 기본 포인트 색일 때만 테마의 정확한 색으로 (CSS)
 }
 applyAccent();
 /* 글꼴: 앱 화면과 플래너 서식 글씨에 함께 적용 (영문 큰 숫자·제목은 Playfair 유지) */
-const FONTS = {plex: ['기본', '"Pretendard Variable", Pretendard', 1], gowun: ['고운돋움', '"Gowun Dodum"', 1], myeongjo: ['나눔명조', '"Nanum Myeongjo"', 1], batang: ['고운바탕', '"Gowun Batang"', 1], pen: ['나눔펜 손글씨', '"Nanum Pen Script"', 1.3]};
+const FONTS = {plex: ['기본', '"Pretendard Variable", Pretendard', 1], gowun: ['고운돋움', '"Gowun Dodum"', 1], ibm: ['플렉스 산스', '"IBM Plex Sans KR"', 1], myeongjo: ['나눔명조', '"Nanum Myeongjo"', 1], jua: ['주아', '"Jua"', 1], batang: ['고운바탕', '"Gowun Batang"', 1], pen: ['나눔펜 손글씨', '"Nanum Pen Script"', 1.3]};   // v1.97 최종 테마: 플렉스 산스·주아 추가
 let fontKey = FONTS[ls.get('font')] ? ls.get('font') : 'plex';
 const PF = () => `${FONTS[fontKey][1]}, "IBM Plex Sans KR", system-ui, sans-serif`, FS = () => FONTS[fontKey][2];
 function applyFont(redraw) {
   const r = document.documentElement.style;
   r.setProperty('--uf', `${FONTS[fontKey][1]}, "IBM Plex Sans KR"`);
   if (fontKey === 'plex') r.removeProperty('--tf'); else r.setProperty('--tf', 'var(--uf)');
-  document.body.classList.toggle('fpen', fontKey === 'pen');
+  document.body.classList.toggle('fpen', fontKey === 'pen'); document.documentElement.dataset.fk = fontKey;
   if (redraw) document.fonts?.load(`400 20px ${FONTS[fontKey][1]}`, '가나다').catch(() => {}).then(() => { if (cur) sizeSheets(); else refreshView(); });
 }
 applyFont(fontKey !== 'plex');
@@ -3310,7 +3311,7 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
     applyDv(); renderDv(); if (cur) sizeSheets(); else refreshView();
   }
   applyDv(); renderDv();
-  $('dvPick')?.addEventListener('click', e => { const b = e.target.closest('[data-dv]'); if (b) setDv(b.dataset.dv); });
+  $('dvPick')?.addEventListener('click', e => { const b = e.target.closest('[data-dv]'); if (b) { if (e.isTrusted) window.dispatchEvent(new Event('themeoff')); setDv(b.dataset.dv); } });
   $('bgSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-bgv]'); if (b) { ls.set('dbg', b.dataset.bgv); applyDv(); } });
   $('tsSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-tsv]'); if (b) { ls.set('dts', b.dataset.tsv); applyDv(); if (!cur) refreshView(); } });
   document.addEventListener('click', e => { const b = e.target.closest('#csSeg [data-csv],#cshowBar [data-csv]'); if (b) { ls.set('dcs', b.dataset.csv); applyDv(); } });
@@ -4392,4 +4393,106 @@ async function dbRecheck() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) dbRecheck(); });
 window.addEventListener('pageshow', e => { if (e.persisted) dbRecheck(); });
 window.addEventListener('focus', () => dbRecheck());
+
+/* ================= v1.97 최종 테마 5개 (펜슬-다이어리 최종 묶음 1/2) =================
+   설정 › 디자인 › 테마: 세이지 라운드 · 잉크 나이트 · 네이비 바인더 · 코랄 팝 · 먹 미니멀. 색만이 아니라 메뉴 자리·펜 도구 막대·모서리·글꼴·단추 높이·글자 배율까지.
+   앱을 처음 열면 지금 디자인 그대로(테마 없음). 고르면 이 기기 localStorage(diary:theme)에만 저장, 노트·필기 데이터는 건드리지 않음 */
+const THEMES = {
+  sage:   {n: '세이지 라운드', d: '둥근 알약 칩 · 세이지 · 고운돋움', menu: 'chip', pal: 'top', cal: 'modern', pt: 'sage', font: 'gowun', sc: 'auto', bg: 'plain', pv: ['#E6EDE4', '#FFFFFF', '#4D7A5E', '#1F2A22']},
+  inkn:   {n: '잉크 나이트', d: '어두운 화면 · 왼쪽 레일 · 플렉스 산스', menu: 'rail', pal: 'right', cal: 'modern', pt: 'coral', font: 'ibm', sc: 'dark', bg: 'dot', pv: ['#15161A', '#1F2127', '#E8916C', '#ECEAE4']},
+  navyb:  {n: '네이비 바인더', d: '오른쪽 색인 탭 · 남색 띠 · 명조 숫자', menu: 'tabs', pal: 'top', cal: 'paper', pt: 'navy', font: 'plex', sc: 'light', bg: 'plain', pv: ['#DDE2EB', '#FBFAF6', '#22386B', '#1C2333']},
+  coralp: {n: '코랄 팝', d: '아래 독 · 굵은 테두리 · 주아 숫자', menu: 'dock', pal: 'top', cal: 'modern', pt: 'coral', font: 'plex', sc: 'light', bg: 'plain', pv: ['#FFF1E2', '#FFFFFF', '#E4573D', '#141414']},
+  muk:    {n: '먹 미니멀', d: '글자 링크 · 흑백 · 가는 선', menu: 'links', pal: 'top', cal: 'minimal', pt: 'ink', font: 'plex', sc: 'light', bg: 'plain', pv: ['#FFFFFF', '#FFFFFF', '#111111', '#111111']},
+};
+const TH_MENUS = [['chip', '라벨 칩'], ['rail', '세로 레일'], ['tabs', '색인 탭'], ['dock', '아래 독'], ['links', '글자 링크']];
+const thKey = () => THEMES[ls.get('theme')] ? ls.get('theme') : '';
+const thMenu = () => TH_MENUS.some(m => m[0] === ls.get('thMenu')) ? ls.get('thMenu') : (THEMES[thKey()]?.menu || 'chip');
+const TH_IC = {
+  cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  month: '<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 9.5h16M4 15h16M9.5 4v16M14.5 4v16"/>',
+  week: '<path d="M6 4v16M10 4v16M14 4v16M18 4v16"/>',
+  day: '<rect x="6" y="3.5" width="12" height="17" rx="1.5"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+  habit: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>',
+  todo: '<path d="M10 6h10M10 12h10M10 18h10"/><rect x="4" y="4.5" width="3" height="3"/><rect x="4" y="10.5" width="3" height="3"/><rect x="4" y="16.5" width="3" height="3"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  set: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+};
+const thIc = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${TH_IC[k]}</svg>`;
+function thNavBuild() {
+  let nav = $('thNav');
+  if (!nav) {
+    nav = document.createElement('nav'); nav.id = 'thNav'; nav.className = 'thnav'; nav.setAttribute('aria-label', '메뉴');
+    nav.innerHTML = `<span class="thlogo"><b class="thmark" aria-hidden="true">${thIc('cal')}</b><span>펜슬 다이어리</span></span><div class="thmain">`
+      + [['cal', '달력'], ['month', '월간'], ['week', '주간'], ['day', '데일리'], ['habit', '습관'], ['todo', '할 일']].map(([k, l]) => `<button type="button" data-tg="${k}">${thIc(k)}<span>${l}</span></button>`).join('')
+      + `</div><div class="thend"><button type="button" data-tg="search" aria-label="검색">${thIc('search')}<span>검색</span></button><button type="button" data-tg="set" aria-label="설정">${thIc('set')}<span>설정</span></button></div>`;
+    document.querySelector('.wrap').prepend(nav);
+    nav.addEventListener('click', async e => {
+      const b = e.target.closest('[data-tg]'); if (!b) return;
+      const g = b.dataset.tg;
+      if (g === 'search') { $('openSearch').click(); return; }
+      if (g === 'set') { openSettings(); return; }
+      if (g === 'cal') { if (cur) await closeNote(); document.querySelector('#viewSeg [data-v="month"]')?.click(); thNavMark(); return; }
+      document.querySelector(`#planSeg [data-plan="${g}"]`)?.click(); setTimeout(thNavMark, 300);
+    });
+  }
+  return nav;
+}
+function thNavMark() {
+  const nav = $('thNav'); if (!nav || nav.hidden) return;
+  const k = cur ? kindOf(cur) : 'cal', on = {day: 'day', week: 'week', month: 'month', habit: 'habit', todo: 'todo'}[k] || (cur ? '' : 'cal');
+  nav.querySelectorAll('.thmain [data-tg]').forEach(b => { const y = b.dataset.tg === on; b.classList.toggle('on', y); if (y) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+}
+function themeApply() {
+  const k = thKey(), r = document.documentElement;
+  if (k) { r.dataset.th = k; r.dataset.thm = thMenu(); } else { delete r.dataset.th; delete r.dataset.thm; }
+  const nav = thNavBuild(); nav.hidden = !k; thNavMark();
+  if (k && !themeApply.font) { themeApply.font = 1; document.fonts?.load('400 16px "Jua"', '가').catch(() => {}); }
+  themeRender();
+  if (!$('note').hidden) palPlace();
+}
+function themeRender() {
+  const el = $('thPick'); if (!el) return;
+  const k = thKey();
+  el.innerHTML = Object.entries(THEMES).map(([tk, t], i) => `<button type="button" role="radio" aria-checked="${k === tk}" class="${k === tk ? 'on' : ''}" data-th="${tk}"><span class="thpv" style="--a:${t.pv[0]};--b:${t.pv[1]};--c:${t.pv[2]};--d:${t.pv[3]}" aria-hidden="true"><i></i><em></em><em></em></span><b>${t.n}</b><small>${i === 0 ? '테마 기본 · ' : ''}${t.d}</small></button>`).join('')
+    + `<button type="button" role="radio" aria-checked="${!k}" class="thoff${!k ? ' on' : ''}" data-th=""><b>테마 안 씀</b><small>지금 앱 디자인 그대로</small></button>`;
+  const mr = $('thMenuRow'); if (mr) mr.hidden = !k;
+  const mp = $('thMenuPick');
+  if (mp) mp.innerHTML = TH_MENUS.map(([mk, l]) => `<button type="button" role="radio" aria-checked="${thMenu() === mk}" class="${thMenu() === mk ? 'on' : ''}" data-thm="${mk}"><span class="thmpv thmpv-${mk}" aria-hidden="true"><i></i><i></i><i></i></span><b>${l}</b></button>`).join('');
+}
+function themeSet(k) {
+  const t = THEMES[k], prev = thKey();
+  if (!t) {   // 테마 끄기: 지금 디자인(기본)으로
+    ls.del('theme'); ls.del('thMenu');
+    if (prev) { document.querySelector('#dvPick [data-dv="base"]')?.click(); document.querySelector('#schemeSeg [data-sc="auto"]')?.click(); }
+    themeApply(); flashStat('테마를 껐어요 · 지금 디자인으로 돌아왔어요'); return;
+  }
+  if (document.documentElement.dataset.dv !== 'sian') document.querySelector('#dvPick [data-dv="sian"]')?.click();   // 시안 기능(공책·안내 등)은 테마에서도 켬
+  const click = sel => { const b = document.querySelector(sel); if (b && !b.classList.contains('on')) b.click(); };
+  click(`#calStyles [data-cs="${t.cal}"]`);
+  if (ptheme !== t.pt) document.querySelector(`#calAccents [data-pt="${t.pt}"]`)?.click();
+  if (fontKey !== t.font) document.querySelector(`#fontPick [data-f="${t.font}"]`)?.click();
+  document.querySelector(`#schemeSeg [data-sc="${t.sc}"]`)?.click();
+  document.querySelector(`#bgSeg [data-bgv="${t.bg}"]`)?.click();
+  palSt.d = t.pal; palSt.o = t.pal === 'right' || t.pal === 'left' ? 'v' : 'h'; palSt.f = false; palApply(); palSave();
+  ls.set('theme', k); ls.del('thMenu');
+  themeApply(); if (cur) sizeSheets(); else refreshView();
+  flashStat(`${t.n} 테마로 바꿨어요 · 쓴 기록은 그대로예요`);
+}
+{
+  // 디자인 설정: 묶음(라벨+단추)을 .sblk로 감싸 가로 화면에서 두 열로 (테마일 때만 CSS가 두 열로 나눔, 다른 디자인은 그대로)
+  const sec = document.querySelector('#settings .sgrp[data-k="design"]');
+  if (sec) {
+    const kids = [...sec.children]; let blk = null;
+    for (const c of kids) {
+      if (c.tagName === 'H5') { blk = null; continue; }
+      if (c.classList.contains('slab') || c.classList.contains('dvSub') || c.classList.contains('srow')) { blk = document.createElement('div'); blk.className = 'sblk'; sec.insertBefore(blk, c); }
+      if (blk) blk.append(c);
+    }
+  }
+  $('thPick')?.addEventListener('click', e => { const b = e.target.closest('[data-th]'); if (b) themeSet(b.dataset.th); });
+  $('thMenuPick')?.addEventListener('click', e => { const b = e.target.closest('[data-thm]'); if (!b) return; ls.set('thMenu', b.dataset.thm); themeApply(); });
+  window.addEventListener('themeoff', () => { if (thKey()) { ls.del('theme'); ls.del('thMenu'); themeApply(); } });
+  themeApply();
+  setInterval(() => { if (thKey()) thNavMark(); }, 800);
+}
 }
