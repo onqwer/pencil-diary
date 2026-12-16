@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.67.0';
+const APP_VERSION = '1.68.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2428,19 +2428,35 @@ $('closeSearch').onclick = () => $('searchDlg').close();
 $('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
 async function runSearch() {
   const q = $('q').value.trim().toLowerCase(), out = $('sResults');
-  if (!q) { out.innerHTML = '<li class="empty">글 메모, 로드맵 항목, 불러온 일정 제목에서 찾습니다</li>'; return; }
-  const notes = (await idb.all('notes').catch(() => [])).filter(n => (n.t || '').toLowerCase().includes(q)).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 100);
-  const roads = (await roadItems()).filter(it => (it.title + ' ' + (it.note || '')).toLowerCase().includes(q));
+  const rqs = ls.get('recentQ') || [];
+  if (!q) { out.innerHTML = '<li class="empty">글 메모, 로드맵 항목, 불러온 일정 제목에서 찾습니다</li>' + (rqs.length ? `<li class="empty">최근 찾은 말</li><li class="rq">${rqs.map(s => `<button data-rq="${esc(s)}">${esc(s)}</button>`).join('')}</li>` : ''); return; }
+  const [r0, r1] = sRange(), inR = d => !r0 || (d >= r0 && d <= r1);   // v1.68 찾을 범위
+  const notes = (await idb.all('notes').catch(() => [])).filter(n => (n.t || '').toLowerCase().includes(q) && inR(dateOf(n.d))).sort((a, b) => b.d.localeCompare(a.d)).slice(0, 100);
+  const roads = (await roadItems()).filter(it => (it.title + ' ' + (it.note || '')).toLowerCase().includes(q) && (!r0 || !(parse(it.start) > r1 || parse(it.end) < r0)));
   const hit = s => { const i = s.toLowerCase().indexOf(q), a = Math.max(0, i - 24); const part = s.slice(a, i + q.length + 50); const j = part.toLowerCase().indexOf(q);
     return (a ? '…' : '') + esc(part.slice(0, j)) + '<mark>' + esc(part.slice(j, j + q.length)) + '</mark>' + esc(part.slice(j + q.length)); };
-  const evHits = []; for (const [d, evs] of Object.entries(byDay)) for (const e of evs) if (e.title.toLowerCase().includes(q)) evHits.push({d, e});
+  const evHits = []; for (const [d, evs] of Object.entries(byDay)) for (const e of evs) if (e.title.toLowerCase().includes(q) && inR(parse(d))) evHits.push({d, e});
   out.innerHTML = notes.map(n => { const dt = dateOf(n.d); return `<li><button data-d="${n.d}"><b>${kindOf(n.d) === 'day' ? `${dt.getFullYear()}.${dt.getMonth()+1}.${dt.getDate()} (${DOW[dt.getDay()]})` : esc(keyLabel(n.d))}</b><span>${hit(n.t.replace(/\n/g, ' '))}</span></button></li>`; }).join('')
     + roads.map(it => `<li><button data-road="${esc(it.id)}"><b>로드맵 · ${esc(it.start)} ~ ${esc(it.end)}</b><span>${hit(it.title + (it.note ? ' — ' + it.note : ''))}</span></button></li>`).join('')
     + evHits.slice(0, 30).map(({d, e}) => `<li><button data-d="${d}"><b>일정 · ${d}</b><span>${hit(e.title)}</span></button></li>`).join('')
-    || '<li class="empty">찾는 내용이 없습니다</li>';
+    || `<li class="empty none"><b>'${esc($('q').value.trim())}'을(를) ${SR_NAME[sRangeKey()]}에서 찾지 못했어요</b>${sRangeKey() !== 'all' ? '다른 날에 썼을 수 있어요.<br><button data-sall="1">전체에서 찾기</button>' : '손글씨는 아직 찾지 못해요. 글 메모·로드맵·일정 제목만 찾아요.'}</li>`;
 }
+const SR_NAME = {all: '전체', month: '이번 달', week: '이번 주'};
+const sRangeKey = () => ['month', 'week'].includes(ls.get('searchRange')) ? ls.get('searchRange') : 'all';
+function sRange() {
+  const k = sRangeKey(), t = new Date(); t.setHours(0, 0, 0, 0);
+  if (k === 'week') { const a = mondayOf(t), b = new Date(a); b.setDate(a.getDate() + 6); return [a, b]; }
+  if (k === 'month') return [new Date(t.getFullYear(), t.getMonth(), 1), new Date(t.getFullYear(), t.getMonth() + 1, 0)];
+  return [null, null];
+}
+const sRangeUI = () => $('sRangeSeg')?.querySelectorAll('[data-sr]').forEach(b => b.classList.toggle('on', b.dataset.sr === sRangeKey()));
+$('sRangeSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-sr]'); if (!b) return; ls.set('searchRange', b.dataset.sr); sRangeUI(); runSearch(); });
+sRangeUI();
 $('sResults').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.sall) { ls.set('searchRange', 'all'); sRangeUI(); runSearch(); return; }
+  if (b.dataset.rq != null) { $('q').value = b.dataset.rq; runSearch(); return; }
+  { const qv = $('q').value.trim(); if (qv) ls.set('recentQ', [qv, ...(ls.get('recentQ') || []).filter(x => x !== qv)].slice(0, 5)); }   // v1.68 최근 찾은 말 5개
   $('searchDlg').close();
   if (b.dataset.d) openNote(b.dataset.d);
   else if (b.dataset.road) { if (cur) await closeNote(); const it = (await roadItems()).find(x => x.id === b.dataset.road); if (it) { roadYear = +it.start.slice(0, 4); setView('road'); editRoad(it); } }

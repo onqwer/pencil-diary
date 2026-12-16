@@ -1011,6 +1011,11 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .wpast button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg,transparent);color:inherit;cursor:pointer}
 .wpast button[data-wp="today"]{border-color:var(--acc);color:var(--acc);font-weight:600}
 .fgRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 8px 26px;font-size:13px}.fgRow>span{min-width:96px;opacity:.8}.fgRow .seg button{font-size:12.5px}
+
+/* v1.68 검색 범위·최근 찾은 말·0건 안내 */
+#sRangeSeg{margin-top:10px}
+.sres .rq{display:flex;flex-wrap:wrap;gap:6px}.sres .rq button{width:auto;flex-direction:row;padding:6px 12px;border-radius:999px;font-size:13px}
+.sres .none b{display:block;margin-bottom:4px}.sres .none button{width:auto;display:inline-flex;margin-top:8px;padding:8px 14px}
 </style>
 </head>
 <body>
@@ -1254,6 +1259,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 <dialog id="searchDlg">
   <h2>메모 검색</h2>
   <input type="text" id="q" placeholder="찾을 낱말" autocomplete="off">
+  <div class="seg" id="sRangeSeg" role="radiogroup" aria-label="찾을 범위"><button data-sr="all">전체</button><button data-sr="month">이번 달</button><button data-sr="week">이번 주</button></div>
   <ul class="sres" id="sResults"></ul>
   <div class="row"><button id="closeSearch">닫기</button></div>
 </dialog>
