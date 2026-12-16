@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.51.0';
+const APP_VERSION = '1.52.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1354,7 +1354,7 @@ function pickColor(hex, commit) {
 $('colorPick').addEventListener('input', e => pickColor(e.target.value, false));
 $('colorPick').addEventListener('change', e => pickColor(e.target.value, true));
 function penUI(full = true) {
-  if (pen.c !== lastC) { if (lastC !== undefined) { prevC = lastC; ls.set('prevColor', prevC); } lastC = pen.c; }   // v1.48 바로 전 색 (색 버튼 길게 누르기)
+  if (pen.c !== lastC) { if (lastC !== undefined) { prevC = lastC; ls.set('prevColor', prevC); inkWarn(); } lastC = pen.c; }   // v1.48 바로 전 색 (색 버튼 길게 누르기)
   document.querySelectorAll('#types button').forEach(b => { b.classList.toggle('on', !erasing && stampSel < 0 && !lassoOn && +b.dataset.t === pen.t); b.classList.toggle('cur', +b.dataset.t === pen.t); });   // v1.44 cur: 접힌 도구 상자에 남는 지금 펜
   $('lasso').classList.toggle('on', lassoOn);
   if (sel && selMenu.isConnected && selMenu.dataset.kind === 'sel') showMenu('sel');
@@ -3507,4 +3507,20 @@ $('inkHand').onchange = e => {
   flyClose(); palApply(); palSave();
   flashStat(now ? '왼손 편집으로 바꿨어요' : '오른손 편집으로 바꿨어요');
 };
+
+/* v1.52 C12 종이에서 잘 안 보이는 색: 처음 고를 때 한 줄 안내만 (막지 않음, 같은 색은 다시 안내 안 함) */
+function inkWarn() {
+  try {
+    if (!cur || erasing) return;
+    const look = paperLook(papers[pageInView()] || '');
+    const rgb = h => { const m = /^#([0-9a-f]{6})$/i.exec(h); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+    const a = rgb(colorCss(pen.c, look)), b = rgb(look.bg); if (!a || !b) return;
+    const L = c => { const v = c.map(x => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+    const la = L(a), lb = L(b), ratio = (Math.max(la, lb) + .05) / (Math.min(la, lb) + .05);
+    if (ratio >= 1.5) return;
+    const seen = ls.get('inkWarned') || []; if (seen.includes(pen.c)) return;
+    ls.set('inkWarned', [...seen, pen.c].slice(-40));
+    flashStat('이 색은 지금 종이에서 잘 안 보여요 · 그대로 써도 돼요');
+  } catch (e) {}
+}
 }
