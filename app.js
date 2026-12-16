@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.74.0';
+const APP_VERSION = '1.75.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1117,6 +1117,7 @@ function endStroke(e) {
     if (hit) {
       pushUndo(livePage); const drop = new Set(hit);
       pages[livePage] = pages[livePage].filter((_, k) => !drop.has(k)); redrawPage(livePage); changed();
+      if (ls.get('scribbleToast') === 1) scribbleToast(drop.size);   // v1.75
       live = null; return;
     }
     pushUndo(livePage);
@@ -1444,7 +1445,7 @@ function undoUi() {
 }
 let toastT = 0;
 function undoToast(msg, canRedo) {
-  const t = $('uToast'); $('uToastMsg').textContent = msg; $('uToastRedo').hidden = !canRedo; t.hidden = false;
+  const t = $('uToast'); $('uToastMsg').textContent = msg; $('uToastRedo').hidden = !canRedo; { const u = $('uToastUndo'); if (u) u.hidden = true; } t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4000);
 }
 function doUndo(how) {
@@ -3957,5 +3958,17 @@ $('expRangeSeg')?.addEventListener('click', e => { const b = e.target.closest('[
   const apply = () => { const v = ls.get('eraseHit') || 'm'; seg?.querySelectorAll('[data-eh]').forEach(b => b.classList.toggle('on', b.dataset.eh === v)); };
   seg?.addEventListener('click', e => { const b = e.target.closest('[data-eh]'); if (!b) return; ls.set('eraseHit', b.dataset.eh); apply(); flashStat(`획 지우개 크기: ${b.textContent}`); });
   apply();
+}
+
+/* ================= v1.75 문질러 지운 뒤 [되돌리기] 알림 (설정 › 필기 설정, 기본 끔) ================= */
+function scribbleToast(n) {
+  undoToast(`문질러서 ${n}획 지웠어요`, false);
+  const u = $('uToastUndo'); if (u) u.hidden = false;
+}
+{
+  const u = $('uToastUndo'), c = $('inkScribbleToast');
+  if (u) u.onclick = () => { $('uToast').hidden = true; u.hidden = true; doUndo(); };
+  const t = $('uToast'); if (t && u) new MutationObserver(() => { if (t.hidden) u.hidden = true; }).observe(t, {attributes: true, attributeFilter: ['hidden']});
+  if (c) { c.checked = ls.get('scribbleToast') === 1; c.addEventListener('change', () => { ls.set('scribbleToast', c.checked ? 1 : 0); flashStat(c.checked ? '문질러 지우면 되돌리기 알림을 보여 줘요' : '문질러 지워도 알림 없이 지워요'); }); }
 }
 }

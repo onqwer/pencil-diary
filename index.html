@@ -1094,7 +1094,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
       <div class="hpfoot"><b>줄을 누르면 그때로 돌아가요</b><span>두 손가락 톡 = 되돌리기 · 세 손가락 톡 = 다시 하기 · ⌘Z / ⇧⌘Z</span></div>
     </div>
     <div class="utoast gtip" id="gTip" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span id="gTipMsg"></span><button id="gTipOk">알겠어요</button></div>
-    <div class="utoast" id="uToast" role="status" hidden><span id="uToastMsg"></span><button id="uToastRedo">다시 하기</button></div>
+    <div class="utoast" id="uToast" role="status" hidden><span id="uToastMsg"></span><button id="uToastUndo" hidden>되돌리기</button><button id="uToastRedo">다시 하기</button></div>
     <div class="utoast" id="dropToast" role="status" hidden><span id="dropMsg"></span><button id="dropPen">이 펜 그대로</button></div>
     <div class="savefail" id="saveFail" role="alert" hidden>
       <b class="sfmark" aria-hidden="true">!</b>
@@ -1312,6 +1312,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
     <strong>자동 기능</strong>
     <label class="chk"><input type="checkbox" id="inkShape"> 도형 자동 보정 — 그린 뒤 펜을 잠깐 멈추면 직선·원·사각형·삼각형으로 반듯하게. 필기를 동그라미로 두르고 멈추면 "선택하기"가 나옵니다</label>
     <label class="chk"><input type="checkbox" id="inkScribble"> 문질러 지우기 — 글씨 위를 지그재그로 문지르면 그 글씨가 지워짐</label>
+    <label class="chk"><input type="checkbox" id="inkScribbleToast"> 문질러 지운 뒤 [되돌리기] 알림 보이기</label>
     <label class="chk"><input type="checkbox" id="inkFinger"> 두 손가락 톡 = 되돌리기, 세 손가락 톡 = 다시 실행</label>
     <div class="fgRow"><span>되돌리기 손동작</span><div class="seg" id="tapUndoSeg" role="radiogroup" aria-label="되돌리기 손동작"><button data-tu="1">두 손가락 한 번 톡</button><button data-tu="2">두 손가락 두 번 톡</button></div></div>
     <div class="fgRow"><span>세 손가락 톡</span><div class="seg" id="tapRedoSeg" role="radiogroup" aria-label="세 손가락 톡"><button data-tr="1">다시 하기</button><button data-tr="0">끔</button></div></div>
