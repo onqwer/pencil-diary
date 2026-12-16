@@ -1193,7 +1193,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
   <section class="sgrp" data-k="backup"><h5><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg>저장·백업</h5>
     <button id="exportBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></i><span>다시 고칠 수 있는 파일 내보내기<small>모든 노트를 .json 하나로 · 다시 가져오면 이어서 고칠 수 있어요</small></span></button>
     <button id="expFromSet" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4"/></svg></i><span>PDF·그림으로 내보내기<small>노트를 연 상태에서 쪽 미리보기와 함께</small></span></button>
-    <button id="importBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 14v5h14v-5"/></svg></i><span>백업 파일 가져오기<small>같은 날짜는 더 최근에 고친 쪽이 남습니다</small></span></button>
+    <button id="importBtn" class="srow"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 14v5h14v-5"/></svg></i><span>백업 파일 가져오기<small>이미 쓴 날짜와 겹치면 바꿀지·덧붙일지 물어봐요</small></span></button>
     <input type="file" id="importFile" accept=".json,application/json" hidden>
     <p class="msg" id="fileMsg"></p>
   </section>
@@ -1279,6 +1279,15 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 <div id="expPrev" class="expprev"></div>
 <p id="expSum" class="expsum"></p>
 <div class="expbtns"><button id="expGo" class="exppri">내보내기</button></div></dialog>
+<dialog id="impDlg" class="keysdlg expdlg" aria-labelledby="impTitle"><div class="khead"><h2 id="impTitle">가져오기</h2><button id="impClose" class="gbtn" aria-label="닫기 (건너뛰기)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<p id="impSum" class="expsum" style="text-align:left"></p>
+<div class="expopts" role="radiogroup" aria-label="겹치는 노트">
+<button class="expopt" data-k="rep" role="radio" aria-checked="false"><b>바꾸기</b><small>파일 내용으로 · 지금 것은 따로 보관</small></button>
+<button class="expopt" data-k="add" role="radio" aria-checked="false"><b>덧붙이기</b><small>지금 쪽 뒤에 새 쪽으로</small></button>
+<button class="expopt" data-k="skip" role="radio" aria-checked="false"><b>건너뛰기</b><small>지금 것을 그대로 둠</small></button>
+</div>
+<p class="expsum">겹치지 않는 노트는 이미 가져왔어요. 고르지 않고 닫으면 건너뛰어요.</p>
+<div class="expbtns"><button id="impGo" class="exppri" disabled>하나를 골라 주세요</button></div></dialog>
 <dialog id="keysDlg" class="keysdlg" aria-labelledby="keysH"><div class="khead"><h2 id="keysH">단축키</h2><button id="keysClose" class="gbtn" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><p>모든 단축키는 화면 버튼으로도 할 수 있어요.</p><div id="keysBody"></div></dialog>
 <dialog id="lockDlg" class="lockdlg" aria-label="잠금">
   <div class="lkicon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="16" r="1.3"/></svg></div>
