@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.68.0';
+const APP_VERSION = '1.69.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3863,5 +3863,29 @@ async function pastAll(kind, list) {
     const k = st() === 'week' ? weekKey(now) : st() === 'day' ? ymd(now) : st() === 'last' ? lastWrite()?.k : null;
     if (k && (k === 'todo' || validKey(k))) openNote(k).catch(err => diag('첫 화면 열기 실패 ' + err));
   }
+}
+
+/* ================= v1.69 뒤로(달력으로) 단추를 길게 누르면 지나온 쪽 목록 (이번에 연 쪽 최근 8개) ================= */
+{
+  const trail = [], bb = $('back');
+  const rec = () => { const m = location.hash.match(/^#d-(.+)$/); if (!m || !validKey(m[1])) return; const k = m[1], i = trail.indexOf(k); if (i >= 0) trail.splice(i, 1); trail.unshift(k); if (trail.length > 12) trail.pop(); };
+  window.addEventListener('hashchange', rec); rec();
+  const menu = document.createElement('div'); menu.id = 'trailMenu'; menu.className = 'trailmenu'; menu.hidden = true; menu.setAttribute('role', 'menu'); document.body.appendChild(menu);
+  const close = () => { menu.hidden = true; };
+  const show = () => {
+    const list = trail.filter(k => k !== cur).slice(0, 8);
+    if (!list.length) { flashStat('지나온 쪽이 아직 없어요'); return; }
+    menu.innerHTML = '<p>지나온 쪽</p>' + list.map(k => `<button type="button" role="menuitem" data-k="${esc(k)}">${esc(keyLabel(k))}</button>`).join('');
+    const r = bb.getBoundingClientRect(); menu.style.left = Math.max(8, r.left) + 'px'; menu.style.top = (r.bottom + 6) + 'px'; menu.hidden = false;
+  };
+  let lpT = 0, lpDone = false;
+  bb.addEventListener('pointerdown', () => { lpDone = false; clearTimeout(lpT); lpT = setTimeout(() => { lpDone = true; show(); }, 550); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => bb.addEventListener(t, () => clearTimeout(lpT)));
+  bb.addEventListener('click', e => { if (lpDone) { lpDone = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  bb.addEventListener('contextmenu', e => e.preventDefault());
+  menu.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; close(); openNote(b.dataset.k).catch(err => diag('지나온 쪽 열기 실패 ' + err)); });
+  document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && !bb.contains(e.target)) close(); }, true);
+  window.addEventListener('hashchange', close);
+  bb.title = '달력으로 · 길게 누르면 지나온 쪽';
 }
 }
