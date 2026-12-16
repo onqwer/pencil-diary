@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.78.0';
+const APP_VERSION = '1.79.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -394,9 +394,21 @@ async function closeNote() {
 }
 $('back').onclick = closeNote;
 /* ================= 플래너 이동 막대 (노트 화면) · 달력 메뉴 ================= */
+let pnavMoreOpen = false;
 function renderPlanNav() {
   const k = cur, t = kindOf(k), f = focusDay(k), wk0 = mondayOf(f);
   const items = [['month', monthPlanKey(f), `${f.getMonth()+1}월 월간`], ['week', weekKey(f), `W${isoWeekNum(wk0)} 주간`], ['day', ymd(f), `${f.getMonth()+1}/${f.getDate()} 데일리`], ['habit', habitKey(f), `${f.getMonth()+1}월 습관`], ['todo', 'todo', '할 일']];
+  if (ls.get('pnavMode') === 'three') {   // v1.79 시안 D2: [‹][오늘][›] · 하루·주간·월간 세 칸 · 나머지는 [보기 ⌄] 안
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    const todayKey = t === 'week' ? weekKey(now) : t === 'month' ? monthPlanKey(now) : t === 'habit' ? habitKey(now) : ymd(now);
+    const main3 = [items[2], items[1], items[0]].map(([kk, key, label]) => [kk, key, label.replace(/^.* (데일리|주간|월간)$/, (m, w) => w === '데일리' ? '하루' : w)]);
+    const more = items.slice(3), moreOn = more.some(([kk]) => kk === t);
+    $('pnav').innerHTML = (t !== 'todo' ? `<button class="pstep" data-step="-1" aria-label="이전">‹</button><button class="ptoday" data-key="${todayKey}"${todayKey === cur ? ' aria-current="true"' : ''}>오늘</button><button class="pstep" data-step="1" aria-label="다음">›</button>` : '')
+      + `<span class="p3">` + main3.map(([kk, key, label]) => `<button class="pchip${kk === t ? ' on' : ''}" data-key="${key}">${label}</button>`).join('') + `</span>`
+      + `<button class="pmore${moreOn ? ' on' : ''}" data-more="1" aria-expanded="${pnavMoreOpen}">보기 ⌄</button>`
+      + (pnavMoreOpen ? more.map(([kk, key, label]) => `<button class="pchip${kk === t ? ' on' : ''}" data-key="${key}">${label}</button>`).join('') : '');
+    return;
+  }
   $('pnav').innerHTML = (t !== 'todo' ? `<button class="pstep" data-step="-1" aria-label="이전">‹</button>` : '')
     + items.map(([kk, key, label]) => `<button class="pchip${kk === t ? ' on' : ''}" data-key="${key}">${label}</button>`).join('')
     + (t !== 'todo' ? `<button class="pstep" data-step="1" aria-label="다음">›</button>` : '')
@@ -410,6 +422,7 @@ function stepKey(k, n) {
 }
 $('pnav').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !cur) return;
+  if (b.dataset.more) { pnavMoreOpen = !pnavMoreOpen; renderPlanNav(); return; }
   if (b.dataset.key) { if (b.dataset.key !== cur) openNote(b.dataset.key); }
   else if (b.dataset.step) openNote(stepKey(cur, +b.dataset.step));
 });
@@ -4008,5 +4021,13 @@ function addPaper() {
   });
   $('pMenu')?.addEventListener('click', render);
   render();
+}
+
+/* ================= v1.79 플래너 이동 줄 모양 (설정 › 첫 화면 아래): 다섯 칸 그대로(기본) / 시안 세 칸 + 보기 ⌄ + 오늘 ================= */
+{
+  const seg = $('pnavSeg');
+  const apply = () => { const v = ls.get('pnavMode') || 'all'; seg?.querySelectorAll('[data-pn]').forEach(b => b.classList.toggle('on', b.dataset.pn === v)); };
+  seg?.addEventListener('click', e => { const b = e.target.closest('[data-pn]'); if (!b) return; ls.set('pnavMode', b.dataset.pn); pnavMoreOpen = false; apply(); if (cur) renderPlanNav(); flashStat(b.dataset.pn === 'three' ? '이동 줄을 하루·주간·월간 세 칸으로 바꿨어요' : '이동 줄을 다섯 칸으로 되돌렸어요'); });
+  apply();
 }
 }

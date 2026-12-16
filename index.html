@@ -1031,6 +1031,13 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .expchk{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
 .expprog{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 8px;width:100%}.expprog progress{width:min(320px,90%);height:8px;accent-color:var(--ink)}.expprog .expwait{margin:0}.expprog button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:6px 16px;font:inherit;cursor:pointer}
 .favlab{font-size:12px;color:var(--mut);margin:2px 2px 4px}.favlab small{display:block;font-size:10.5px}.favpens{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.favpens button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}.favpens button.empty{color:var(--mut);border-style:dashed}.favpens i{width:12px;height:12px;border-radius:50%;display:inline-block;box-shadow:0 0 0 1px var(--line)}
+
+/* v1.79 플래너 이동 줄 세 칸 모양 */
+.pnav .p3{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:light-dark(#f4f6fa,#1f2328)}
+.pnav .p3 .pchip{background:transparent}
+.pnav .p3 .pchip.on{background:var(--ink);color:var(--bg)}
+.pnav .ptoday[aria-current]{color:var(--mut)}
+.pnav .pmore.on{box-shadow:inset 0 0 0 1.5px var(--ink)}
 </style>
 </head>
 <body>
@@ -1194,6 +1201,8 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
     <div class="seg" id="startSeg" role="radiogroup" aria-label="첫 화면"><button data-st="cal">달력</button><button data-st="week">이번 주</button><button data-st="day">오늘 하루</button><button data-st="last">마지막 쓴 쪽</button></div>
     <div class="srow nohov"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 9v6M9 12h6"/></svg></i><span>새로 더한 쪽 종이<small>"+ 쪽 추가"로 만든 쪽의 종이 · 플래너 양식 다음 쪽은 같은 색 줄 노트</small></span></div>
     <div class="seg" id="addPaperSeg" role="radiogroup" aria-label="새로 더한 쪽 종이"><button data-ap="last">마지막 고른 종이</button><button data-ap="prev">앞 쪽과 같게</button></div>
+    <div class="slab">플래너 이동 줄<small>쪽 위 이동 줄 모양 · 세 칸이면 습관·할 일은 [보기 ⌄] 안에, [오늘] 단추가 생겨요</small></div>
+    <div class="seg" id="pnavSeg" role="radiogroup" aria-label="플래너 이동 줄"><button data-pn="all">다섯 칸 그대로</button><button data-pn="three">하루·주간·월간</button></div>
     <div class="slab">어두운 종이에서 색<small>밝은 짝 색: 파랑·빨강·초록처럼 진한 색을 어두운 종이에서 밝게 보여 줘요 · 저장된 색은 그대로</small></div>
     <div class="seg" id="darkPairSeg" role="radiogroup" aria-label="어두운 종이에서 색"><button data-dp="0">그대로</button><button data-dp="1">밝은 짝 색</button></div>
     <div class="slab">메뉴 테마<small>보기 단추·도구 상자 모양과 색 · 이 기기에서만</small></div>
