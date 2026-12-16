@@ -992,6 +992,11 @@ body.hand .pages .sheet{touch-action:none}
 .pagecolors .pchint{margin:6px 0 0;font-size:12px;color:var(--mut,#666);display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:190px}
 .pagecolors .pchint b{width:12px;height:12px;border-radius:50%;display:inline-block;box-shadow:inset 0 0 0 1px #0003}
 #colorBtn{-webkit-touch-callout:none;user-select:none}
+.gtip{bottom:calc(env(safe-area-inset-bottom) + 78px);background:light-dark(#fffaf2,#2b2426);color:light-dark(#2b1f22,#f3eaec);box-shadow:0 10px 30px -8px rgba(0,0,0,.3),inset 0 0 0 1px light-dark(#0001,#fff2);gap:10px;padding-left:14px}
+.gtip svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--acc,#b44a6a);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.gtip button{background:light-dark(#2b1f22,#efe6e8);color:light-dark(#fff,#1f1c19);padding:0 16px;white-space:nowrap;flex:none}
+.gtip span{line-height:1.35}
+.pal-bot .gtip{bottom:calc(env(safe-area-inset-bottom) + 154px)}
 </style>
 </head>
 <body>
@@ -1055,6 +1060,7 @@ body.hand .pages .sheet{touch-action:none}
       <ol class="hplist" id="hpList"></ol>
       <div class="hpfoot"><b>줄을 누르면 그때로 돌아가요</b><span>두 손가락 톡 = 되돌리기 · 세 손가락 톡 = 다시 하기 · ⌘Z / ⇧⌘Z</span></div>
     </div>
+    <div class="utoast gtip" id="gTip" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span id="gTipMsg"></span><button id="gTipOk">알겠어요</button></div>
     <div class="utoast" id="uToast" role="status" hidden><span id="uToastMsg"></span><button id="uToastRedo">다시 하기</button></div>
     <div class="savefail" id="saveFail" role="alert" hidden>
       <b class="sfmark" aria-hidden="true">!</b>
@@ -1250,6 +1256,7 @@ body.hand .pages .sheet{touch-action:none}
     <label class="chk"><input type="checkbox" id="inkShape"> 도형 자동 보정 — 그린 뒤 펜을 잠깐 멈추면 직선·원·사각형·삼각형으로 반듯하게. 필기를 동그라미로 두르고 멈추면 "선택하기"가 나옵니다</label>
     <label class="chk"><input type="checkbox" id="inkScribble"> 문질러 지우기 — 글씨 위를 지그재그로 문지르면 그 글씨가 지워짐</label>
     <label class="chk"><input type="checkbox" id="inkFinger"> 두 손가락 톡 = 되돌리기, 세 손가락 톡 = 다시 실행</label>
+    <label class="chk"><input type="checkbox" id="gTipsChk"> 버튼으로 할 때 손동작 팁 한 줄 보기 (하루 1번, 같은 팁은 3번까지)</label>
     <p class="msg">펜슬은 쓰기, 손가락은 스크롤·확대·링크 누르기, 손바닥은 무시합니다. 펜슬이 닿아 있거나 막 뗐을 때, 넓게 닿은 터치, 펜 끝 아래쪽에 놓인 손은 손바닥으로 봅니다.</p>
   </section>
   <section>

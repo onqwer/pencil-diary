@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.48.0';
+const APP_VERSION = '1.49.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1224,7 +1224,7 @@ function onTouch(e) {
     if (!all.length && palm.gest) {   // 모든 손가락을 뗌: 짧게 톡 친 손가락 수로 되돌리기·다시 실행
       const g = palm.gest; palm.gest = null;
       if (e.type === 'touchend' && ink.fingerTap && !g.palm && !g.moved && now - g.t < 350 && ready && !live) {
-        if (g.n === 2) doUndo();
+        if (g.n === 2) { doUndo(); gUsed('undo2'); }
         else if (g.n === 3) doRedo();
       }
     }
@@ -1437,7 +1437,7 @@ function doRedo() {
   if (!undoRedo(redoStack, undoStack)) return;
   undoUi(); undoToast(`다시 했어요 · ${desc}`, false);
 }
-$('undo').onclick = () => doUndo();
+$('undo').onclick = () => { doUndo(); if (ink.fingerTap) gTip('undo2', '두 손가락으로 화면을 한 번 톡 쳐도 되돌릴 수 있어요'); };   // v1.49 느린 방법일 때만 팁
 $('redo').onclick = () => doRedo();
 $('uToastRedo').onclick = () => { $('uToast').hidden = true; doRedo(); };
 $('hpUndo').onclick = () => doUndo();
@@ -2662,6 +2662,8 @@ $('inkTaper').onchange = e => { ink.taper = e.target.checked; inkChanged(); };
 $('inkShape').onchange = e => { ink.shape = e.target.checked; inkChanged(); };
 $('inkScribble').onchange = e => { ink.scribble = e.target.checked; inkChanged(); };
 $('inkFinger').onchange = e => { ink.fingerTap = e.target.checked; inkChanged(); };
+$('gTipsChk').checked = ls.get('gTips') !== 0;
+$('gTipsChk').onchange = e => { ls.set('gTips', e.target.checked ? 1 : 0); if (!e.target.checked) $('gTip').hidden = true; };
 $('inkPress').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (!b) return; ink.press = b.dataset.p; inkChanged(); });
 
 // 시험 패드: 설정을 바꾸면 여기 쓴 글씨가 바로 다시 그려짐
@@ -3447,4 +3449,19 @@ document.addEventListener('click', e => {
   cb.addEventListener('click', e => { if (lpDone) { lpDone = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   cb.addEventListener('contextmenu', e => e.preventDefault());
 }
+
+/* v1.49 손동작 알리기: 튜토리얼 대신 느린 방법을 쓸 때 한 문장 팁 (하루 1개, 팁마다 3번까지, 손동작을 한 번 쓰면 다시 안 띄움, 쓰는 중엔 안 띄움) */
+function gTip(id, msg) {
+  if (ls.get('gTips') === 0 || live || palm.penDown) return;
+  const st = ls.get('tipSt') || {}, day = new Date().toDateString(), t = st[id] || {n: 0, used: false};
+  if (t.used || t.n >= 3 || st.day === day) return;
+  t.n++; st[id] = t; st.day = day; ls.set('tipSt', st);
+  $('gTipMsg').textContent = msg; $('gTip').hidden = false;
+  clearTimeout(gTip.t); gTip.t = setTimeout(() => { $('gTip').hidden = true; }, 7000);
+}
+function gUsed(id) {
+  const st = ls.get('tipSt') || {}; if (st[id] && st[id].used) return;
+  st[id] = {...(st[id] || {n: 0}), used: true}; ls.set('tipSt', st); $('gTip').hidden = true;
+}
+$('gTipOk').onclick = () => { $('gTip').hidden = true; };
 }
