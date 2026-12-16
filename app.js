@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.92.0';
+const APP_VERSION = '1.93.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2463,6 +2463,7 @@ async function runSearch() {
     + roads.map(it => `<li><button data-road="${esc(it.id)}"><b>로드맵 · ${esc(it.start)} ~ ${esc(it.end)}</b><span>${hit(it.title + (it.note ? ' — ' + it.note : ''))}</span></button></li>`).join('')
     + evHits.slice(0, 30).map(({d, e}) => `<li><button data-d="${d}"><b>일정 · ${d}</b><span>${hit(e.title)}</span></button></li>`).join('')
     || `<li class="empty none"><b>'${esc($('q').value.trim())}'을(를) ${SR_NAME[sRangeKey()]}에서 찾지 못했어요</b>${sRangeKey() !== 'all' ? '다른 날에 썼을 수 있어요.<br><button data-sall="1">전체에서 찾기</button>' : '손글씨는 아직 찾지 못해요. 글 메모·로드맵·일정 제목만 찾아요.'}</li>`;
+  searchThumbs(out, notes);
 }
 const SR_NAME = {all: '전체', month: '이번 달', week: '이번 주'};
 const sRangeKey = () => ['month', 'week'].includes(ls.get('searchRange')) ? ls.get('searchRange') : 'all';
@@ -4140,4 +4141,22 @@ function netBandUpdate() {
 }
 window.addEventListener('online', netBandUpdate); window.addEventListener('offline', netBandUpdate);
 setTimeout(netBandUpdate, 700);
+
+// v1.93 시안 D7 일부: 찾은 노트 줄마다 첫 쪽 손글씨 썸네일 (시안 버전만, 저장 형식은 그대로)
+function searchThumbs(out, notes) {
+  if (document.documentElement.dataset.dv !== 'sian') return;
+  const byD = new Map(notes.map(n => [n.d, n]));
+  out.querySelectorAll('button[data-d]').forEach(b => {
+    const n = byD.get(b.dataset.d); if (!n || !Array.isArray(n.pages) || !n.pages[0] || !n.pages[0].length || b.querySelector('canvas')) return;
+    try {
+      const cv = document.createElement('canvas'); cv.className = 'sThumb';
+      const tx = document.createElement('div'); tx.className = 'sTx'; while (b.firstChild) tx.appendChild(b.firstChild);
+      b.classList.add('hasTh'); b.append(cv, tx);
+      const dp = Math.min(window.devicePixelRatio || 1, 2); cv.width = Math.round(44 * dp); cv.height = Math.round(44 * 1.4 * dp);
+      const ctx = cv.getContext('2d'), look = paperLook((n.ps || [])[0]), kk = cv.width / W;
+      ctx.fillStyle = look.bg; ctx.fillRect(0, 0, cv.width, cv.height);
+      drawAll(ctx, n.pages[0], kk, c => colorCss(c, look));
+    } catch (e) {}
+  });
+}
 }
