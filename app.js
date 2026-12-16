@@ -2934,7 +2934,6 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) fix(n.tagName === 'BUTTON' ? (n.parentElement || n) : n); })
     .observe(document.body, {childList: true, subtree: true});
 }
-}
 
 /* ===== v1.35 디자인 버전: 한 번에 바꾸는 묶음 (메뉴 테마·달력 디자인·포인트 색·글꼴·바탕·글자 크기·월 칸) =====
    이 기기 localStorage(diary:dver 등)에만 저장. 노트·필기 데이터는 건드리지 않음. 고른 뒤 세부 조정은 따로 바꿀 수 있음 */
@@ -2994,4 +2993,5 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
     const onScroll = () => h.classList.toggle('stuck', !N.hidden && window.scrollY > 6);
     window.addEventListener('scroll', onScroll, {passive: true}); onScroll();
   }
+}
 }
