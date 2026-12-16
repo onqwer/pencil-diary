@@ -935,7 +935,8 @@ html[data-dv="night"][data-mt]{--desk:light-dark(#F1EEE8,#191814);--deskDot:ligh
 .pochip{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:15px;background:var(--paper);color:var(--mut);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
 .pochip[hidden]{display:none}
 .pochip svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
-.pochip.hand{background:var(--acc,#7a3cd6);border-color:transparent;color:#fff}
+.bar>button.pochip{background:var(--paper);border-color:var(--line)}
+.bar>button.pochip.hand{background:light-dark(#3d4f73,#9ea7b9);border-color:transparent;color:light-dark(#fff,#111)}
 .pochip.hint span::after{content:" · 손가락으로는 쓰지 않아요"}
 body.hand .pages .sheet{touch-action:none}
 @media (max-width:700px){.pochip:not(.hand) span{display:none}.pochip{padding:0 8px}}
