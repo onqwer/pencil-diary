@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.79.0';
+const APP_VERSION = '1.80.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2729,8 +2729,25 @@ function drawTestPad() {
   const look = paperLook('lined'); ctx.fillStyle = look.bg; ctx.fillRect(0, 0, tp.width, tp.height);
   ctx.strokeStyle = look.rule; ctx.lineWidth = 1; for (let y = 44; y * tpK < tp.height; y += 44) { ctx.beginPath(); ctx.moveTo(0, y * tpK); ctx.lineTo(tp.width, y * tpK); ctx.stroke(); }
   const f = c => colorCss(c, look);
+  if (tpCmp) { drawPressCmp(ctx, look, f); return; }
   for (const s of tpStrokes) drawStroke(ctx, s, tpK, f);
   if (Array.isArray(tpLive)) drawStroke(ctx, tpLive, tpK, f);
+}
+/* v1.80 시안 D16: 세기별 같은 획 비교 — 지금 펜으로 살짝→세게 누른 같은 물결 획을 [끔][약하게][보통][강하게]로 나란히 (저장 안 됨) */
+let tpCmp = false;
+function drawPressCmp(ctx, look, f) {
+  const H = tp.height / tpK, rows = [['off', '끔'], ['soft', '약하게'], ['normal', '보통'], ['strong', '강하게']], rh = H / rows.length, keep = ink.press;
+  ctx.font = `${12 * tpK}px system-ui, sans-serif`; ctx.textBaseline = 'middle';
+  rows.forEach(([m, label], i) => {
+    const cy = rh * i + rh / 2, st = [pen.c, pen.t * 16 + pen.z[zIdx(pen.t)]];
+    for (let j = 0; j <= 60; j++) { const x = 110 + j * 6.2, y = cy + Math.sin(j / 60 * Math.PI * 3) * Math.min(14, rh * 0.28); st.push(r1(x), r1(y), Math.round(8 + 92 * j / 60)); }
+    ink.press = m;
+    try { drawStroke(ctx, st, tpK, f); } finally { ink.press = keep; }
+    ctx.fillStyle = m === keep ? colorCss(pen.c, look) : look.rule === 'transparent' ? '#888' : '#8a8580';
+    ctx.fillText((m === keep ? '● ' : '') + label, 14 * tpK, cy * tpK);
+    if (i) { ctx.strokeStyle = look.rule; ctx.beginPath(); ctx.moveTo(0, rh * i * tpK); ctx.lineTo(tp.width, rh * i * tpK); ctx.stroke(); }
+  });
+  ctx.fillStyle = '#8a8580'; ctx.textAlign = 'right'; ctx.fillText('살짝 → 세게', tp.width - 10 * tpK, 10 * tpK); ctx.textAlign = 'left';
 }
 const tpPt = e => { const r = tp.getBoundingClientRect(), dp = tp.width / r.width; return [r1((e.clientX - r.left) * dp / tpK), r1((e.clientY - r.top) * dp / tpK), pressOf(e)]; };
 tp.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; e.preventDefault(); try { tp.setPointerCapture(e.pointerId); } catch {} tpLast = e.timeStamp; tpLive = [pen.c, pen.t * 16 + pen.z[zIdx(pen.t)], ...tpPt(e)]; drawTestPad(); });
@@ -2744,6 +2761,8 @@ const tpEnd = () => { if (tpLive) { tpStrokes.push(tpLive); tpLive = null; drawT
 tp.addEventListener('pointerup', tpEnd); tp.addEventListener('pointercancel', tpEnd);
 tp.addEventListener('touchstart', e => { if ([...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); }, {passive: false});
 $('tpClear').onclick = () => { tpStrokes = []; drawTestPad(); };
+$('tpCmp').onclick = e => { tpCmp = !tpCmp; e.currentTarget.classList.toggle('on', tpCmp); e.currentTarget.textContent = tpCmp ? '내 글씨 보기' : '세기 비교'; drawTestPad(); };
+tp.addEventListener('pointerdown', () => { if (tpCmp) $('tpCmp').click(); }, true);
 
 /* ================= 떠 있는 필기 도구 상자 (가로 2줄 / 세로 1열 · 끌어 옮기기 · 크기 · 접기) ================= */
 const pal = $('palette');
