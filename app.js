@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.82.0';
+const APP_VERSION = '1.83.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -364,6 +364,7 @@ async function loadNoteIntoView(d, fromSync) {
   setSave(fromSync ? '다른 기기의 변경을 불러왔어요' : (n ? savedMsg(n) : '새 노트')); showSaveFail(false);
   buildSheets();
   if (rtAdded) changed();
+  if (!fromSync) emptyTip(d);
 }
 // v1.35 저장 문구: 실제로 저장이 끝난 뒤에만 '저장됨', 어디에 있는지 분명히
 const DEV = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : '기기';
@@ -373,7 +374,7 @@ var navStack = [], navPopping = false;                    // v1.42 [뒤로]: 노
 async function openNote(d) {
   if (cur && cur !== d && !navPopping) { navStack = (navStack || []).concat(cur).slice(-20); }
   if (cur && cur !== d) await flush();
-  cur = d; ready = false;
+  cur = d; ready = false; { const et = $('emptyTip'); if (et) et.hidden = true; }
   if (location.hash !== '#d-' + d) location.hash = 'd-' + d;
   const dt = dateOf(d);
   $('dLabel').textContent = keyLabel(d); document.body.dataset.kind = kindOf(d);
@@ -4059,4 +4060,24 @@ $('feelSeg')?.addEventListener('click', e => {
   flashStat(b.dataset.fl === 'off' ? '볼펜처럼 늘 같은 굵기로 써요' : '만년필처럼 누르는 힘 따라 굵기가 바뀌어요');
 });
 feelUI();
+
+/* v1.83 시안 C3: 빈 주·빈 달 안내 (설정 > 디자인, 기본 안 보이기 · 저장 형식 그대로) */
+function emptyTip(d) {
+  const el = $('emptyTip'); if (!el) return;
+  const t = kindOf(d);
+  const blank = pages.every(p => !p.length) && !($('memo').value || '').trim();
+  if (ls.get('emptyTipMode') !== 'on' || !(t === 'week' || t === 'month') || !blank || cur !== d) { el.hidden = true; return; }
+  const f = focusDay(d), what = t === 'week' ? `W${isoWeekNum(mondayOf(f))} 주간` : `${f.getMonth() + 1}월 월간`;
+  el.innerHTML = `<span><b>${what}</b>은 아직 비어 있어요 · 펜으로 바로 쓰면 돼요</span><button data-prev="${esc(stepKey(d, -1))}">${t === 'week' ? '지난주' : '지난달'} 보기</button>`;
+  el.hidden = false;
+}
+{
+  const el = $('emptyTip');
+  el?.addEventListener('click', e => { const b = e.target.closest('[data-prev]'); if (b) openNote(b.dataset.prev).catch(() => {}); });
+  $('pages')?.addEventListener('pointerdown', () => { if (el) el.hidden = true; }, true);
+  const seg = $('emptyTipSeg');
+  const apply = () => { const v = ls.get('emptyTipMode') || 'off'; seg?.querySelectorAll('[data-et]').forEach(b => b.classList.toggle('on', b.dataset.et === v)); };
+  seg?.addEventListener('click', e => { const b = e.target.closest('[data-et]'); if (!b) return; ls.set('emptyTipMode', b.dataset.et); apply(); if (cur && ready) emptyTip(cur); flashStat(b.dataset.et === 'on' ? '빈 주간·월간 쪽에 안내를 보여 줘요' : '빈 쪽 안내를 껐어요'); });
+  apply();
+}
 }
