@@ -1030,6 +1030,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .expmore .fgRow{display:flex;align-items:center;gap:10px;margin:0;font-size:14px}.expmore .fgRow>span{min-width:0}.expmore .fgRow[hidden]{display:none}
 .expchk{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
 .expprog{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 8px;width:100%}.expprog progress{width:min(320px,90%);height:8px;accent-color:var(--ink)}.expprog .expwait{margin:0}.expprog button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:6px 16px;font:inherit;cursor:pointer}
+.favlab{font-size:12px;color:var(--mut);margin:2px 2px 4px}.favlab small{display:block;font-size:10.5px}.favpens{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.favpens button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}.favpens button.empty{color:var(--mut);border-style:dashed}.favpens i{width:12px;height:12px;border-radius:50%;display:inline-block;box-shadow:0 0 0 1px var(--line)}
 </style>
 </head>
 <body>
@@ -1155,6 +1156,7 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
             <div class="flycolors" id="flyColors" hidden></div>
             <div class="stampbar" id="stampBar" hidden></div>
             <div class="pmenu" id="pMenuPanel" hidden>
+              <div class="favlab">즐겨찾는 펜 <small>빈칸을 누르면 지금 펜 담기 · 길게 누르면 비우기</small></div><div class="favpens" id="favPens" role="group" aria-label="즐겨찾는 펜"></div>
               <div class="pdock" id="pDock" role="group" aria-label="도구 상자 자리" title="손잡이를 화면 아래·위·왼쪽·오른쪽 끝으로 끌어도 붙음"><button data-d="float">떠 있기</button><button data-d="bottom">아래 가운데</button><button data-d="top">위에 붙이기</button><button data-d="left">왼쪽</button><button data-d="right">오른쪽</button></div>
               <button id="pOrient">세로로 놓기</button>
               <div class="pscale"><button id="pSmaller" aria-label="작게">−</button><span id="pScaleV">100%</span><button id="pBigger" aria-label="크게">+</button></div>

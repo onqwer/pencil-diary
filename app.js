@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.77.0';
+const APP_VERSION = '1.78.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3983,5 +3983,30 @@ function addPaper() {
   const apply = () => { const v = ls.get('addPaper') || 'last'; seg?.querySelectorAll('[data-ap]').forEach(b => b.classList.toggle('on', b.dataset.ap === v)); };
   seg?.addEventListener('click', e => { const b = e.target.closest('[data-ap]'); if (!b) return; ls.set('addPaper', b.dataset.ap); apply(); flashStat(b.dataset.ap === 'prev' ? '새 쪽은 앞 쪽 종이를 따라가요' : '새 쪽은 마지막에 고른 종이로 시작해요'); });
   apply();
+}
+
+/* ================= v1.78 즐겨찾는 펜 3칸 (도구 상자 설정 ⋯ 안): 펜 종류·색·굵기를 함께 저장 ================= */
+{
+  const PN = ['볼펜', '만년필', '연필', '마커', '형광펜', '모노라인', '크레용', '수채화 붓'];
+  const box = $('favPens');
+  const get = () => { const v = ls.get('favPens'); return Array.isArray(v) ? v.slice(0, 3).map(x => x && Number.isInteger(x.t) && x.t >= 0 && x.t < 8 && Number.isInteger(x.c) && Number.isInteger(x.z) ? x : null) : [null, null, null]; };
+  const render = () => {
+    if (!box) return; const f = get(); while (f.length < 3) f.push(null);
+    const look = paperLook(papers[0] || defPaper());
+    box.innerHTML = f.map((x, i) => x
+      ? `<button data-fav="${i}" title="길게 누르면 비우기"><i style="background:${esc(colorCss(x.c, look))}"></i>${PN[x.t]} ${x.z}</button>`
+      : `<button data-fav="${i}" class="empty">+ 지금 펜</button>`).join('');
+  };
+  let lp = 0, lpFired = false;
+  box?.addEventListener('pointerdown', e => { const b = e.target.closest('[data-fav]'); if (!b || b.classList.contains('empty')) return; lpFired = false; clearTimeout(lp); lp = setTimeout(() => { lpFired = true; const f = get(); f[+b.dataset.fav] = null; ls.set('favPens', f); render(); flashStat('즐겨찾는 펜 칸을 비웠어요'); }, 550); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => box?.addEventListener(ev, () => clearTimeout(lp)));
+  box?.addEventListener('click', e => {
+    const b = e.target.closest('[data-fav]'); if (!b) return; if (lpFired) { lpFired = false; return; }
+    const i = +b.dataset.fav, f = get(); while (f.length < 3) f.push(null);
+    if (!f[i]) { f[i] = {t: pen.t, c: pen.c, z: pen.z[zIdx(pen.t)]}; ls.set('favPens', f); render(); flashStat(`${PN[pen.t]}을(를) 즐겨찾는 펜 ${i + 1}번에 담았어요`); return; }
+    const x = f[i]; pen.t = x.t; pen.c = x.c; pen.z[zIdx(x.t)] = Math.max(1, Math.min(10, x.z)); erasing = false; stampSel = -1; if (lassoOn) $('lasso').click(); selClear(); flyClose(); renderSwatches(); penUI(); flashStat(`${PN[x.t]} ${x.z}로 바꿨어요`);
+  });
+  $('pMenu')?.addEventListener('click', render);
+  render();
 }
 }
