@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.86.0';
+const APP_VERSION = '1.87.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3374,7 +3374,7 @@ function weekTodos(nmap) {
     wb.querySelector('canvas.wthumb')?.remove();                 // 같은 데일리 쪽을 두 번 보여 주지 않음
     const box = document.createElement('div'); box.className = 'wtodo';
     box.setAttribute('aria-label', `데일리 할 일 ${items.length}개 중 ${done}개 완료`);
-    box.innerHTML = `<div class="wtl">할 일 <b>${done}/${items.length}</b></div>` + items.map(x =>
+    box.innerHTML = `<div class="wtl">할 일 <b>${done}/${items.length}</b>${done === items.length && document.documentElement.dataset.dv === 'sian' ? '<em class="wtAll"> · 다 끝냄</em>' : ''}</div>` + items.map(x =>
       `<div class="wtr s${x.c}" title="${WT_NAME[x.c] || '아직'}"><i role="button" tabindex="0" data-r="${x.r}" data-pi="${pi}" aria-label="${WT_NAME[x.c] || '아직'} · 눌러서 바꾸기">${WT_MARK[x.c] || ''}</i>`
       + (x.ss.length ? '<canvas></canvas>' : `<span>↻ ${esc(x.rt ? x.rt.title : '')}</span>`) + '</div>').join('');
     const ev = wb.querySelector('.wm'); ev ? wb.insertBefore(box, ev) : wb.appendChild(box);
