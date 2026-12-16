@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.60.0';
+const APP_VERSION = '1.61.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -664,7 +664,20 @@ function paperLook(v, forExport) {
   const warm = c === 'ivory' || c === 'yellow';   // v1.31 따뜻한 종이엔 갈색 줄 (D-65)
   return {bg: PAPER_COLORS[c][1], ink0: '#16181c', rule: warm ? 'rgba(120,88,50,.22)' : 'rgba(40,70,120,.2)', margin: 'rgba(210,90,90,.35)'};
 }
-const colorCss = (c, look) => c === 0 ? look.ink0 : c < 16 ? (COLORS[c] || '#16181c') : '#' + (c - 16).toString(16).padStart(6, '0');
+const colorCss0 = (c, look) => c === 0 ? look.ink0 : c < 16 ? (COLORS[c] || '#16181c') : '#' + (c - 16).toString(16).padStart(6, '0');
+// v1.61 어두운 종이 짝 색 (설정 › 디자인 › 어두운 종이에서 색: 그대로(기본) / 밝은 짝 색) — 저장된 획 색은 그대로, 보일 때만 바꿈
+let darkPair = ls.get('darkPair') === 1;
+const DARK_PAIR = {1: '#7d95ff', 2: '#ff7b72', 4: '#5cc98a'}, pairCache = new Map();
+function pairOf(c) {
+  if (DARK_PAIR[c]) return DARK_PAIR[c];
+  if (c < 16) return null;
+  if (pairCache.has(c)) return pairCache.get(c);
+  const v = c - 16, r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255, L = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  const m = L >= 0.5 ? 0 : (0.5 - L) / (1 - L) + 0.15, mix = x => Math.round(x + (255 - x) * Math.min(.7, m));
+  const out = m ? '#' + [mix(r), mix(g), mix(b)].map(x => x.toString(16).padStart(2, '0')).join('') : null;
+  pairCache.set(c, out); return out;
+}
+const colorCss = (c, look) => (darkPair && c && look && look.ink0 === '#efe9e1' && pairOf(c)) || colorCss0(c, look);
 function drawPaper(ctx, type, k, rule, margin, d, txt) {
   if (PLANNERS.has(type)) return drawPlanner(ctx, type, k, rule, margin, d, txt || '#16181c');
   const lw = Math.max(1, k);
@@ -3729,6 +3742,20 @@ async function pastAll(kind, list) {
     const b = e.target.closest('[data-pc]'); if (!b) return;
     ls.set('palCount', +b.dataset.pc); apply();
     flashStat(+b.dataset.pc === 12 ? '펜 색을 12개로 늘렸어요 · 연두·보라·주황·청록·분홍·갈색' : '펜 색을 기본 6개로 돌렸어요');
+  });
+  apply();
+}
+
+/* ================= v1.61 설정 › 디자인 › 어두운 종이에서 색: 그대로(기본) / 밝은 짝 색 ================= */
+{
+  const apply = () => {
+    $('darkPairSeg')?.querySelectorAll('[data-dp]').forEach(b => b.classList.toggle('on', +b.dataset.dp === (darkPair ? 1 : 0)));
+  };
+  $('darkPairSeg')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-dp]'); if (!b) return;
+    darkPair = +b.dataset.dp === 1; ls.set('darkPair', darkPair ? 1 : 0); apply();
+    if (cur && ready) buildSheets(); else if (typeof renderWeek === 'function' && viewMode === 'week') renderWeek();
+    flashStat(darkPair ? '어두운 종이에서 진한 색을 밝게 보여 줘요' : '어두운 종이에서도 고른 색 그대로 보여 줘요');
   });
   apply();
 }
