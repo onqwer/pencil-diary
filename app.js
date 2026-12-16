@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.64.0';
+const APP_VERSION = '1.65.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3807,6 +3807,17 @@ async function pastAll(kind, list) {
   }, true);
   pal?.addEventListener('click', e => {
     if (guard && performance.now() - guard < 900) { guard = 0; e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
+
+/* ================= v1.65 빈 입력칸에 펜 끝으로 톡 쳐서 들어간 '.'·',' 한 글자는 나갈 때 지움 (C9 결정) ================= */
+{
+  const wasEmpty = new WeakSet();
+  const textLike = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|)$/.test(el.type || ''))) && !el.readOnly;
+  document.addEventListener('focusin', e => { const el = e.target; if (textLike(el)) { if (!el.value) wasEmpty.add(el); else wasEmpty.delete(el); } }, true);
+  document.addEventListener('focusout', e => {
+    const el = e.target; if (!textLike(el) || !wasEmpty.has(el)) return; wasEmpty.delete(el);
+    if (/^\s*[.,。、]\s*$/.test(el.value)) { el.value = ''; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); diag('빈 칸에 들어간 점 한 글자 지움'); }
   }, true);
 }
 }
