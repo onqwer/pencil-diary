@@ -1056,6 +1056,14 @@ html[data-hand="left"] #note .side{left:auto;right:16px}
 .wtl .wtAll{font-style:normal;color:var(--acc);font-weight:600}
 html:not([data-dv="sian"]) .pdTap{display:none}
 .monthEmpty{margin:6px 2px 8px;font-size:13px;color:var(--mut)}
+.dbBlocked{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 92%,transparent);padding:24px}
+.dbBlocked[hidden]{display:none}
+.dbBlocked>div{max-width:420px;background:var(--card,var(--bg));border:1px solid var(--line);border-radius:16px;padding:22px 22px 18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.dbBlocked b{display:block;font-size:17px;margin-bottom:8px}
+.dbBlocked p{margin:0 0 16px;font-size:13.5px;line-height:1.55;color:var(--mut)}
+.dbBlocked .row2{display:flex;gap:8px;justify-content:flex-end}
+.dbBlocked button{padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:13.5px;cursor:pointer}
+.dbBlocked button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 </style>
 </head>
 <body>
@@ -1401,6 +1409,7 @@ html:not([data-dv="sian"]) .pdTap{display:none}
   <button class="lklink" id="lkCancel" hidden>취소</button>
   <p class="lkfoot" id="lkFoot">여러 번 틀려도 기록은 지우지 않아요</p>
 </dialog>
+<div class="dbBlocked" id="dbBlocked" hidden role="alertdialog" aria-labelledby="dbbT"><div><b id="dbbT">이 브라우저에서는 노트를 저장할 수 없어요</b><p>비공개(시크릿) 창이거나 브라우저가 저장 공간을 막으면 이렇게 돼요 · 지금 쓰는 내용은 저장되지 않아요. 일반 창에서 열거나 브라우저 설정에서 이 사이트의 저장을 허용한 뒤 다시 시도해 주세요.</p><div class="row2"><button type="button" id="dbbLook">그래도 둘러보기</button><button type="button" class="pri" id="dbbRetry">다시 시도</button></div></div></div>
 <script src="config.js"></script>
 <div id="diag" hidden></div>
 <script src="app.js"></script>

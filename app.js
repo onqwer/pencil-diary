@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.90.0';
+const APP_VERSION = '1.91.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -4122,4 +4122,14 @@ function kindPenOpen(d) {
   seg?.addEventListener('click', e => { const b = e.target.closest('[data-kp]'); if (!b) return; ls.set('kindPen', b.dataset.kp); apply(); if (b.dataset.kp === 'on') kindPenSave(); flashStat(b.dataset.kp === 'on' ? '쪽 종류마다 마지막 펜으로 열어요' : '펜을 쪽마다 바꾸지 않아요'); });
   apply();
 }
+
+// v1.91 시안 C7 오류 3단계(막힌 화면): 기기 저장소(IndexedDB)를 아예 열 수 없을 때만, 시안 버전에서
+function dbBlockedCheck() {
+  if (document.documentElement.dataset.dv !== 'sian') return;
+  idb.get('kv', '__ping').then(() => {}, () => showDbBlocked());
+}
+function showDbBlocked() { const el = $('dbBlocked'); if (el) el.hidden = false; }
+$('dbbRetry').onclick = () => location.reload();
+$('dbbLook').onclick = () => { $('dbBlocked').hidden = true; setSave('저장 안 됨', 'err'); };
+setTimeout(dbBlockedCheck, 600);
 }
