@@ -1873,7 +1873,7 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   const vl = (x, y0, y1, w = lw, c = soft, dash) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash ? dash.map(v => v * k) : []); ctx.beginPath(); ctx.moveTo(x * k, y0 * k); ctx.lineTo(x * k, y1 * k); ctx.stroke(); ctx.setLineDash([]); };
   const text = (s, x, y, px, o = {}) => {
     ctx.font = o.serif ? `${o.italic ? 'italic ' : ''}${o.bold ? 700 : 400} ${px * k}px ${SERIF}` : `${o.bold ? 600 : 400} ${px * FS() * k}px ${PF()}`;
-    ctx.fillStyle = o.color || txt; ctx.globalAlpha = o.alpha ?? .8; ctx.textAlign = o.align || 'left';
+    ctx.fillStyle = o.color || txt; ctx.globalAlpha = Math.max(o.alpha ?? .8, .68);   // v1.99 최종 2번: 흐린 글자도 대비 4.5 이상 ctx.textAlign = o.align || 'left';
     if ('letterSpacing' in ctx) ctx.letterSpacing = (o.track || 0) * k + 'px';
     ctx.fillText(s, x * k, y * k); const w = ctx.measureText(s).width / k;
     ctx.globalAlpha = 1; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
@@ -1956,6 +1956,7 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
   };
   const pick = (x, y, r) => circle(x, y, r, accent, acc(dark ? .22 : .14), lw * 1.3);   // 고른 것 표시
   const weather = (kind, x, y, s = 1) => {
+    const inkLine = rgba(txt, dark ? .66 : .74);   // v1.99 최종 8번: 날씨 그림 선을 더 진하게
     ctx.save(); ctx.strokeStyle = inkLine; ctx.lineWidth = lw * 1.1; ctx.lineCap = 'round';
     const L = (a, b, c, e) => { ctx.beginPath(); ctx.moveTo(a * k, b * k); ctx.lineTo(c * k, e * k); ctx.stroke(); };
     const cloud = (cx, cy) => { ctx.beginPath(); ctx.arc((cx - 6 * s) * k, cy * k, 6 * s * k, Math.PI * .5, Math.PI * 1.5); ctx.arc((cx + 1 * s) * k, (cy - 4 * s) * k, 7.5 * s * k, Math.PI, 0); ctx.arc((cx + 8 * s) * k, (cy + 1 * s) * k, 5 * s * k, Math.PI * 1.5, Math.PI * .5); ctx.closePath(); ctx.stroke(); };
