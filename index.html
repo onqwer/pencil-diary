@@ -1294,6 +1294,12 @@ html[data-th="muk"] #settings .slab{font-weight:700}
 
 /* v1.99 최종 4번: 메모 검색 결과 줄 간격 6px 이상 */
 .sres button{gap:6px;line-height:1.45}
+/* v2.00 최종 24번: 도구 상자를 접어도 즐겨찾는 펜으로 바꿀 수 있게 */
+.favmini{display:none}
+#palette.folded .prow>.favmini{display:flex!important;gap:4px;align-items:center}
+.favmini button{width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--paper);display:grid;place-items:center;cursor:pointer}
+.favmini i{width:14px;height:14px;border-radius:50%;display:block}
+#palette.folded.v .prow>.favmini{flex-direction:column}
 </style>
 </head>
 <body>
@@ -1358,7 +1364,7 @@ html[data-th="muk"] #settings .slab{font-weight:700}
     <div class="histpop" id="histPop" role="dialog" aria-label="되돌리기 기록" hidden>
       <div class="hphead"><b>되돌리기 기록</b><span class="grow"></span><button class="hpic" id="hpUndo" aria-label="되돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H4V2"/><path d="M4 7a9 9 0 1 1-1 6"/></svg></button><button class="hpic" id="hpRedo" aria-label="다시 하기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7h5V2"/><path d="M20 7a9 9 0 1 0 1 6"/></svg></button></div>
       <ol class="hplist" id="hpList"></ol>
-      <div class="hpfoot"><b>줄을 누르면 그때로 돌아가요</b><span>두 손가락 톡 = 되돌리기 · 세 손가락 톡 = 다시 하기 · ⌘Z / ⇧⌘Z</span></div>
+      <div class="hpfoot"><b>줄을 누르면 그때로 돌아가요</b><span>두 손가락 톡 = 되돌리기 · ⌘Z / ⇧⌘Z</span></div>
     </div>
     <div class="utoast gtip" id="gTip" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span id="gTipMsg"></span><button id="gTipOk">알겠어요</button></div>
     <div class="utoast" id="uToast" role="status" hidden><span id="uToastMsg"></span><button id="uToastUndo" hidden>되돌리기</button><button id="uToastRedo">다시 하기</button></div>
@@ -1407,8 +1413,9 @@ html[data-th="muk"] #settings .slab{font-weight:700}
               <button class="step" id="sizeDec" aria-label="두께 줄이기">−</button>
               <span class="dotbox" aria-hidden="true"><i id="sizeDot"></i></span>
             </div>
+            <span class="favmini" id="favMini" role="group" aria-label="즐겨찾는 펜"></span>
             <button class="ic" id="undo" title="되돌리기 (⌘Z · 두 손가락 톡)" aria-label="되돌리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H4V2"/><path d="M4 7a9 9 0 1 1-1 6"/></svg></button>
-            <button class="ic" id="redo" title="다시 하기 (⇧⌘Z · 세 손가락 톡)" aria-label="다시 하기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7h5V2"/><path d="M20 7a9 9 0 1 0 1 6"/></svg></button>
+            <button class="ic" id="redo" title="다시 하기 (⇧⌘Z)" aria-label="다시 하기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7h5V2"/><path d="M20 7a9 9 0 1 0 1 6"/></svg></button>
             <button class="ic" id="histBtn" title="되돌리기 기록" aria-label="되돌리기 기록" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></button>
             <button class="ic" id="pMenu" title="도구 상자 설정" aria-label="도구 상자 설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
           </div>
@@ -1599,7 +1606,6 @@ html[data-th="muk"] #settings .slab{font-weight:700}
     <label class="chk"><input type="checkbox" id="inkScribbleToast"> 문질러 지운 뒤 [되돌리기] 알림 보이기</label>
     <label class="chk"><input type="checkbox" id="inkFinger"> 두 손가락 톡 = 되돌리기, 세 손가락 톡 = 다시 실행</label>
     <div class="fgRow"><span>되돌리기 손동작</span><div class="seg" id="tapUndoSeg" role="radiogroup" aria-label="되돌리기 손동작"><button data-tu="1">두 손가락 한 번 톡</button><button data-tu="2">두 손가락 두 번 톡</button></div></div>
-    <div class="fgRow"><span>세 손가락 톡</span><div class="seg" id="tapRedoSeg" role="radiogroup" aria-label="세 손가락 톡"><button data-tr="1">다시 하기</button><button data-tr="0">끔</button></div></div>
     <label class="chk"><input type="checkbox" id="palGuardChk"> 펜을 뗀 직후 0.3초 동안 도구 상자에 닿은 손은 무시 — 쓰다가 손바닥이 단추를 눌러 펜이 바뀌는 일을 막아요</label>
     <label class="chk"><input type="checkbox" id="gTipsChk"> 버튼으로 할 때 손동작 팁 한 줄 보기 (하루 1번, 같은 팁은 3번까지)</label>
     <p class="msg">펜슬은 쓰기, 손가락은 스크롤·확대·링크 누르기, 손바닥은 무시합니다. 펜슬이 닿아 있거나 막 뗐을 때, 넓게 닿은 터치, 펜 끝 아래쪽에 놓인 손은 손바닥으로 봅니다.</p>
@@ -1622,6 +1628,10 @@ html[data-th="muk"] #settings .slab{font-weight:700}
 <div id="expMore" class="expmore" hidden><div class="fgRow" id="expRangeRow"><span>기간</span><div class="seg" id="expRangeSeg" role="radiogroup" aria-label="기간"><button data-er="page">이 쪽</button><button data-er="week">이번 주 하루 쪽</button><button data-er="month">이번 달 하루 쪽</button></div></div><div class="fgRow"><span>화질</span><div class="seg" id="expQSeg" role="radiogroup" aria-label="화질"><button data-eq="s">작게</button><button data-eq="m">보통</button><button data-eq="l">크게</button></div></div><label class="expchk"><input type="checkbox" id="expTplChk"> 종이 양식(줄·칸) 넣기</label></div>
 <p id="expSum" class="expsum"></p>
 <div class="expbtns"><button id="expGo" class="exppri">내보내기</button></div></dialog>
+<dialog id="ktDlg" class="keysdlg expdlg" aria-labelledby="ktH"><div class="khead"><h2 id="ktH">키보드로 쓰기</h2></div>
+<input type="text" id="ktIn" maxlength="60" placeholder="할 일" autocomplete="off" style="width:100%;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink)">
+<p class="expsum" style="text-align:left">손글씨가 기본이에요. 글자로 적고 싶은 줄에만 쓰세요.</p>
+<div class="expbtns"><button id="ktDel" hidden>지우기</button><button id="ktCancel">취소</button><button id="ktOk" class="exppri">적기</button></div></dialog>
 <dialog id="impDlg" class="keysdlg expdlg" aria-labelledby="impTitle"><div class="khead"><h2 id="impTitle">가져오기</h2><button id="impClose" class="gbtn" aria-label="닫기 (건너뛰기)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <p id="impSum" class="expsum" style="text-align:left"></p>
 <div class="expopts" role="radiogroup" aria-label="겹치는 노트">
