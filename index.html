@@ -1300,6 +1300,10 @@ html[data-th="muk"] #settings .slab{font-weight:700}
 .favmini button{width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--paper);display:grid;place-items:center;cursor:pointer}
 .favmini i{width:14px;height:14px;border-radius:50%;display:block}
 #palette.folded.v .prow>.favmini{flex-direction:column}
+#pnav .pchip.todaychip{background:var(--acc)!important;color:var(--paper)!important;border-color:transparent!important;font-weight:600}
+.vstoast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);z-index:70;max-width:calc(100vw - 32px);padding:9px 16px;border-radius:12px;background:rgba(30,30,30,.88);color:#fff;font:500 14px/1.4 inherit;text-align:center;pointer-events:none}
+#fpad{pointer-events:none}
+.homeBand button{flex-shrink:0;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1467,7 +1471,7 @@ html[data-th="muk"] #settings .slab{font-weight:700}
     <div class="slab">주 시작 요일<small>달력·작은 달력·연간 보기 (월간 플래너 종이는 그대로)</small></div>
     <div class="seg" id="weekStartSeg" role="radiogroup" aria-label="주 시작 요일"><button data-ws="mon">월요일</button><button data-ws="sun">일요일</button></div>
     <div class="slab">첫 화면<small>앱을 새로 열 때 먼저 보일 곳 · 링크로 연 쪽은 그대로</small></div>
-    <div class="seg" id="startSeg" role="radiogroup" aria-label="첫 화면"><button data-st="cal">달력</button><button data-st="week">이번 주</button><button data-st="day">오늘 하루</button><button data-st="last">마지막 쓴 쪽</button></div>
+    <div class="seg" id="startSeg" role="radiogroup" aria-label="첫 화면"><button data-st="cal">달력</button><button data-st="week">이번 주</button><button data-st="day">항상 오늘 쪽</button><button data-st="last">마지막 쓴 쪽</button><button data-st="view">마지막 본 쪽</button></div>
     <div class="srow nohov"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 9v6M9 12h6"/></svg></i><span>새로 더한 쪽 종이<small>"+ 쪽 추가"로 만든 쪽의 종이 · 플래너 양식 다음 쪽은 같은 색 줄 노트</small></span></div>
     <div class="seg" id="addPaperSeg" role="radiogroup" aria-label="새로 더한 쪽 종이"><button data-ap="last">마지막 고른 종이</button><button data-ap="prev">앞 쪽과 같게</button></div>
     <div class="slab">플래너 이동 줄<small>쪽 위 이동 줄 모양 · 세 칸이면 습관·할 일은 [보기 ⌄] 안에, [오늘] 단추가 생겨요</small></div>
