@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.99.0';
+const APP_VERSION = '2.0.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -291,7 +291,7 @@ function daySum(n) {
     if (t === 'daily' && o.todo == null) {                // 할 일: 글씨가 있거나 체크된 줄 수 대비 완료 수
       const rows = new Set();
       for (const s of n.pages[i] || []) { const x = s[2], y = s[3]; if (x >= 86 && x <= 482) { const r = Math.floor((y - DAILY_TODO_Y(0) + 38) / 47); if (r >= 0 && r < 9) rows.add(r); } }
-      let done = 0; for (let r = 0; r < 9; r++) { if (w['c' + r] || w['r' + r]) rows.add(r); if (w['c' + r] === 1) done++; if (w['c' + r] === 3) rows.delete(r); }   // 버린 할 일은 완료율에서 뺌
+      let done = 0; for (let r = 0; r < 9; r++) { if (w['c' + r] || w['r' + r] || w['kt' + r]) rows.add(r); if (w['c' + r] === 1) done++; if (w['c' + r] === 3) rows.delete(r); }   // 버린 할 일은 완료율에서 뺌
       if (rows.size) o.todo = [done, rows.size];
     }
   });
@@ -366,7 +366,7 @@ $('today').onclick = () => { view = new Date(); view.setDate(1); monthChanged();
 let pages = [[]], papers = [], undoStack = [], redoStack = [], dirty = false, saveTimer = null, ready = false;
 // 서식 칸 상태: 쪽마다 {칸id: 값} — 체크(1), 하나 고르기(번호), 개수(1~n). 노트의 ws 배열로 저장·동기화
 let wstate = [{}];
-const cleanWs = v => Array.isArray(v) ? v.map(o => { const r = {}; if (o && typeof o === 'object') for (const [k, x] of Object.entries(o)) if (/^[a-z]{1,3}\d{0,3}(_\d{1,3})?$/.test(k) && Number.isInteger(x) && x >= 0 && x <= 99) r[k] = x; return r; }) : [];
+const cleanWs = v => Array.isArray(v) ? v.map(o => { const r = {}; if (o && typeof o === 'object') for (const [k, x] of Object.entries(o)) if (/^[a-z]{1,3}\d{0,3}(_\d{1,3})?$/.test(k) && Number.isInteger(x) && x >= 0 && x <= 99) r[k] = x; else if (/^kt\d$/.test(k) && typeof x === 'string' && x.trim()) r[k] = x.trim().slice(0, 60); return r; }) : [];
 const summarize = n => { const t = (n.t || '').trim(); return {...n, p: t.split('\n')[0].slice(0, 40), i: n.pages.some(p => p.length) || (n.ws || []).some(o => o && Object.keys(o).length)}; };
 async function loadNoteIntoView(d, fromSync) {
   const n = await idb.get('notes', d).catch(() => null);
@@ -1176,8 +1176,8 @@ async function migrateRow(i, n) {
   const d = cur;
   if (migrating || kindOf(d) !== 'day' || ptype(papers[i]) !== 'daily') return;
   if ((wstate[i] || {})['c' + n] === 2) { flashStat('이미 다음 날로 넘긴 할 일입니다'); return; }
-  const from = rowStrokes(pages[i], n);
-  if (!from.length) { flashStat('넘길 손글씨가 없습니다'); return; }
+  const from = rowStrokes(pages[i], n), kt = (wstate[i] || {})['kt' + n];
+  if (!from.length && !kt) { flashStat('넘길 손글씨가 없습니다'); return; }
   migrating = true;
   try {
     const to = addDays(d, 1), dt = parse(to), t = await idb.get('notes', to).catch(() => null);
@@ -1187,15 +1187,16 @@ async function migrateRow(i, n) {
     const pi = pg.findIndex((_, k) => ptype(ps[k]) === 'daily');
     if (pi < 0) { flashStat(`${dt.getMonth() + 1}/${dt.getDate()} 노트에 데일리 서식이 없어 넘기지 못했습니다`); return; }
     const w = ws[pi] || {};
-    let r = -1; for (let q = 0; q < 9; q++) if (!w['c' + q] && !rowStrokes(pg[pi], q).length) { r = q; break; }
+    let r = -1; for (let q = 0; q < 9; q++) if (!w['c' + q] && !w['kt' + q] && !rowStrokes(pg[pi], q).length) { r = q; break; }
     if (r < 0) { flashStat(`${dt.getMonth() + 1}/${dt.getDate()} 할 일 칸이 꽉 찼습니다`); return; }
     const dy = DAILY_TODO_Y(r) - DAILY_TODO_Y(n);
     const moved = from.map(s => tStroke(s, 1, 0, 0, 0, dy));
     pg[pi].push(...moved);
     while (ws.length < pg.length) ws.push({});
+    if (kt) ws[pi] = {...(ws[pi] || {}), ['kt' + r]: kt};   // v2.00 키보드로 쓴 할 일도 같이 넘김
     await idb.put('notes', summarize({d: to, pages: pg, ps, ws, t: t?.t || '', u: Date.now(), synced: false, fid: t?.fid}));
     if (cur !== d) return;
-    pushUndo(i); undoStack[undoStack.length - 1].x = {key: to, pi, s: moved, add: false};   // 되돌리면 다음 날에 옮긴 글씨도 지움
+    pushUndo(i); undoStack[undoStack.length - 1].x = {key: to, pi, s: moved, add: false, ...(kt ? {kt: ['kt' + r, kt]} : {})};   // 되돌리면 다음 날에 옮긴 글씨도 지움
     wstate[i] = {...(wstate[i] || {}), ['c' + n]: 2}; redrawPage(i); changed(); syncSoon(1500);
     flashStat(`${dt.getMonth() + 1}/${dt.getDate()} 할 일 ${r + 1}번째 줄로 넘겼습니다`);
   } finally { migrating = false; }
@@ -1205,6 +1206,7 @@ const ctlAt = (i, [x, y]) => (pageCtls[i] || []).find(c => x >= c.x0 && x < c.x1
 function useCtl(i, c) {
   if (!ready || !pages[i]) return;
   if (c.kind === 'mig') { migrateRow(i, c.v); return; }
+  if (c.kind === 'kbd') { ktOpen(i, c.v); return; }
   pushUndo(i);
   const s = wstate[i] = {...(wstate[i] || {})}, put = (id, v) => { if (v) s[id] = v; else delete s[id]; };
   if (c.kind === 'chk') put(c.id, s[c.id] ? 0 : 1);
@@ -1284,7 +1286,13 @@ function onTouch(e) {
           if (ls.get('tapUndo') === 2) { if (now - (onTouch.two || 0) < 450) { onTouch.two = 0; doUndo(); gUsed('undo2'); } else onTouch.two = now; }
           else { doUndo(); gUsed('undo2'); }
         }
-        else if (g.n === 3 && ls.get('tapRedo') !== 0) doRedo();
+        // v2.00 최종 20번: 세 손가락 톡은 없앰 (다시 하기는 알림 띠·단추·⇧⌘Z)
+      }
+      // v2.00 최종 33번: 다이어리(하루·주간·월간)는 손가락 한 개로 옆으로 밀면 이전·다음 쪽 (공책은 위아래로 이어 씀, 손가락으로 쓸 때·확대 중엔 안 함)
+      const t0 = e.changedTouches[0], s0 = t0 && g.start.get(t0.identifier);
+      if (e.type === 'touchend' && s0 && g.n === 1 && !g.palm && ready && !live && zoom === 1 && !ok({pointerType: 'touch'}) && now - g.t < 600 && ['day', 'week', 'month'].includes(kindOf(cur))) {
+        const dx = t0.clientX - s0[0], dy = t0.clientY - s0[1], se = document.scrollingElement;
+        if (Math.abs(dx) >= 110 && Math.abs(dy) < Math.abs(dx) * .35 && (!se || se.scrollWidth <= se.clientWidth + 2)) $('pnav')?.querySelector(`[data-step="${dx < 0 ? 1 : -1}"]`)?.click();
       }
     }
   }
@@ -1456,7 +1464,8 @@ async function migUndo(x) {
   const pg = t.pages.map(p => p.slice()), keys = new Set(x.s.map(s => JSON.stringify(s)));
   pg[x.pi] = pg[x.pi].filter(s => !keys.has(JSON.stringify(s)));   // 다시 넣을 때도 먼저 빼서 중복 방지
   if (x.add) pg[x.pi].push(...x.s);
-  await idb.put('notes', summarize({...t, pages: pg, u: Date.now(), synced: false})); syncSoon(1500);
+  let ws = t.ws; if (x.kt) { ws = cleanWs(t.ws); while (ws.length <= x.pi) ws.push({}); const w = {...ws[x.pi]}; if (x.add) w[x.kt[0]] = x.kt[1]; else if (w[x.kt[0]] === x.kt[1]) delete w[x.kt[0]]; ws[x.pi] = w; }
+  await idb.put('notes', summarize({...t, pages: pg, ws, u: Date.now(), synced: false})); syncSoon(1500);
 }
 /* v1.37 되돌리기·다시 하기: 화면 버튼 · 두/세 손가락 톡 · ⌘Z / ⇧⌘Z, 기록 창, 알림 띠 */
 // 한 동작이 바꾼 것을 짧게: 앞뒤 획을 비교 (획 배열은 그대로 옮겨지므로 같은 객체인지로 셈)
@@ -1490,7 +1499,9 @@ function doUndo(how) {
   if (!undoStack.length) { flashStat('되돌릴 것이 없어요'); return; }
   const top = undoStack[undoStack.length - 1], desc = actDesc(top.i, top.prev, pages[top.i]);
   if (!undoRedo(undoStack, redoStack)) return;
-  undoUi(); undoToast(`되돌렸어요 · ${desc}`, true);
+  const A = new Set(top.prev || []), B = new Set(pages[top.i] || []); let add = 0, del = 0; for (const s of B) if (!A.has(s)) add++; for (const s of A) if (!B.has(s)) del++;
+  const pg = pages.length > 1 ? ` · ${top.i + 1}쪽` : '';
+  undoUi(); undoToast(add && !del ? `획 ${add}개를 되돌렸어요${pg}` : del && !add ? `지운 획 ${del}개를 되살렸어요${pg}` : `되돌렸어요 · ${desc}`, true);   // v2.00 최종 20번 알림 문구
 }
 function doRedo() {
   if (!redoStack.length) { flashStat('다시 할 것이 없어요'); return; }
@@ -2027,6 +2038,8 @@ function drawPlanner(ctx, type, k, rule, margin, d, txt) {
     for (let n = 0; n < 9; n++) {
       const yy = y + 44 + n * 47; check(58, yy, 20, 'c' + n, [94, 448, yy - 8]); hl(yy + 6, 90, 448);
       const rt = st['r' + n] && rtById(st['r' + n]); if (rt) { text('↻', 96, yy - 2, 12, {color: accent, alpha: .6, bold: true}); text(rt.title.length > 24 ? rt.title.slice(0, 23) + '…' : rt.title, 114, yy - 2, 15, {alpha: .85}); }   // 반복 할 일
+      if (st['kt' + n]) { const kt = st['kt' + n]; text(kt.length > 26 ? kt.slice(0, 25) + '…' : kt, rt ? 260 : 96, yy - 2, 16, {alpha: .9}); }   // v2.00 최종 19번: 키보드로 쓴 할 일
+      if (ctlSink) { const kx = 424, ky = yy - 17; rbox(kx, ky, 20, 13, 3, rgba(txt, .38), null, lw * .9); for (const [a, b] of [[4, 4], [9, 4], [14, 4], [6, 9]]) hl(ky + b, kx + a, kx + a + (b === 9 ? 8 : 2), lw * .9, rgba(txt, .38)); ctl('kb' + n, 418, yy - 30, 452, yy + 12, 'kbd', n); }   // [키보드] 단추
       if (d && kindOf(d) === 'day' && st['c' + n] !== 1) { text(st['c' + n] === 2 ? '›' : '→', 466, yy - 2, 15, {align: 'center', bold: true, color: accent, alpha: st['c' + n] === 2 ? .35 : .55}); ctl('mv' + n, 452, yy - 30, 482, yy + 12, 'mig', n); }   // 내일로 넘기기
     }
     y = panel(40, 994, 440, 366, '메모');
@@ -2532,7 +2545,7 @@ async function applyRoutines(d, force) {
   let added = false;
   for (const r of data.items.filter(r => rtMatch(r, dt))) {
     if (Object.keys(w).some(k => /^r\d$/.test(k) && w[k] === r.id)) continue;   // 이미 들어 있음
-    let n = -1; for (let q = 0; q < 9; q++) if (!w['c' + q] && !w['r' + q] && !rowStrokes(pages[pi] || [], q).length) { n = q; break; }
+    let n = -1; for (let q = 0; q < 9; q++) if (!w['c' + q] && !w['r' + q] && !w['kt' + q] && !rowStrokes(pages[pi] || [], q).length) { n = q; break; }
     if (n < 0) break;
     w['r' + n] = r.id; added = true;
   }
@@ -3397,7 +3410,7 @@ function weekTodos(nmap) {
     const w = cleanWs(n.ws)[pi] || {}, st = n.pages[pi] || [], items = [];
     for (let r = 0; r < 9; r++) {
       const ss = rowStrokes(st, r), rt = w['r' + r] && rtById(w['r' + r]);
-      if (ss.length || w['c' + r] || rt) items.push({r, ss, rt, c: w['c' + r] || 0});
+      if (ss.length || w['c' + r] || rt || w['kt' + r]) items.push({r, ss, rt, kt: w['kt' + r], c: w['c' + r] || 0});
     }
     if (!items.length) return;
     const done = items.filter(x => x.c === 1).length, wb = el.querySelector('.wb');
@@ -3406,7 +3419,7 @@ function weekTodos(nmap) {
     box.setAttribute('aria-label', `데일리 할 일 ${items.length}개 중 ${done}개 완료`);
     box.innerHTML = `<div class="wtl">할 일 <b>${done}/${items.length}</b>${done === items.length && document.documentElement.dataset.dv === 'sian' ? '<em class="wtAll"> · 다 끝냄</em>' : ''}</div>` + items.map(x =>
       `<div class="wtr s${x.c}" title="${WT_NAME[x.c] || '아직'}"><i role="button" tabindex="0" data-r="${x.r}" data-pi="${pi}" aria-label="${WT_NAME[x.c] || '아직'} · 눌러서 바꾸기">${WT_MARK[x.c] || ''}</i>`
-      + (x.ss.length ? '<canvas></canvas>' : `<span>↻ ${esc(x.rt ? x.rt.title : '')}</span>`) + '</div>').join('');
+      + (x.ss.length ? '<canvas></canvas>' : x.kt ? `<span>${esc(x.kt)}</span>` : `<span>↻ ${esc(x.rt ? x.rt.title : '')}</span>`) + '</div>').join('');
     const ev = wb.querySelector('.wm'); ev ? wb.insertBefore(box, ev) : wb.appendChild(box);
     const look = paperLook(ps[pi] || 'daily'), dp = Math.min(window.devicePixelRatio || 1, 2);
     box.querySelectorAll('.wtr').forEach((row, j) => {
@@ -3468,7 +3481,7 @@ navChips();
 const KEYS = [
   ['어디서나', [['⌘ /', '단축키 목록 열기'], ['?', '단축키 목록 열기'], ['T', '오늘로 가기'], ['⌘ ← / ⌘ →', '이전·다음 (달·주·하루, 노트에선 이전·다음 플래너)']]],
   ['쓰는 화면', [['P', '펜으로 돌아가기'], ['E', '획 지우개'], ['L', '올가미'], ['⌘ Z', '되돌리기'], ['⇧ ⌘ Z', '다시 하기'], ['Esc', '열린 창 닫기']]],
-  ['손가락', [['두 손가락 톡 (설정에서 두 번 톡으로)', '되돌리기'], ['세 손가락 톡 (끌 수 있음)', '다시 하기']]]];
+  ['손가락', [['두 손가락 한 번 톡 (설정에서 바꾸거나 끔)', '되돌리기'], ['되돌린 뒤 알림 띠의 [다시 하기]', '다시 하기']]]];
 function keysOpen() {
   const d = $('keysDlg'); if (!d) return;
   $('keysBody').innerHTML = KEYS.map(([h, rows]) => `<h3>${h}</h3><dl>${rows.map(([k, v]) => `<dt>${/손가락/.test(k) ? k : k.split(' ').map(x => x === '/' ? x : `<kbd>${x}</kbd>`).join(' ')}</dt><dd>${v}</dd>`).join('')}</dl>`).join('');
@@ -4058,25 +4071,29 @@ function addPaper() {
 {
   const PN = ['볼펜', '만년필', '연필', '마커', '형광펜', '모노라인', '크레용', '수채화 붓'];
   const box = $('favPens');
-  const get = () => { const v = ls.get('favPens'); return Array.isArray(v) ? v.slice(0, 3).map(x => x && Number.isInteger(x.t) && x.t >= 0 && x.t < 8 && Number.isInteger(x.c) && Number.isInteger(x.z) ? x : null) : [null, null, null]; };
+  const fkey = () => cur && kindOf(cur) === 'book' ? 'favPens:' + cur : 'favPens';   // v2.00 최종 25번: 공책마다 즐겨찾는 펜
+  const get = () => { const v = ls.get(fkey()) || (fkey() !== 'favPens' ? ls.get('favPens') : null); return Array.isArray(v) ? v.slice(0, 3).map(x => x && Number.isInteger(x.t) && x.t >= 0 && x.t < 8 && Number.isInteger(x.c) && Number.isInteger(x.z) ? x : null) : [null, null, null]; };
   const render = () => {
     if (!box) return; const f = get(); while (f.length < 3) f.push(null);
     const look = paperLook(papers[0] || defPaper());
     box.innerHTML = f.map((x, i) => x
       ? `<button data-fav="${i}" title="길게 누르면 비우기"><i style="background:${esc(colorCss(x.c, look))}"></i>${PN[x.t]} ${x.z}</button>`
       : `<button data-fav="${i}" class="empty">+ 지금 펜</button>`).join('');
+    const fm = $('favMini'); if (fm) fm.innerHTML = f.map((x, i) => x ? `<button data-fm="${i}" title="${PN[x.t]} ${x.z}" aria-label="즐겨찾는 펜 ${i + 1}: ${PN[x.t]} ${x.z}"><i style="background:${esc(colorCss(x.c, look))}"></i></button>` : '').join('');   // v2.00 최종 24번: 접어도 즐겨찾는 펜
   };
   let lp = 0, lpFired = false;
-  box?.addEventListener('pointerdown', e => { const b = e.target.closest('[data-fav]'); if (!b || b.classList.contains('empty')) return; lpFired = false; clearTimeout(lp); lp = setTimeout(() => { lpFired = true; const f = get(); f[+b.dataset.fav] = null; ls.set('favPens', f); render(); flashStat('즐겨찾는 펜 칸을 비웠어요'); }, 550); });
+  box?.addEventListener('pointerdown', e => { const b = e.target.closest('[data-fav]'); if (!b || b.classList.contains('empty')) return; lpFired = false; clearTimeout(lp); lp = setTimeout(() => { lpFired = true; const f = get(); f[+b.dataset.fav] = null; ls.set(fkey(), f); render(); flashStat('즐겨찾는 펜 칸을 비웠어요'); }, 550); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => box?.addEventListener(ev, () => clearTimeout(lp)));
   box?.addEventListener('click', e => {
     const b = e.target.closest('[data-fav]'); if (!b) return; if (lpFired) { lpFired = false; return; }
     const i = +b.dataset.fav, f = get(); while (f.length < 3) f.push(null);
-    if (!f[i]) { f[i] = {t: pen.t, c: pen.c, z: pen.z[zIdx(pen.t)]}; ls.set('favPens', f); render(); flashStat(`${PN[pen.t]}을(를) 즐겨찾는 펜 ${i + 1}번에 담았어요`); return; }
+    if (!f[i]) { f[i] = {t: pen.t, c: pen.c, z: pen.z[zIdx(pen.t)]}; ls.set(fkey(), f); render(); flashStat(`${PN[pen.t]}을(를) 즐겨찾는 펜 ${i + 1}번에 담았어요`); return; }
     const x = f[i]; pen.t = x.t; pen.c = x.c; pen.z[zIdx(x.t)] = Math.max(1, Math.min(10, x.z)); erasing = false; stampSel = -1; if (lassoOn) $('lasso').click(); selClear(); flyClose(); renderSwatches(); penUI(); flashStat(`${PN[x.t]} ${x.z}로 바꿨어요`);
   });
   $('pMenu')?.addEventListener('click', render);
-  render();
+  $('favMini')?.addEventListener('click', e => { const b = e.target.closest('[data-fm]'); if (b) box.querySelector(`[data-fav="${b.dataset.fm}"]`)?.click(); });
+  $('pFold')?.addEventListener('click', render);
+  favRender = render; render();
 }
 
 /* ================= v1.79 플래너 이동 줄 모양 (설정 › 첫 화면 아래): 다섯 칸 그대로(기본) / 시안 세 칸 + 보기 ⌄ + 오늘 ================= */
@@ -4129,19 +4146,24 @@ function monthEmptyTip() {
 /* ================= v1.90 쪽 종류마다 마지막 펜 (시안 A58·25번, 기본 끔, 이 기기 설정에만 저장) ================= */
 const KP_NAME = {day: '하루', week: '주간', month: '월간', habit: '습관', todo: '할 일', book: '공책'};
 function kindPenSave() {
-  if (ls.get('kindPen') !== 'on' || !cur || kindPenSave.busy) return;
+  if (!cur || kindPenSave.busy) return;
   const k = kindOf(cur); if (!k) return;
+  if (k === 'book') { const m = ls.get('bookPenMap') || {}; m[cur] = {t: pen.t, c: pen.c}; ls.set('bookPenMap', m); return; }   // v2.00 최종 25번: 공책마다 마지막 펜 (늘 기억)
+  if (ls.get('kindPen') !== 'on') return;
   const m = ls.get('kindPenMap') || {}; m[k] = {t: pen.t, c: pen.c}; ls.set('kindPenMap', m);
 }
+var favRender;   // var: 즐겨찾는 펜 블록이 먼저 채움
 function kindPenOpen(d) {
+  setTimeout(() => favRender?.(), 0);
   const tip = $('kpTip'); if (tip) tip.hidden = true;
-  if (ls.get('kindPen') !== 'on') return;
-  const k = kindOf(d), m = ls.get('kindPenMap') || {}, v = k && m[k];
+  const k = kindOf(d), book = k === 'book';
+  if (!book && ls.get('kindPen') !== 'on') return;
+  const m = ls.get(book ? 'bookPenMap' : 'kindPenMap') || {}, v = k && m[book ? d : k];
   if (!v || (v.t === pen.t && v.c === pen.c) || erasing) return;
   const prev = {t: pen.t, c: pen.c};
   kindPenSave.busy = true; pen.t = v.t; pen.c = v.c; penUI(); kindPenSave.busy = false;
   if (!tip) return;
-  tip.innerHTML = `<span><b>${KP_NAME[k] || ''} 쪽</b>에서 마지막에 쓴 펜으로 바꿨어요</span><button type="button" id="kpUndo">되돌리기</button>`;
+  tip.innerHTML = `<span><b>${book ? esc(bookNames[d] || '이 공책') : (KP_NAME[k] || '') + ' 쪽'}</b>에서 마지막에 쓴 펜으로 바꿨어요</span><button type="button" id="kpUndo">되돌리기</button>`;
   tip.hidden = false; clearTimeout(kindPenOpen.t); kindPenOpen.t = setTimeout(() => { tip.hidden = true; }, 5000);
   $('kpUndo').onclick = () => { pen.t = prev.t; pen.c = prev.c; penUI(); tip.hidden = true; };
 }
@@ -4499,4 +4521,23 @@ function themeSet(k) {
   themeApply();
   setInterval(() => { if (thKey()) thNavMark(); }, 800);
 }
+
+/* ================= v2.00 최종 19번: 할 일 칸 [키보드] — 손글씨가 기본, 원할 때만 글자로 (ws의 kt줄 = 글자) ================= */
+let ktAt = null;
+function ktOpen(i, n) {
+  if (ptype(papers[i]) !== 'daily') return;
+  ktAt = [i, n]; $('ktIn').value = (wstate[i] || {})['kt' + n] || ''; $('ktH').textContent = `할 일 ${n + 1}번째 줄 · 키보드로 쓰기`;
+  $('ktDel').hidden = !$('ktIn').value; $('ktDlg').showModal(); setTimeout(() => $('ktIn').focus(), 50);
+}
+function ktSave(v) {
+  if (!ktAt) return; const [i, n] = ktAt; ktAt = null; $('ktDlg').close();
+  v = (v || '').trim().slice(0, 60); const old = (wstate[i] || {})['kt' + n] || '';
+  if (v === old) return;
+  pushUndo(i); const w = wstate[i] = {...(wstate[i] || {})}; if (v) w['kt' + n] = v; else delete w['kt' + n];
+  redrawPage(i); changed(); flashStat(v ? '할 일을 글자로 적었어요' : '글자로 적은 할 일을 지웠어요');
+}
+$('ktOk')?.addEventListener('click', () => ktSave($('ktIn').value));
+$('ktDel')?.addEventListener('click', () => ktSave(''));
+$('ktCancel')?.addEventListener('click', () => { ktAt = null; $('ktDlg').close(); });
+$('ktIn')?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ktSave($('ktIn').value); } });
 }
