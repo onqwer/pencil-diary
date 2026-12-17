@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '1.97.1';
+const APP_VERSION = '1.98.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -2980,7 +2980,8 @@ $('sfExport').onclick = () => exportBackup();
 window.addEventListener('pagehide', () => { flush(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { flush(); if (calPending().size) calRun(); }   // 앱을 내리면 미뤄 둔 캘린더 등록도 바로 시도
-  else { if (wasConnected() && !tokenOk() && navigator.onLine && CFG.clientId && !cur && !ls.get('needInteractive')) connect(true); else { syncSoon(300); loadEvents(); } }
+  else { if (dirty || saveFailed) flush();   // v1.98 최종 16번: 앱이 다시 앞으로 오면 밀린 저장부터
+    if (wasConnected() && !tokenOk() && navigator.onLine && CFG.clientId && !cur && !ls.get('needInteractive')) connect(true); else { syncSoon(300); loadEvents(); } }
 });
 window.addEventListener('online', () => { gStat(); syncSoon(300); loadEvents(); });
 window.addEventListener('offline', gStat);
@@ -3132,7 +3133,9 @@ async function exportBackup() {
   if (!saveFailed) await flush();
   const notes = (await idb.all('notes').catch(() => [])).map(n => ({d: n.d, pages: n.pages, ps: n.ps || [], ws: n.ws || [], t: n.t, u: n.u, ...(n.bk ? {bk: n.bk} : {})}));
   if (cur && ready) { const k = notes.findIndex(n => n.d === cur); const now = {d: cur, pages: pages.map(p => p.slice()), ps: papers.slice(0, pages.length), ws: wstate.slice(0, pages.length).map(o => ({...(o || {})})), t: $('memo').value, u: Date.now(), ...(notes[k]?.bk ? {bk: notes[k].bk} : {})}; if (k >= 0) notes[k] = now; else notes.push(now); }
-  const blob = new Blob([JSON.stringify({app: 'pencil-diary', v: 1, exported: Date.now(), notes})], {type: 'application/json'});
+  // v1.98 최종 10번: 다시 고칠 수 있는 파일에 획 형식(점 목록: 위치·압력·기울기)과 펜 정의를 따로 적음. 노트 내용은 예전 그대로라 예전 앱도 읽음
+  const fmt = {stroke: '[색, 펜(종류*16+굵기), x, y, p, x, y, p, ...]', point: {x: '0~1000', y: '0~1400', p: '압력 0~100 + 128 × 기울기 0~7'}, color: '0~4 기본 칸, 16 이상은 16 + RGB', pens: ['볼펜', '만년필', '연필', '마커', '형광펜', '도장', '모노라인', '크레용', '수채화']};
+  const blob = new Blob([JSON.stringify({app: 'pencil-diary', v: 2, kind: '다시 고칠 수 있는 파일', exported: Date.now(), format: fmt, notes})], {type: 'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `diary-backup-${ymd(new Date())}.json`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   $('fileMsg').textContent = `노트 ${notes.length}개를 내보냈어요`;
@@ -3164,7 +3167,7 @@ function impDone(n, m, wait) {
 function impAsk(clash, n0) {
   const dl = $('impDlg'); let pick = null;
   $('impSum').textContent = `이 기기에 이미 쓴 노트 ${clash.length}개가 파일에도 있어요 (${clash.slice(0, 3).map(c => c.x.d).join(', ')}${clash.length > 3 ? ' 외' : ''}). 어떻게 할까요?`;
-  dl.querySelectorAll('.expopt').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-checked', 'false'); b.onclick = () => { pick = b.dataset.k; dl.querySelectorAll('.expopt').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', o === b); }); $('impGo').disabled = false; $('impGo').textContent = {rep: '바꾸기', add: '덧붙이기', skip: '건너뛰기'}[pick]; }; });
+  dl.querySelectorAll('.expopt').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-checked', 'false'); b.onclick = () => { pick = b.dataset.k; dl.querySelectorAll('.expopt').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-checked', o === b); }); $('impGo').disabled = false; $('impGo').textContent = {rep: '바꾸기', add: '새로 만들기', skip: '건너뛰기'}[pick]; }; });
   $('impGo').disabled = true; $('impGo').textContent = '하나를 골라 주세요';
   $('impGo').onclick = async () => {
     if (!pick) return; dl.close(); let m = 0;
@@ -3178,7 +3181,7 @@ function impAsk(clash, n0) {
       }
       m++;
     }
-    impDone(n0, m); flashStat(pick === 'rep' ? `노트 ${m}개를 바꿨어요 · 원래 것은 따로 보관했어요` : pick === 'add' ? `노트 ${m}개에 새 쪽으로 덧붙였어요` : '겹친 노트는 그대로 두었어요');
+    impDone(n0, m); flashStat(pick === 'rep' ? `노트 ${m}개를 바꿨어요 · 원래 것은 따로 보관했어요` : pick === 'add' ? `노트 ${m}개는 지금 것을 두고 새 쪽으로 만들었어요` : '겹친 노트는 그대로 두었어요');
   };
   $('impClose').onclick = () => { dl.close(); flashStat('겹친 노트는 그대로 두었어요'); impDone(n0, 0); };
   dl.oncancel = e => { e.preventDefault(); $('impClose').onclick(); };
