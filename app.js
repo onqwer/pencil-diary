@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -3942,18 +3942,19 @@ async function pastAll(kind, list) {
 
 /* ================= v1.67 설정 › 디자인 › 첫 화면: 달력(기본) / 이번 주 / 오늘 하루 / 마지막 쓴 쪽 ================= */
 {
-  const st = () => ['week', 'day', 'last'].includes(ls.get('startView')) ? ls.get('startView') : 'cal';
+  const st = () => ['week', 'day', 'last', 'view'].includes(ls.get('startView')) ? ls.get('startView') : 'cal';
   const apply = () => $('startSeg')?.querySelectorAll('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === st()));
   $('startSeg')?.addEventListener('click', e => {
     const b = e.target.closest('[data-st]'); if (!b) return;
     ls.set('startView', b.dataset.st); apply();
-    flashStat({cal: '앱을 열면 달력이 먼저 보여요', week: '앱을 열면 이번 주 주간 플래너가 열려요', day: '앱을 열면 오늘 하루 쪽이 열려요', last: '앱을 열면 마지막으로 쓴 쪽이 열려요'}[b.dataset.st]);
+    flashStat({cal: '앱을 열면 달력이 먼저 보여요', week: '앱을 열면 이번 주 주간 플래너가 열려요', day: '앱을 열면 오늘 하루 쪽이 열려요', last: '앱을 열면 마지막으로 쓴 쪽이 열려요', view: '앱을 열면 마지막으로 보던 쪽과 위치가 다시 열려요'}[b.dataset.st]);
   });
   apply();
   if (!location.hash && !cur) {   // 링크·새로 고침으로 연 쪽은 건드리지 않음
     const now = new Date(); now.setHours(0, 0, 0, 0);
     const k = st() === 'week' ? weekKey(now) : st() === 'day' ? ymd(now) : st() === 'last' ? lastWrite()?.k : null;
-    if (k && (k === 'todo' || validKey(k))) openNote(k).catch(err => diag('첫 화면 열기 실패 ' + err));
+    if (st() === 'view') vsRestore().catch(err => diag('마지막 위치 열기 실패 ' + err));   // v2.1 최종 C13-d
+    else if (k && (k === 'todo' || validKey(k))) openNote(k).catch(err => diag('첫 화면 열기 실패 ' + err));
   }
 }
 
@@ -4527,10 +4528,11 @@ let ktAt = null;
 function ktOpen(i, n) {
   if (ptype(papers[i]) !== 'daily') return;
   ktAt = [i, n]; $('ktIn').value = (wstate[i] || {})['kt' + n] || ''; $('ktH').textContent = `할 일 ${n + 1}번째 줄 · 키보드로 쓰기`;
+  { const dr = ls.get('ktDraft'); if (dr && dr.k === cur && dr.i === i && dr.n === n && typeof dr.v === 'string' && dr.v !== $('ktIn').value) { $('ktIn').value = dr.v.slice(0, 60); flashStat('쓰다 만 글을 되살렸어요'); } }   // v2.1 C13-b
   $('ktDel').hidden = !$('ktIn').value; $('ktDlg').showModal(); setTimeout(() => $('ktIn').focus(), 50);
 }
 function ktSave(v) {
-  if (!ktAt) return; const [i, n] = ktAt; ktAt = null; $('ktDlg').close();
+  if (!ktAt) return; const [i, n] = ktAt; ktAt = null; $('ktDlg').close(); clearTimeout(ktDraftT); ls.del('ktDraft');
   v = (v || '').trim().slice(0, 60); const old = (wstate[i] || {})['kt' + n] || '';
   if (v === old) return;
   pushUndo(i); const w = wstate[i] = {...(wstate[i] || {})}; if (v) w['kt' + n] = v; else delete w['kt' + n];
@@ -4538,6 +4540,45 @@ function ktSave(v) {
 }
 $('ktOk')?.addEventListener('click', () => ktSave($('ktIn').value));
 $('ktDel')?.addEventListener('click', () => ktSave(''));
-$('ktCancel')?.addEventListener('click', () => { ktAt = null; $('ktDlg').close(); });
+$('ktCancel')?.addEventListener('click', () => { ktAt = null; $('ktDlg').close(); clearTimeout(ktDraftT); ls.del('ktDraft'); });
+var ktDraftT = 0;   // v2.1 최종 C13-b: 입력 중 글은 1초 뒤 따로 임시 저장 (확인을 누르기 전 앱이 닫혀도 남게)
+$('ktIn')?.addEventListener('input', () => { clearTimeout(ktDraftT); ktDraftT = setTimeout(() => { if (ktAt && cur) ls.set('ktDraft', {k: cur, i: ktAt[0], n: ktAt[1], v: $('ktIn').value.slice(0, 60)}); }, 1000); });
 $('ktIn')?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ktSave($('ktIn').value); } });
+
+/* ================= v2.1 최종 C13: 마지막 위치 되살리기 — 화면 상태는 데이터와 다른 키(diary:viewState)에 쪽 ID·스크롤만 ================= */
+function vsSave() { if (vsRestoring) return; ls.set('viewState', {v: APP_VERSION, k: cur || null, y: cur ? Math.round(window.scrollY) : 0}); }   // 팝업·확인 창은 넣지 않음
+var vsRestoring = false;
+function vsTodayKey(k) { const now = new Date(); now.setHours(0, 0, 0, 0); const t = kindOf(k); return t === 'day' ? ymd(now) : t === 'week' ? weekKey(now) : t === 'month' ? monthPlanKey(now) : t === 'habit' ? habitKey(now) : null; }
+function vsToast(msg, ms) {
+  let el = $('vsToast'); if (!el) { el = document.createElement('div'); el.id = 'vsToast'; el.className = 'vstoast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = msg; el.hidden = false; clearTimeout(vsToast.t); vsToast.t = setTimeout(() => { el.hidden = true; }, ms || 4000);
+}
+function vsTodayChip(k) {   // C13-d: 마지막 본 쪽으로 열었을 때 '오늘로' 칩 3초
+  const tk = vsTodayKey(k); if (!tk || tk === k) return;
+  let c = $('todayChip');
+  if (!c) { c = document.createElement('button'); c.id = 'todayChip'; c.type = 'button'; c.className = 'todaychip'; document.body.appendChild(c);
+    c.onclick = () => { c.hidden = true; const t = c.dataset.k; if (t && t !== cur) openNote(t); }; }
+  c.dataset.k = tk; c.textContent = '오늘로 ›'; c.hidden = false;
+  clearTimeout(vsTodayChip.t); vsTodayChip.t = setTimeout(() => { c.hidden = true; }, 3000);
+}
+async function vsRestore() {
+  const vs = ls.get('viewState');
+  if (!vs || vs.v !== APP_VERSION) { ls.del('viewState'); return false; }   // 앱 버전이 바뀌면 화면 상태만 버림 (데이터는 그대로)
+  if (!vs.k) return true;   // 달력을 보고 있었음
+  const bad = () => { if (cur) closeNote(); ls.del('viewState'); vsToast('마지막 위치를 찾지 못해 처음 화면을 열었어요'); return false; };   // C13-c
+  if (!(vs.k === 'todo' || validKey(vs.k))) return bad();
+  if (kindOf(vs.k) === 'book') { const n = await idb.get('notes', vs.k).catch(() => null); if (!n?.bk || n.bk.del || n.bk.x) return bad(); }
+  vsRestoring = true;
+  try { await openNote(vs.k); } catch (e) { vsRestoring = false; diag('마지막 위치 열기 실패 ' + e); return bad(); }
+  vsRestoring = false;
+  if (cur !== vs.k) return bad();
+  if (vs.y > 0) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, Math.min(vs.y, document.documentElement.scrollHeight))));
+  vsTodayChip(vs.k);
+  return true;
+}
+{ let t = 0;
+  window.addEventListener('hashchange', () => { $('todayChip') && ($('todayChip').hidden = true); clearTimeout(t); t = setTimeout(vsSave, 400); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) vsSave(); });   // C13-b: unload에 기대지 않고 숨을 때 저장
+  window.addEventListener('pagehide', vsSave);
+}
 }
