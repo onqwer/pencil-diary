@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.2.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -128,6 +128,7 @@ function gStat() {
   else if (syncErr) { cls = 'err'; txt = '동기화 실패 · ' + syncErr; }
   else { cls = 'ok'; txt = '구글 연결됨' + (lastSync ? ' · 백업 ' + hm(lastSync) : ''); }
   c.className = 'chip ' + cls; c.title = txt + ' (누르면 설정)';
+  refreshBk();
   s.textContent = cls === 'ok' && lastSync ? '백업 ' + hm(lastSync) : (!CFG.clientId || !wasConnected()) ? '이 기기에만 저장' : txt;   // v1.35 시안 버전은 글자 칩으로 보임   // 상단 메뉴가 넘치지 않게 짧게
 }
 $('gStat').onclick = () => { if (CFG.clientId && wasConnected() && !tokenOk() && navigator.onLine) connect(false); else openSettings('google'); };
@@ -381,15 +382,46 @@ async function loadNoteIntoView(d, fromSync) {
   const rtAdded = !fromSync && kindOf(d) === 'day' && await applyRoutines(d, false);
   if (cur !== d) return;
   ready = true; $('memo').disabled = false;
-  setSave(fromSync ? '다른 기기의 변경을 불러왔어요' : (n ? savedMsg(n) : '새 노트')); showSaveFail(false);
+  if (fromSync) { setLocal('saved', n?.u); SS.pullUntil = Date.now() + 1500; setBackup('pull'); refreshBk(); }
+  else if (n) { setLocal('saved', n.u); SS.pullUntil = 0; setBackup(bkOf(n)); }
+  else { SS.lt = 0; setLocal('none'); SS.pullUntil = 0; setBackup(wasConnected() ? 'wait' : 'off'); }
+  showSaveFail(false);
   buildSheets();
   if (rtAdded) changed();
   if (!fromSync) { emptyTip(d); kindPenOpen(d); }
 }
 // v1.35 저장 문구: 실제로 저장이 끝난 뒤에만 '저장됨', 어디에 있는지 분명히
 const DEV = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : '기기';
-const savedMsg = n => n.synced ? `이 ${DEV}에 저장됨 · 구글드라이브 백업됨` : `이 ${DEV}에 저장됨`;
-function setSave(txt, cls = '') { const s = $('saveStat'); if (!s) return; s.textContent = txt; s.className = 'save' + (cls ? ' ' + cls : ''); }
+/* v2.2 저장·백업 상태: 상단 상자 하나에 [기기][구름] 아이콘 두 개, 색으로 상태, 누르면 짧은 안내 */
+var SS = {l: 'none', lt: 0, b: 'off', pullUntil: 0};
+const SS_L = {none: () => '아직 쓴 내용 없음', saving: () => '저장 중…', saved: () => '저장됨' + (SS.lt ? ' ' + hm(SS.lt) : ''), fail: () => '저장 실패 · 다시 시도 중'};
+const SS_B = {off: () => '백업 안 함', wait: () => '백업 대기', done: () => '백업됨' + (lastSync ? ' ' + hm(lastSync) : ''), fail: () => '백업 실패', pull: () => '다른 기기에서 불러옴'};
+function ssDraw() {
+  const el = $('saveStat'); if (!el) return;
+  el.dataset.l = SS.l; el.dataset.b = SS.b;
+  const t = SS_L[SS.l]() + ', ' + SS_B[SS.b](); el.setAttribute('aria-label', t); el.title = t;
+  const pop = $('ssPop'); if (pop && !pop.hidden) ssPopFill();
+}
+function setLocal(st, t) { SS.l = st; if (t) SS.lt = t; ssDraw(); }
+function setBackup(st) { SS.b = st; ssDraw(); }
+const bkOf = n => !wasConnected() ? 'off' : n?.synced ? 'done' : syncErr ? 'fail' : 'wait';
+async function refreshBk() {   // 동기화가 끝나거나 실패하면 열린 노트의 구름 색을 바로 바꿈
+  if (typeof SS === 'undefined' || !cur) return;
+  const left = SS.pullUntil - Date.now(); if (left > 0) { clearTimeout(refreshBk.t); refreshBk.t = setTimeout(refreshBk, left + 20); return; }
+  if (dirty || saving) { setBackup(wasConnected() ? 'wait' : 'off'); return; }
+  const d = cur, n = await idb.get('notes', d).catch(() => null);
+  if (cur === d && !dirty) setBackup(bkOf(n));
+}
+function ssPopFill() {
+  const pop = $('ssPop'), el = $('saveStat');
+  pop.innerHTML = `<div class="ln" data-l="${SS.l}">${el.querySelector('.ic-l').outerHTML}<span>${SS_L[SS.l]()}</span></div><div class="ln" data-b="${SS.b}">${el.querySelector('.ic-b').outerHTML}<span>${SS_B[SS.b]()}</span></div>`;
+  const r = el.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + 'px'; pop.style.left = (r.left + r.width / 2) + 'px';
+}
+function ssPop(open) {
+  const pop = $('ssPop'); clearTimeout(ssPop.t);
+  pop.hidden = !open; if (!open) return;
+  ssPopFill(); ssPop.t = setTimeout(() => { pop.hidden = true; }, 3000);
+}
 var navStack = [], navPopping = false;                    // v1.42 [뒤로]: 노트에서 노트로 넘어간 길
 async function openNote(d) {
   if (cur && cur !== d && !navPopping) { navStack = (navStack || []).concat(cur).slice(-20); }
@@ -1297,7 +1329,10 @@ function onTouch(e) {
     }
   }
 }
-function flashStat(msg) { const s = $('saveStat'); if (s) { setSave(msg, 'flash'); clearTimeout(flashStat.t); flashStat.t = setTimeout(() => { if (s.textContent === msg) { if (saveFailed) setSave('저장 안 됨', 'err'); else setSave(dirty ? '' : `이 ${DEV}에 저장됨`); } }, 1500); } }
+function flashStat(msg) {   // v2.2 잠깐 뜨는 안내는 상단 상자가 아니라 화면 아래 알림으로
+  let t = $('fToast'); if (!t) { t = document.createElement('div'); t.id = 'fToast'; t.className = 'ftoast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.hidden = false; clearTimeout(flashStat.t); flashStat.t = setTimeout(() => { t.hidden = true; }, 1800);
+}
 // touchmove는 passive: iPad가 손가락 확대·스크롤 때마다 앱의 작업이 끝나길 기다리지 않음 (펜슬·손바닥은 touchstart에서 막으면 그 터치 전체가 막힘)
 for (const ev of ['touchstart', 'touchend', 'touchcancel']) box.addEventListener(ev, onTouch, {passive: false});
 box.addEventListener('touchmove', onTouch, {passive: true});
@@ -2959,7 +2994,8 @@ var slowSave = null, saveFailed = false;   // var: 노트를 처음 열 때 먼�
 function changed() {
   undoUi();
   if (!ready) return; markLast(); dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500);
-  if (!saveFailed) { if ($('saveStat').textContent.startsWith('이 ')) setSave(''); if (!slowSave) slowSave = setTimeout(() => { slowSave = null; if (dirty || saving) setSave('저장 중…', 'busy'); }, 1000); }
+  if (SS.b === 'done' || SS.b === 'fail') setBackup('wait');   // 고친 내용은 아직 백업 전
+  if (!saveFailed) { if (!slowSave) slowSave = setTimeout(() => { slowSave = null; if (dirty || saving) setLocal('saving'); }, 1000); }
 }
 let flushing = Promise.resolve(); var saving = false;
 function flush() { flushing = flushing.then(timedFlush, timedFlush); return flushing; }
@@ -2972,7 +3008,7 @@ async function doFlush() {
   try {
     await idb.put('notes', n);
     saving = false;
-    if (cur === d && !dirty) { clearTimeout(slowSave); slowSave = null; setSave(wasConnected() ? `이 ${DEV}에 저장됨 · 백업 대기` : `이 ${DEV}에 저장됨`); }
+    if (cur === d && !dirty) { clearTimeout(slowSave); slowSave = null; setLocal('saved', n.u); setBackup(wasConnected() ? 'wait' : 'off'); }
     persistOnce();   // v1.94 시안 C6: 첫 저장 순간 조용히 저장소 보호 요청
     if (saveFailed) showSaveFail(false);
     if (kindOf(d) === 'day' && d.slice(0, 7) === monthKey(view)) { if (n.i || n.p) index[d] = {p: n.p, i: n.i}; else delete index[d]; }
@@ -2987,10 +3023,13 @@ function showSaveFail(on, e) {
   if (!on) return;
   const full = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''));
   $('sfTitle').textContent = full ? `이 ${DEV}의 저장 공간이 거의 차서 방금 쓴 내용을 저장하지 못했어요.` : '방금 쓴 내용을 저장하지 못했어요.';
-  setSave('저장 안 됨', 'err');
+  setLocal('fail');
 }
-$('sfRetry').onclick = () => { setSave('저장 중…', 'busy'); dirty = true; flush(); };
+$('sfRetry').onclick = () => { setLocal('saving'); dirty = true; flush(); };
 $('sfExport').onclick = () => exportBackup();
+$('saveStat').onclick = e => { e.stopPropagation(); ssPop($('ssPop').hidden); };
+document.addEventListener('pointerdown', e => { const p = $('ssPop'); if (p && !p.hidden && !e.target.closest('#saveStat')) ssPop(false); }, true);
+ssDraw();
 window.addEventListener('pagehide', () => { flush(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { flush(); if (calPending().size) calRun(); }   // 앱을 내리면 미뤄 둔 캘린더 등록도 바로 시도
@@ -4182,7 +4221,7 @@ function dbBlockedCheck() {
 }
 function showDbBlocked() { const el = $('dbBlocked'); if (el) el.hidden = false; }
 $('dbbRetry').onclick = () => location.reload();
-$('dbbLook').onclick = () => { $('dbBlocked').hidden = true; setSave('저장 안 됨', 'err'); };
+$('dbbLook').onclick = () => { $('dbBlocked').hidden = true; setLocal('fail'); };
 setTimeout(dbBlockedCheck, 600);
 
 // v1.92 시안 C7 오류 1단계(가벼운 띠): 구글에 연결한 적이 있고 인터넷이 끊겼을 때만, 시안 버전에서
@@ -4414,7 +4453,7 @@ function bookPhoto(file) {   // 사진을 표지 크기(최대 360×480)로 잘�
 async function dbRecheck() {
   try { await idb.get('kv', '__ping'); return; } catch (e) {}
   idb.reopen();
-  try { await idb.get('kv', '__ping'); const el = $('dbBlocked'); if (el && !el.hidden) { el.hidden = true; setSave('저장소를 다시 열었어요'); } }
+  try { await idb.get('kv', '__ping'); const el = $('dbBlocked'); if (el && !el.hidden) { el.hidden = true; flashStat('저장소를 다시 열었어요'); } }
   catch (e) { dbBlockedCheck(); }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) dbRecheck(); });

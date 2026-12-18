@@ -654,7 +654,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.cell:focus-visi
 #note .bar .gbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #note .bar #sideBtn[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 #note .bar .title{font-size:17px}
-#saveStat{font-size:12px;color:var(--mut)}
 .pnav .phint{display:none}
 /* 왼쪽 일정·메모: 기본 닫힘, 열면 종이 위에 덮는 패널 (종이 크기는 그대로) */
 .note{grid-template-columns:minmax(0,1fr)!important}
@@ -794,19 +793,24 @@ html[data-mt="std"] .palette{border-radius:22px}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 /* v1.35 저장 상태: 점 + 짧은 글, 저장 실패는 화면 위 카드 (기록 보호 먼저) */
-#saveStat{display:inline-flex;align-items:center;gap:6px}
-#saveStat:not(:empty)::before{content:"";width:7px;height:7px;border-radius:50%;background:#2f8a57;flex:none}
-#saveStat.busy::before{background:#b97800}
-#saveStat.err{color:var(--sun);font-weight:600}
-#saveStat.err::before{background:var(--sun)}
-#saveStat.flash::before{display:none}
-/* v2.1.1 저장 문구 길이가 바뀌어도 노트 상단 메뉴는 한 줄: 문구가 먼저 줄어들고(…) 단추는 그대로 */
+/* v2.2 저장·백업 상태 상자: [기기][구름] 아이콘 색으로 상태, 폭 고정 → 옆 단추가 움직이지 않음 */
 #note .bar:has(>#saveStat){flex-wrap:nowrap}
 #note .bar:has(>#saveStat)>*{flex-shrink:0}
 #note .bar:has(>#saveStat)>.grow{flex:1 1 0;min-width:0}
 #note .bar:has(>#saveStat)>.title{flex:0 0.001 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#note .bar:has(>#saveStat)>#saveStat{display:block;flex:0 100 200px;width:200px;min-width:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#note .bar:has(>#saveStat)>#saveStat:not(:empty)::before{display:inline-block;vertical-align:1px;margin-right:6px}
+#note .bar>.sstat{display:inline-flex;align-items:center;gap:3px;height:40px;min-height:40px;min-width:0;padding:0 9px;border:0;border-radius:999px;background:var(--pill);box-shadow:var(--pillSh);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);cursor:pointer}
+.sstat svg,.sspop svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;transition:color .2s}
+.sstat .ssep{width:1px;height:18px;background:var(--line);margin:0 3px}
+.sstat svg .sl,.sstat svg .dn,.sspop svg .sl,.sspop svg .dn{display:none}
+[data-l=none] .ic-l{color:#a3a8b0}[data-l=saving] .ic-l{color:#c98a12;animation:sspl 1s ease-in-out infinite}[data-l=saved] .ic-l{color:#2f9a62}[data-l=fail] .ic-l{color:#d9473f}
+[data-l=fail] .ic-l .sl{display:inline}
+[data-b=off] .ic-b{color:#b9bdc4}[data-b=off] .ic-b .sl{display:inline}[data-b=wait] .ic-b{color:#868b94}[data-b=done] .ic-b{color:#2f9a62}[data-b=fail] .ic-b{color:#d9473f}[data-b=pull] .ic-b{color:#3b7fd0}[data-b=pull] .ic-b .dn{display:inline}
+@keyframes sspl{50%{opacity:.35}}
+.sspop{position:fixed;z-index:60;transform:translateX(-50%);padding:8px 14px;border-radius:14px;background:var(--paper);border:1px solid var(--line);box-shadow:0 10px 28px -10px rgba(0,0,0,.35);font-size:13.5px;line-height:1.7;color:var(--ink);white-space:nowrap}
+.sspop[hidden]{display:none}
+.sspop .ln{display:flex;align-items:center;gap:8px}.sspop svg{width:17px;height:17px}
+.ftoast{position:fixed;z-index:61;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 24px);padding:10px 20px;border-radius:999px;background:light-dark(#2b1f22,#efe6e8);color:light-dark(#fff,#1f1c19);box-shadow:0 10px 30px -8px rgba(0,0,0,.4);font-size:14.5px;max-width:calc(100vw - 24px);pointer-events:none;text-align:center}
+.ftoast[hidden]{display:none}
 .savefail{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:45;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0;padding:12px 14px 12px 12px;border-radius:14px;background:var(--paper);border:1px solid color-mix(in srgb,var(--sun) 35%,transparent);border-left:4px solid var(--sun);box-shadow:0 8px 24px -10px rgba(60,20,30,.35)}
 .savefail[hidden]{display:none}
 .sfmark{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--sun) 14%,transparent);color:var(--sun);font-size:16px}
@@ -1366,7 +1370,8 @@ html[data-th="muk"] #settings .slab{font-weight:700}
       <button id="navLast" class="navchip" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><span></span></button>
       <span class="grow"></span>
       <button id="penOnly" class="pochip" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg><span>펜만 쓰기</span></button>
-      <span class="save" id="saveStat"></span>
+      <button id="saveStat" class="sstat" data-l="none" data-b="off" aria-label="저장 상태"><svg class="ic-l" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M11 18.5h2"/><path class="sl" d="M3 3l18 18"/></svg><i class="ssep" aria-hidden="true"></i><svg class="ic-b" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 11.7 3.4 3.4 0 0 0 7 18.5z"/><path class="sl" d="M3 3l18 18"/><path class="dn" d="M12 10.5v5.5M9.6 13.8L12 16.2l2.4-2.4"/></svg></button>
+      <div class="sspop" id="ssPop" role="status" hidden></div>
       <button id="expOpen" class="gbtn" aria-label="내보내기" title="내보내기 (다시 고칠 수 있는 파일·PDF·그림)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></button>
       <button id="sideBtn" class="gbtn" aria-label="일정·메모 패널" aria-pressed="false" title="일정·메모"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15M6 8.5h1.5M6 11.5h1.5"/></svg></button>
       <button id="openSet2" class="gbtn" aria-label="설정" title="설정"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
