@@ -3,7 +3,7 @@
    - 구글 연결 시: 구글드라이브 앱 전용 폴더(appDataFolder)에 동기화, 구글캘린더 일정 보기·추가·삭제·링크 */
 'use strict';
 {
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const CFG = window.DIARY_CONFIG || {};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -1056,8 +1056,7 @@ function tiltStep(e) {
 }
 const pressOf = e => Math.min(100, Math.round((e.pointerType === 'pen' ? e.pressure : .5) * 100)) + 128 * tiltStep(e);
 const pt = (e, i) => { const r = sheets()[i].getBoundingClientRect(); return [r1((e.clientX - r.left) / scale), r1((e.clientY - r.top) / scale), pressOf(e)]; };
-let handOn = false;                                        // v1.40 [손으로 쓰기]: 다음에 펜이 닿을 때까지 손가락으로도 씀
-const ok = e => e.pointerType !== 'touch' || handOn || ls.get('penMode') === 'off';   // 평소(펜만 쓰기)엔 손가락은 필기하지 않음
+const ok = e => e.pointerType !== 'touch';   // v2.3 손가락으로는 쓰지 않음 (애플 펜슬만 필기, 손가락은 넘기기·확대·누르기)
 // 지우개: erasing = 'stroke'(닿은 획 통째로) | 'area'(닿은 부분만, 획을 잘라냄)
 const eraseHit = () => ({s: 8, m: 14, l: 22})[ls.get('eraseHit')] || 14;   // v1.73 획 지우개가 닿는 범위 (종이 단위, 기본 보통 14 = 예전과 같음)
 const eraseR = () => 4 + pen.z[6] * 3;                          // 부분 지우개 반지름 (종이 단위)
@@ -3387,30 +3386,6 @@ new ResizeObserver(() => { const L = $('yearLegend'); if (!L.classList.contains(
   }
 }
 
-/* v1.40 펜만 쓰기 표시 + [손으로 쓰기] (시안: 펜만쓰기표시) — 펜이 처음 닿으면 표시가 나타나고, 눌러서 손가락으로도 잠시 쓰기 */
-{
-  const chip = $('penOnly'), N = $('note');
-  const paint = () => {
-    chip.hidden = ls.get('penMode') === 'off' || (!ls.get('penSeen') && !handOn);
-    chip.classList.toggle('hand', handOn);
-    chip.querySelector('span').textContent = handOn ? '손으로 쓰는 중' : '펜만 쓰기';
-    chip.title = handOn ? '펜을 대면 다시 펜만 쓰기로 돌아가요. 누르면 지금 돌아가요' : '손가락으로는 쓰지 않아요. 누르면 다음에 펜을 댈 때까지 손가락으로도 써요';
-    chip.setAttribute('aria-pressed', handOn);
-    document.body.classList.toggle('hand', handOn);
-  };
-  const setHand = v => { handOn = v; paint(); };
-  chip.onclick = () => setHand(!handOn);
-  box.addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'pen') return;
-    if (handOn) setHand(false);
-    if (!ls.get('penSeen')) {                                  // 처음 한 번만 안내
-      ls.set('penSeen', 1); paint(); chip.classList.add('hint');
-      setTimeout(() => chip.classList.remove('hint'), 5000);
-    }
-  }, true);
-  new MutationObserver(() => { if (N.hidden && handOn) setHand(false); }).observe(N, {attributes: true, attributeFilter: ['hidden']});
-  paint();
-}
 /* v1.40 펜 띄우면 미리보기 (시안: 펜띄우기_1펜미리보기·2지우개범위) — 펜(호버)·마우스를 종이 위에 띄우면 굵기·색, 지우개는 지울 범위를 보여 줌 */
 {
   let hp = -1;
@@ -3726,29 +3701,6 @@ function dropToast(s) {
   t.hidden = false; clearTimeout(dropT); dropT = setTimeout(() => { t.hidden = true; }, 5000);
 }
 
-/* v1.54 펜만 쓰기 설정 (시안: 상태_펜만쓰기켜짐·팝업_펜만쓰기) — 자동(기본)·켬·끔, 펜을 안 쓰면 자동 해제 15분(기본)·30분·안 함 */
-{
-  const mode = () => ['auto', 'on', 'off'].includes(ls.get('penMode')) ? ls.get('penMode') : 'auto';
-  const rel = () => [0, 15, 30].includes(ls.get('penRelease')) ? ls.get('penRelease') : 15;
-  let lastPen = Date.now();
-  const chip = $('penOnly');
-  const apply = () => {
-    const m = mode();
-    if (m === 'off') { chip.hidden = true; document.body.classList.remove('hand'); }
-    else { if (m === 'on' && !ls.get('penSeen')) ls.set('penSeen', 1); chip.click(); chip.click(); }   // 두 번 눌러 상태는 그대로, 표시만 다시 그림
-    $('penModeSeg')?.querySelectorAll('[data-pm]').forEach(b => b.classList.toggle('on', b.dataset.pm === m));
-    $('penRelSeg')?.querySelectorAll('[data-pr]').forEach(b => b.classList.toggle('on', +b.dataset.pr === rel()));
-    if ($('penRelRow')) $('penRelRow').hidden = $('penRelSeg').hidden = m !== 'auto';
-  };
-  box.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'pen') { lastPen = Date.now(); return; }
-    if (e.pointerType !== 'touch' || mode() !== 'auto' || handOn || !ls.get('penSeen') || !rel()) return;
-    if (Date.now() - lastPen >= rel() * 60000) { chip.click(); flashStat(`펜을 ${rel()}분 쓰지 않아서 손가락으로도 쓸 수 있게 했어요`); }
-  }, true);
-  $('penModeSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-pm]'); if (!b) return; ls.set('penMode', b.dataset.pm); if (b.dataset.pm !== 'off' && handOn) chip.click(); apply(); flashStat(b.dataset.pm === 'off' ? '손가락으로도 쓰도록 바꿨어요' : b.dataset.pm === 'on' ? '언제나 펜으로만 써요' : '펜이 닿으면 펜만 쓰기를 켜요'); });
-  $('penRelSeg')?.addEventListener('click', e => { const b = e.target.closest('[data-pr]'); if (!b) return; ls.set('penRelease', +b.dataset.pr); apply(); });
-  apply();
-}
 
 /* v1.55 설정 › 펜슬·필기 › 지우개 (시안: 설정_쓰기_지우개·팝업_지우개설정) — 기본 획 단위, 형광펜만 지우기 끔, 펜 떼면 펜으로 켬 */
 {
