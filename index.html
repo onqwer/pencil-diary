@@ -800,6 +800,13 @@ html[data-mt="std"] .palette{border-radius:22px}
 #saveStat.err{color:var(--sun);font-weight:600}
 #saveStat.err::before{background:var(--sun)}
 #saveStat.flash::before{display:none}
+/* v2.1.1 저장 문구 길이가 바뀌어도 노트 상단 메뉴는 한 줄: 문구가 먼저 줄어들고(…) 단추는 그대로 */
+#note .bar:has(>#saveStat){flex-wrap:nowrap}
+#note .bar:has(>#saveStat)>*{flex-shrink:0}
+#note .bar:has(>#saveStat)>.grow{flex:1 1 0;min-width:0}
+#note .bar:has(>#saveStat)>.title{flex:0 0.001 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#note .bar:has(>#saveStat)>#saveStat{display:block;flex:0 100 auto;min-width:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#note .bar:has(>#saveStat)>#saveStat:not(:empty)::before{display:inline-block;vertical-align:1px;margin-right:6px}
 .savefail{position:sticky;top:max(8px,env(safe-area-inset-top));z-index:45;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0;padding:12px 14px 12px 12px;border-radius:14px;background:var(--paper);border:1px solid color-mix(in srgb,var(--sun) 35%,transparent);border-left:4px solid var(--sun);box-shadow:0 8px 24px -10px rgba(60,20,30,.35)}
 .savefail[hidden]{display:none}
 .sfmark{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--sun) 14%,transparent);color:var(--sun);font-size:16px}
